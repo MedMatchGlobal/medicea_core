@@ -662,6 +662,7 @@ function Home({ petMode = false, originVariantSelectionEnabled=false }: { petMod
   const [originLeafletVisible, setOriginLeafletVisible] = useState(true);
   const [matches, setMatches] = useState<any[]>([]);
   const [similar, setSimilar] = useState<any[]>([]);
+  const [pharmacistCardOpen,setPharmacistCardOpen]=useState(false);
   const [originVariants,setOriginVariants]=useState<OriginVariant[]>([]);
   const [originProduct,setOriginProduct]=useState<OriginVariant|null>(null);
   const originChoiceHistory=useRef<OriginVariant[]>([]);
@@ -748,7 +749,7 @@ function Home({ petMode = false, originVariantSelectionEnabled=false }: { petMod
     setSelectedCondition('');
     setConditionDetails('');
     setUserNotes('');
-    setMatches([]); setSimilar([]); setSelectedMedicine(null);
+    setMatches([]); setSimilar([]); setPharmacistCardOpen(false); setSelectedMedicine(null);
     setPetOriginIngredients([]);
     setLeafletRaw('');
     setOriginLeafletPending(false);setOriginLeafletError(false);
@@ -926,7 +927,7 @@ if (!membershipEnabled && !BETA_TESTING && isPremiumMode(mode)) {
     showScreen('results');
     setLoading(true);
     setResult(F(ui, 'searching', 'Searching…'));
-    setMatches([]); setSimilar([]); setSelectedMedicine(null);
+    setMatches([]); setSimilar([]); setPharmacistCardOpen(false); setSelectedMedicine(null);
     setOriginVariants([]);setOriginProduct(selection||null);
     setPetOriginIngredients([]);
     setSearchAccess(undefined);
@@ -1501,7 +1502,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
                     ? F(ui, 'genHeader', 'Generics')
                     : mode === 'pets'
                     ? F(ui, 'petEquivHeader', 'Equivalent pet medicines')
-                    : (mode==='international'&&matches.length===0&&similar.length>0)?'No exact equivalent found':F(ui, 'equivHeader', 'Equivalent medicines');
+                    : (mode==='international'&&matches.length===0&&(similar.length>0||(!!originProduct&&!loading&&!searchFailed)))?'No exact equivalent found':F(ui, 'equivHeader', 'Equivalent medicines');
 
                 // Build default intro text with graceful country handling
                 const baseName = bannerDrug || F(ui, 'thisMedicine', 'this medicine');
@@ -1680,8 +1681,68 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
             </div>
           )}
 
+          {mode==='international'&&originProduct&&!loading&&!searchFailed&&matches.length===0&&(()=>{
+            const countryLabel=(()=>{const c=(targetCode||'').trim();try{return c?new Intl.DisplayNames([lang],{type:'region'}).of(c)||c:'the destination country';}catch{return c||'the destination country';}})();
+            const names=originProduct.ingredients.map(i=>i.name);
+            const others=(originChoiceHistory.current||[]).filter((v:OriginVariant)=>v.token!==originProduct.token);
+            const pharmacistText:Record<string,{intro:string;usual:string;form:string;ask:string}>={
+              en:{intro:'I am looking for a medicine with these active ingredients and strengths',usual:'My usual medicine',form:'Form',ask:'Could you tell me whether you have this exact product, or advise me on a suitable alternative?'},
+              nl:{intro:'Ik zoek een geneesmiddel met deze werkzame stoffen en sterktes',usual:'Mijn gebruikelijke geneesmiddel',form:'Vorm',ask:'Kunt u mij zeggen of u dit exacte product heeft, of mij adviseren over een geschikt alternatief?'},
+              fr:{intro:'Je cherche un médicament contenant ces substances actives aux dosages suivants',usual:'Mon médicament habituel',form:'Forme',ask:'Pouvez-vous me dire si vous avez exactement ce produit, ou me conseiller une alternative adaptée ?'},
+              de:{intro:'Ich suche ein Arzneimittel mit diesen Wirkstoffen und Stärken',usual:'Mein gewohntes Arzneimittel',form:'Darreichungsform',ask:'Können Sie mir sagen, ob Sie genau dieses Produkt haben, oder mir eine geeignete Alternative empfehlen?'},
+              it:{intro:'Cerco un medicinale con questi principi attivi e dosaggi',usual:'Il mio medicinale abituale',form:'Forma',ask:"Può dirmi se avete esattamente questo prodotto o consigliarmi un'alternativa adatta?"},
+              es:{intro:'Busco un medicamento con estos principios activos y dosis',usual:'Mi medicamento habitual',form:'Forma',ask:'¿Puede decirme si tienen exactamente este producto o aconsejarme una alternativa adecuada?'},
+            };
+            const countryLangs:Record<string,string[]>={BE:['nl','fr'],NL:['nl'],FR:['fr'],DE:['de'],AT:['de'],CH:['de','fr','it'],IT:['it'],ES:['es']};
+            const cardLangs=[...new Set([...(countryLangs[(targetCode||'').toUpperCase()]||['en']),...(pharmacistText[lang]?[lang]:['en'])])];
+            const dbQuery=encodeURIComponent(`${originProduct.ingredients.map(i=>i.name+' '+i.strength).join(' ')} ${originProduct.form} ${countryLabel} official medicines database`);
+            return (
+              <div className="no-match-help" style={{marginTop:16}}>
+                {similar.length===0&&<div role="alert" style={{background:'#fdecea',border:'2px solid #c0392b',borderRadius:10,padding:'12px 14px',marginBottom:12}}>
+                  <strong style={{display:'block',color:'#9b1c1c',fontSize:'1.05rem'}}>We didn't find a product in {countryLabel} with all {names.length} of your medicine's active ingredients</strong>
+                  <span style={{fontSize:'0.92rem'}}>({names.join(', ')}). This only means we couldn't confirm one in the sources we checked; it doesn't prove that none exists. Here is what you can do next.</span>
+                </div>}
+                <h3 style={{fontSize:'1.05rem',margin:'0 0 8px'}}>What you can do next</h3>
+                <div style={{border:'1px solid #cbd5e1',borderRadius:10,padding:'12px 14px',marginBottom:10}}>
+                  <strong>1. Show this to a pharmacist</strong>
+                  <p style={{fontSize:'0.9rem',margin:'4px 0 8px'}}>A pharmacist can recognise your medicine from its ingredients, even if the brand differs.</p>
+                  <button type="button" className="pill pill--blue pill-sm" aria-expanded={pharmacistCardOpen} onClick={()=>setPharmacistCardOpen(open=>!open)}>{pharmacistCardOpen?'Hide the pharmacist card':'Show the pharmacist card'}</button>
+                  {pharmacistCardOpen&&<div style={{marginTop:10,border:'2px solid #0f172a',borderRadius:10,padding:'12px 14px',background:'#fff'}}>
+                    {cardLangs.map(code=>{const text=pharmacistText[code]||pharmacistText.en;return (
+                      <div key={code} lang={code} style={{marginBottom:12}}>
+                        <p style={{margin:'0 0 4px',fontWeight:700}}>{text.intro}:</p>
+                        <ul style={{margin:'0 0 4px',paddingLeft:18}}>{originProduct.ingredients.map(i=><li key={i.name}>{i.name}: <strong>{i.strength}</strong></li>)}</ul>
+                        <p style={{margin:'0 0 4px'}}>{text.form}: <strong>{originProduct.form}</strong></p>
+                        <p style={{margin:'0 0 4px'}}>{text.usual}: <strong>{originProduct.name}</strong></p>
+                        <p style={{margin:0}}>{text.ask}</p>
+                      </div>);})}
+                    <p style={{fontSize:'0.8rem',margin:'6px 0 0',color:'#475569'}}>Prepared by medicéa from the confirmed product details. Ingredient names are international names.</p>
+                  </div>}
+                </div>
+                {others.length>0&&<div style={{border:'1px solid #cbd5e1',borderRadius:10,padding:'12px 14px',marginBottom:10}}>
+                  <strong>2. Check another presentation of your medicine</strong>
+                  <p style={{fontSize:'0.9rem',margin:'4px 0 8px'}}>Other versions can have different ingredients, and some may have products in {countryLabel}. You choose; nothing is switched for you.</p>
+                  <div style={{display:'flex',flexWrap:'wrap',gap:8}}>
+                    {others.slice(0,6).map((v:OriginVariant)=><button key={v.token} type="button" className="pill pill--blue pill-sm" disabled={checkingAccess} onClick={()=>handleSearch(v)}>{v.name} ({v.ingredients.length} ingredients)</button>)}
+                  </div>
+                </div>}
+                <div style={{border:'1px solid #cbd5e1',borderRadius:10,padding:'12px 14px',marginBottom:10}}>
+                  <strong>{others.length>0?'3':'2'}. Find a pharmacy nearby</strong>
+                  <p style={{fontSize:'0.9rem',margin:'4px 0 8px'}}>Take the pharmacist card with you or show it on your phone.</p>
+                  <button type="button" className="pill pill--blue pill-sm" onClick={()=>openPharmacyTrip(targetCode||originCode)}>{F(ui,'btnPharmacy','Search pharmacy')}</button>
+                </div>
+                <div style={{border:'1px solid #cbd5e1',borderRadius:10,padding:'12px 14px',marginBottom:10}}>
+                  <strong>{others.length>0?'4':'3'}. Look it up in the official medicines information for {countryLabel}</strong>
+                  <p style={{fontSize:'0.9rem',margin:'4px 0 8px'}}>Opens a web search for these ingredients and strengths. Check the result against your medicine.</p>
+                  <a className="pill pill--blue pill-sm" href={`https://www.google.com/search?q=${dbQuery}`} target="_blank" rel="noopener noreferrer">Search official information</a>
+                </div>
+                <p style={{fontSize:'0.85rem'}}>Medicéa does not suggest changing your dose or taking ingredients as separate products. That is a decision for a pharmacist or doctor.</p>
+              </div>
+            );
+          })()}
+
           {/* Plain AI text (e.g., for condition mode) */}
-          {!!plainText && (!Array.isArray(matches) || matches.length === 0) && !(mode==='international'&&similar.length>0) && (
+          {!!plainText && (!Array.isArray(matches) || matches.length === 0) && !(mode==='international'&&(similar.length>0||(!!originProduct&&!loading&&!searchFailed))) && (
             <div className="ai-plain" dangerouslySetInnerHTML={{ __html: formattedHTML }} />
           )}
           </>}
