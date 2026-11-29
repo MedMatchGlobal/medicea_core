@@ -1501,7 +1501,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
                     ? F(ui, 'genHeader', 'Generics')
                     : mode === 'pets'
                     ? F(ui, 'petEquivHeader', 'Equivalent pet medicines')
-                    : F(ui, 'equivHeader', 'Equivalent medicines');
+                    : (mode==='international'&&matches.length===0&&similar.length>0)?'No exact equivalent found':F(ui, 'equivHeader', 'Equivalent medicines');
 
                 // Build default intro text with graceful country handling
                 const baseName = bannerDrug || F(ui, 'thisMedicine', 'this medicine');
@@ -1632,18 +1632,48 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
           )}
 
           {mode==='international'&&matches.length===0&&similar.length>0&&(
-            <div className="similar-products" style={{marginTop:16}}>
-              <h3 style={{fontSize:'1.05rem',margin:'0 0 4px'}}>Similar, but not the same</h3>
-              <p style={{fontSize:'0.9rem',margin:'0 0 10px'}}>These are not interchangeable with your medicine. Ask a pharmacist or doctor before using any of them.</p>
+            <div className="similar-products" style={{marginTop:12}}>
+              <div role="alert" style={{background:'#fdecea',border:'2px solid #c0392b',borderRadius:10,padding:'12px 14px',marginBottom:12}}>
+                <strong style={{display:'block',color:'#9b1c1c',fontSize:'1.05rem'}}>No exact equivalent found in {(()=>{const c=(targetCode||'').trim();try{return c?new Intl.DisplayNames([lang],{type:'region'}).of(c)||c:'the destination country';}catch{return c||'the destination country';}})()}</strong>
+                <span style={{fontSize:'0.92rem'}}>We found no medicine with exactly the same active ingredients, strength and form. Below are the closest products we found. They are <strong>not equivalents</strong>: each one differs from your medicine in the way shown. Do not swap yours for any of them without asking a pharmacist or doctor.</span>
+              </div>
+              <h3 style={{fontSize:'1.05rem',margin:'0 0 8px'}}>Closest matches found (not exact)</h3>
               {similar.map((item:any,index:number)=>{
-                const diffs:string[]=Array.isArray(item.differences)?item.differences:[];
-                const strengthOnlyControlled=item.controlled&&diffs.includes('strength');
+                const medname=item?.medicine_name||`Medicine ${index+1}`;
+                const shortName=String(medname).split(' — ')[0];
+                const diffs:any[]=Array.isArray(item.differenceDetail)?item.differenceDetail:[];
+                const strengthOnlyControlled=item.controlled&&diffs.some(d=>d.kind==='strength');
+                const differing=new Set(diffs.filter(d=>d.kind==='strength').map(d=>String(d.label).toLowerCase()));
+                const leafletText=leaflets[medname];const showLF=!!viewLeaflet[medname];const isLeafletLoading=!!leafletLoading[medname];
                 return (
-                  <div key={item.medicine_name+index} style={{border:'1px solid #d9b44a',background:'#fff8e1',borderRadius:8,padding:'10px 12px',marginBottom:8}}>
-                    <strong>{item.medicine_name}</strong>
-                    <div style={{fontSize:'0.88rem'}}>{(item.ingredients||[]).map((i:any)=>i.name+' '+i.strength).join(' + ')} · {item.form}</div>
-                    <div style={{fontSize:'0.88rem',marginTop:4}}><strong>Different: </strong>{diffs.join(', ')}</div>
-                    {strengthOnlyControlled&&<div style={{fontSize:'0.85rem',marginTop:4}}>This medicine needs a prescriber's advice before any change of strength. Do not swap it yourself.</div>}
+                  <div key={medname+index} style={{border:'2px solid #d9a21b',background:'#fff8e1',borderRadius:10,padding:'12px 14px',marginBottom:10}}>
+                    <span style={{display:'inline-block',background:'#9b1c1c',color:'#fff',fontSize:'0.72rem',fontWeight:700,borderRadius:4,padding:'2px 6px',marginBottom:6}}>NOT AN EXACT MATCH</span>
+                    <div style={{fontWeight:700}}>{shortName}</div>
+                    <div style={{fontSize:'0.88rem',marginTop:4}}>{item.form}</div>
+                    <ul style={{margin:'4px 0',paddingLeft:18,fontSize:'0.9rem'}}>
+                      {(item.ingredients||[]).map((i:any,k:number)=>{
+                        const isDiff=differing.has(String(i.name).toLowerCase());
+                        return <li key={k} style={isDiff?{color:'#9b1c1c',fontWeight:700}:undefined}>{i.name}: {String(i.strength).replace(/\s*per\s+\w+\s*$/i,'')}</li>;
+                      })}
+                    </ul>
+                    <div style={{fontSize:'0.88rem',background:'#fff',border:'1px solid #e0c36a',borderRadius:6,padding:'6px 8px'}}>
+                      <strong>How it differs from your medicine</strong>
+                      <ul style={{margin:'4px 0 0',paddingLeft:18}}>
+                        {diffs.map((d,k)=><li key={k}>{d.label}: yours <strong>{d.yours}</strong>, this one <strong style={{color:'#9b1c1c'}}>{d.theirs}</strong></li>)}
+                      </ul>
+                    </div>
+                    {strengthOnlyControlled&&<div style={{fontSize:'0.85rem',marginTop:6}}>This medicine needs a prescriber's advice before any change of strength. Do not swap it yourself.</div>}
+                    <div className="leaflet-actions" style={{marginTop:8}}>
+                      <button type="button" aria-expanded={showLF} disabled={isLeafletLoading} className={`pill pill--blue pill-sm${isLeafletLoading?' pill--disabled':''}`}
+                        onClick={()=>{if(!leafletText)handleFetchLeafletForMatch(medname,item);else setViewLeaflet(p=>({...p,[medname]:!p[medname]}));}}>
+                        {isLeafletLoading?F(ui,'loadingLeaflet','Loading leaflet…'):showLF?leafletActions(lang).hide:leafletActions(lang).view}
+                      </button>
+                    </div>
+                    {showLF&&leafletText&&(
+                      <div className="human-leaflet-content" style={{background:'transparent',border:'1px solid #e5e7eb',borderRadius:10,padding:'10px 12px',marginTop:10,whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>
+                        {renderLeafletPretty(extractLeafletText(leafletText),t,item,officialMedicineLeafletSearch(medname,targetCode||originCode))}
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -1651,7 +1681,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
           )}
 
           {/* Plain AI text (e.g., for condition mode) */}
-          {!!plainText && (!Array.isArray(matches) || matches.length === 0) && (
+          {!!plainText && (!Array.isArray(matches) || matches.length === 0) && !(mode==='international'&&similar.length>0) && (
             <div className="ai-plain" dangerouslySetInnerHTML={{ __html: formattedHTML }} />
           )}
           </>}

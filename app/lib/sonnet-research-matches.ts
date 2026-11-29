@@ -277,25 +277,36 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
   const unique=deduplicatePresentations(accepted,identity,candidateIdentity);
   const excludedReasons=catalogueProducts.filter(p=>!sameProductComposition(origin,p)).flatMap(p=>explainCandidate(origin,p,targetCountry).reasons);
   if(claude)console.info('[Equivalence comparison]',{candidates:catalogueProducts.length,accepted:accepted.length,origin:{form:origin.form,route:origin.route,ingredients:origin.ingredients.map(i=>i.name+' '+i.strength)},rejected:catalogueProducts.filter(p=>!sameProductComposition(origin,p)).slice(0,8).map(p=>JSON.stringify({name:String(p.name).slice(0,80),form:p.form,route:p.route,release:p.release,ingredients:Array.isArray(p.ingredients)?p.ingredients.map((i:any)=>String(i.name)+' '+String(i.strength)):[],reasons:explainCandidate(origin,p,targetCountry).reasons}))});
+  const toMatch=(p:any)=>({medicine_name:displayName(p),...equivalentResearchMetadata(p),medicineIdentity:leafletIdentity(p,displayName(p),targetCountry),...(supplierOf(p)?{supplier:supplierOf(p)}:{}),...(productIdentifierOf(p)?{product_identifier:productIdentifierOf(p)}:{}),ingredients:p.ingredients,form:p.form,route:p.route,release:p.release,verificationNotes:optionalDetailNotes(origin,p),excipientComparison:compareExcipients(origin,p),...(claude?{sources:p.sources}:{})});
   // Near misses: same active ingredients, but strength, form, route or release differs.
   // They are never equivalents; the patient sees them in a separate, clearly labelled list.
   const controlledIngredient=/codein|morphin|oxycod|tramadol|fentanyl|methadon|buprenorph|hydrocod|dihydrocodein|tapentadol|diazepam|lorazepam|alprazolam|zolpidem|zopiclon|methylphenidat|amfetamin|amphetamin|dexamfetamin|pregabalin|gabapentin/;
-  const diffLabel:Record<string,string>={FORM_MISMATCH:'form',STRENGTH_OR_UNIT_TEXT_DIFFERS:'strength',ROUTE_MISMATCH:'route',RELEASE_MISMATCH:'release'};
+  const formCore=(v:any)=>{const t=norm(String(v||''));const keys=['effervescent','soluble','dispersible','chewable','orodispersible','sublingual','capsule','tablet','syrup','solution','suspension','sachet','powder','drops','cream','ointment','gel','patch','suppositor','spray','injection'].filter(k=>t.includes(k));return keys.join('+');};
+  const cleanStrength=(v:any)=>String(v||'').replace(/\s*per\s+\w+\s*$/i,'').trim();
   const similarSeen=new Set<string>();
   const similar=catalogueProducts.filter(p=>!sameProductComposition(origin,p)).flatMap(p=>{
    const reasons=explainCandidate(origin,p,targetCountry).reasons;
-   const differences=[...new Set(reasons.map(r=>diffLabel[r]).filter(Boolean))];
-   if(!differences.length||reasons.some(r=>!diffLabel[r]))return [];
+   const allowed=['FORM_MISMATCH','STRENGTH_OR_UNIT_TEXT_DIFFERS','ROUTE_MISMATCH','RELEASE_MISMATCH'];
+   if(!reasons.length||reasons.some(r=>!allowed.includes(r)))return [];
+   const detail:any[]=[];
+   if(reasons.includes('STRENGTH_OR_UNIT_TEXT_DIFFERS'))for(const ing of p.ingredients){
+    const mine=origin.ingredients.find(o=>norm(o.name)===norm(ing.name));
+    if(mine&&norm(cleanStrength(mine.strength))!==norm(cleanStrength(ing.strength)))detail.push({kind:'strength',label:ing.name,yours:cleanStrength(mine.strength),theirs:cleanStrength(ing.strength)});
+   }
+   if(reasons.includes('FORM_MISMATCH')&&formCore(origin.form)!==formCore(p.form))detail.push({kind:'form',label:'Form',yours:String(origin.form),theirs:String(p.form)});
+   if(reasons.includes('ROUTE_MISMATCH'))detail.push({kind:'route',label:'Route',yours:String(origin.route),theirs:String(p.route)});
+   if(reasons.includes('RELEASE_MISMATCH'))detail.push({kind:'release',label:'Release',yours:String(origin.release),theirs:String(p.release)});
+   if(!detail.length)return [];
    const controlled=origin.ingredients.some(i=>controlledIngredient.test(norm(i.name)));
    const key=displayName(p)+'|'+p.ingredients.map(i=>i.name+i.strength).join(',');
    if(similarSeen.has(key))return [];
    similarSeen.add(key);
-   return [{medicine_name:displayName(p),ingredients:p.ingredients,form:p.form,route:p.route,release:p.release,differences,controlled,...(claude?{sources:p.sources}:{})}];
+   return [{...toMatch(p),differences:[...new Set(detail.map(d=>d.kind))],differenceDetail:detail,controlled}];
   }).slice(0,6);
   const exclusions=[...new Set(excludedReasons)].map(reason=>({reason,count:excludedReasons.filter(value=>value===reason).length}));
   // Preserve discovery order after acceptance. Excipients cannot rescue a missing or
   // extra API, wrong strength/form, or a known conflicting route/release.
-  const matches=unique.map(p=>({medicine_name:displayName(p),...equivalentResearchMetadata(p),medicineIdentity:leafletIdentity(p,displayName(p),targetCountry),...(supplierOf(p)?{supplier:supplierOf(p)}:{}),...(productIdentifierOf(p)?{product_identifier:productIdentifierOf(p)}:{}),ingredients:p.ingredients,form:p.form,route:p.route,release:p.release,verificationNotes:optionalDetailNotes(origin,p),excipientComparison:compareExcipients(origin,p),...(claude?{sources:p.sources}:{})}));
+  const matches=unique.map(toMatch);
   if(debug){debug.stage='complete';debug.acceptedCount=matches.length;}
   return Response.json({matches,similar,exclusions,...debugResponse(),comparisonEvidence:comparisonEvidence(origin,unique),originProfile:{medicine_name:displayName(origin),origin_country:originCountry,active_ingredients:origin.ingredients,form:origin.form,route:origin.route,release:origin.release,selection_token:issueOriginSelection(origin,drugName)},equivalentResults:{target_country:targetCountry,search_composition:composition(origin),raw_text:matches.map(p=>'- '+p.medicine_name).join('\n')||'No matches.',verification:claude?'source_cited_full_composition':'model_generated_full_composition',origin_sources:claude?[...new Set([...origin.sources,...unique.flatMap(p=>p.sources)])]:[]}});
  } catch(error) {
