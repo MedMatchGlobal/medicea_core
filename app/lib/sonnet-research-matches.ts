@@ -12,6 +12,7 @@ import {exactComposition,exactMedicineCore,issueOriginSelection,readOriginSelect
 // checks the returned profiles; it is not independent clinical verification.
 type Product=OriginProduct&{release:string;supplier?:unknown;product_identifier?:unknown;excipientEvidence?:unknown};
 const norm=(v:string)=>v.normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' ');
+export const canonStrength=(v:string)=>String(v||'').normalize('NFKC').trim().replace(/(\d),(\d)/g,'$1.$2').replace(/(\d)\s*(mg|mcg|µg|ug|g|iu|units|mmol|ml|%)(?![a-z])/gi,(_m,n,u)=>n+' '+(u.toLowerCase()==='iu'?'IU':u.toLowerCase())).replace(/\s+/g,' ');
 // Accent-insensitive form for comparing names across languages (mélatonine / melatonin).
 const bare=(v:string)=>v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/\s+/g,' ');
 const plain=(v:unknown,max=200):v is string=>typeof v==='string'&&!!v.trim()&&v.length<=max&&!/[<>]/.test(v);
@@ -31,8 +32,9 @@ function releaseKey(value:string){
 function comparisonProfile(p:Product):Product {
  p=reviewedComparisonProfile(p);
  const form=formKey(p.form),route=norm(p.route);
+  // "500mg", "500 mg" and "500,5 mg" must compare as the same text.
  const unit=/\btablet$/.test(form)?'tablet':/\bcapsule$/.test(form)?'capsule':null;
- return {...p,form,route,release:releaseKey(p.release),ingredients:p.ingredients.map(i=>({name:i.name,strength:unit&&/^\d+(?:\.\d+)?\s*(?:mg|mcg|µg|g|IU|units|mmol)$/.test(i.strength.trim())?i.strength.trim()+' per '+unit:i.strength}))};
+ return {...p,form,route,release:releaseKey(p.release),ingredients:p.ingredients.map(i=>({name:i.name,strength:unit&&/^\d+(?:\.\d+)?\s*(?:mg|mcg|µg|g|IU|units|mmol)$/.test(canonStrength(i.strength))?canonStrength(i.strength)+' per '+unit:canonStrength(i.strength)}))};
 }
 // Unknown optional details are never invented or used as exclusion filters.
 function knownDetail(value:unknown){return typeof value==='string'&&plain(value,100)&&!/(?:unknown|unconfirmed|unspecified|unavailable|not (?:stated|confirmed|available|established|specified)|varies|various|^n\/?a$)/i.test(value)?norm(value):undefined;}
@@ -291,7 +293,7 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
    const detail:any[]=[];
    if(reasons.includes('STRENGTH_OR_UNIT_TEXT_DIFFERS'))for(const ing of p.ingredients){
     const mine=origin.ingredients.find(o=>norm(o.name)===norm(ing.name));
-    if(mine&&norm(cleanStrength(mine.strength))!==norm(cleanStrength(ing.strength)))detail.push({kind:'strength',label:ing.name,yours:cleanStrength(mine.strength),theirs:cleanStrength(ing.strength)});
+    if(mine&&norm(canonStrength(cleanStrength(mine.strength)))!==norm(canonStrength(cleanStrength(ing.strength))))detail.push({kind:'strength',label:ing.name,yours:cleanStrength(mine.strength),theirs:cleanStrength(ing.strength)});
    }
    if(reasons.includes('FORM_MISMATCH')&&formCore(origin.form)!==formCore(p.form))detail.push({kind:'form',label:'Form',yours:String(origin.form),theirs:String(p.form)});
    if(reasons.includes('ROUTE_MISMATCH'))detail.push({kind:'route',label:'Route',yours:String(origin.route),theirs:String(p.route)});

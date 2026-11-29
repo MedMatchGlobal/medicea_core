@@ -78,6 +78,7 @@ test('diagnostic decisions distinguish strength and form mismatches and successf
  const {explainCandidate}=read('app/lib/sonnet-research-matches.ts');
  assert.ok(explainCandidate(product(),product('8 mg'),'Italy').reasons.includes('STRENGTH_OR_UNIT_TEXT_DIFFERS'));
  assert.ok(explainCandidate(product(),{...product(),form:'effervescent tablet'},'Italy').reasons.includes('FORM_MISMATCH'));
+ assert.equal(explainCandidate(product('500mg'),product('500 mg'),'Italy').reasons.includes('STRENGTH_OR_UNIT_TEXT_DIFFERS'),false);
  assert.equal(explainCandidate(product(),product(),'Italy').accepted,true);
  assert.equal(explainCandidate(product(),product(),'Italy').reasons.length,0);
 });
