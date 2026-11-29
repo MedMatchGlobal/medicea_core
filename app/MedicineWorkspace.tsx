@@ -661,6 +661,7 @@ function Home({ petMode = false, originVariantSelectionEnabled=false }: { petMod
   const [originIdentificationStopped,setOriginIdentificationStopped]=useState(false);
   const [originLeafletVisible, setOriginLeafletVisible] = useState(true);
   const [matches, setMatches] = useState<any[]>([]);
+  const [similar, setSimilar] = useState<any[]>([]);
   const [originVariants,setOriginVariants]=useState<OriginVariant[]>([]);
   const [originProduct,setOriginProduct]=useState<OriginVariant|null>(null);
   const originChoiceHistory=useRef<OriginVariant[]>([]);
@@ -747,7 +748,7 @@ function Home({ petMode = false, originVariantSelectionEnabled=false }: { petMod
     setSelectedCondition('');
     setConditionDetails('');
     setUserNotes('');
-    setMatches([]); setSelectedMedicine(null);
+    setMatches([]); setSimilar([]); setSelectedMedicine(null);
     setPetOriginIngredients([]);
     setLeafletRaw('');
     setOriginLeafletPending(false);setOriginLeafletError(false);
@@ -925,7 +926,7 @@ if (!membershipEnabled && !BETA_TESTING && isPremiumMode(mode)) {
     showScreen('results');
     setLoading(true);
     setResult(F(ui, 'searching', 'Searching…'));
-    setMatches([]); setSelectedMedicine(null);
+    setMatches([]); setSimilar([]); setSelectedMedicine(null);
     setOriginVariants([]);setOriginProduct(selection||null);
     setPetOriginIngredients([]);
     setSearchAccess(undefined);
@@ -1045,12 +1046,13 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
 
       const applyMatches=(payload2:any)=>{
       setSearchAccess(payload2.searchAccess);
+      setSimilar(mode==='international'&&Array.isArray(payload2?.similar)?payload2.similar:[]);
       if(membershipEnabled&&payload2.originLeaflet)setLeafletRaw(pickText(payload2.originLeaflet));
       if (mode === 'pets' || mode === 'pet-generic') setPetOriginIngredients(veterinaryIngredients(payload2.originProfile));
 
       if (Array.isArray(payload2?.matches) && (payload2.matches.length || mode === 'international')) {
         setMatches(payload2.matches);
-        if (!payload2.matches.length) setResult('We could not confirm a matching medicine. This does not establish that no equivalent exists. Please ask a local pharmacist to check the ingredients and strength.');
+        if (!payload2.matches.length) setResult(Array.isArray(payload2?.similar)&&payload2.similar.length?'No medicine with exactly the same active ingredients, strength and form was found in the destination country. Similar products are listed below; they are NOT equivalents. Show your medicine or its leaflet to a local pharmacist.':'We could not confirm a matching medicine. This does not establish that no equivalent exists. Please ask a local pharmacist to check the ingredients and strength.');
       } else if (payload2?.equivalentResults?.raw_text) {
         const parsed = parseMatchesFromRawText(payload2.equivalentResults.raw_text);
         setMatches(parsed);
@@ -1623,6 +1625,25 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
                       </div>
                     )}
                     {selectedMedicine === medname && <MedicineNextSteps key={medname} medicine={medname} lang={lang} country={mode === 'international' ? targetCode || originCode : originCode} dosage={selectedDosage} onFind={service => openPharmacyTrip(mode === 'international' ? targetCode || originCode : originCode, medname, service)} />}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {mode==='international'&&matches.length===0&&similar.length>0&&(
+            <div className="similar-products" style={{marginTop:16}}>
+              <h3 style={{fontSize:'1.05rem',margin:'0 0 4px'}}>Similar, but not the same</h3>
+              <p style={{fontSize:'0.9rem',margin:'0 0 10px'}}>These are not interchangeable with your medicine. Ask a pharmacist or doctor before using any of them.</p>
+              {similar.map((item:any,index:number)=>{
+                const diffs:string[]=Array.isArray(item.differences)?item.differences:[];
+                const strengthOnlyControlled=item.controlled&&diffs.includes('strength');
+                return (
+                  <div key={item.medicine_name+index} style={{border:'1px solid #d9b44a',background:'#fff8e1',borderRadius:8,padding:'10px 12px',marginBottom:8}}>
+                    <strong>{item.medicine_name}</strong>
+                    <div style={{fontSize:'0.88rem'}}>{(item.ingredients||[]).map((i:any)=>i.name+' '+i.strength).join(' + ')} · {item.form}</div>
+                    <div style={{fontSize:'0.88rem',marginTop:4}}><strong>Different: </strong>{diffs.join(', ')}</div>
+                    {strengthOnlyControlled&&<div style={{fontSize:'0.85rem',marginTop:4}}>This medicine needs a prescriber's advice before any change of strength. Do not swap it yourself.</div>}
                   </div>
                 );
               })}
