@@ -1,3 +1,4 @@
+import {resultCacheEnabled,resultCacheKey,productCacheKey,readResultCache,writeResultCache} from './equivalent-cache';
 import {claudePreviewEnabled,claudeResearch} from './claude-preview';
 import {reviewedComparisonProfile,reviewedCompositionEvidence} from './reviewed-composition';
 import {supplierOf,productIdentifierOf,presentationQuery,catalogueSupplierAgrees,deduplicatePresentations} from './product-presentations';
@@ -362,6 +363,15 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
     catalogueProducts.push(...entries[0].products);
    }
   }
+  // Accumulating cache of previously verified equivalents (7 days, no personal data). Products
+  // found now are added to it; earlier verified ones are added back so the list only grows.
+  const cacheKey=resultCacheKey(origin),freshVerified=catalogueProducts.slice();
+  if(claude&&resultCacheEnabled()){
+   const cachedRows=await readResultCache(cacheKey,String(targetCountry));
+   let restored=0;
+   for(const p of cachedRows)if(valid(p,targetCountry)&&sameProductComposition(origin,p)&&!catalogueProducts.some(q=>productCacheKey(q)===productCacheKey(p))){catalogueProducts.push(p);restored++;}
+   console.info('[Equivalence cache]',{cached:cachedRows.length,restored,fresh:freshVerified.length});
+  }
   if(claude&&queries.length&&!catalogueProducts.length)throw Error('UNRESOLVED_CATALOGUE');
   const accepted=catalogueProducts.filter(p=>sameProductComposition(origin,p));
   const unique=deduplicatePresentations(accepted,identity,candidateIdentity);
@@ -398,6 +408,7 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
   // Preserve discovery order after acceptance. Excipients cannot rescue a missing or
   // extra API, wrong strength/form, or a known conflicting route/release.
   const matches=unique.map(toMatch);
+  if(claude&&resultCacheEnabled())await writeResultCache(cacheKey,String(targetCountry),freshVerified.filter(p=>sameProductComposition(origin,p)));
   if(debug){debug.stage='complete';debug.acceptedCount=matches.length;}
   return Response.json({matches,similar,exclusions,...debugResponse(),comparisonEvidence:comparisonEvidence(origin,unique),originProfile:{medicine_name:displayName(origin),origin_country:originCountry,active_ingredients:origin.ingredients,form:origin.form,route:origin.route,release:origin.release,selection_token:issueOriginSelection(origin,drugName)},equivalentResults:{target_country:targetCountry,search_composition:composition(origin),raw_text:matches.map(p=>'- '+p.medicine_name).join('\n')||'No matches.',verification:claude?'source_cited_full_composition':'model_generated_full_composition',origin_sources:claude?[...new Set([...origin.sources,...unique.flatMap(p=>p.sources)])]:[]}});
  } catch(error) {
