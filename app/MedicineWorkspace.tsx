@@ -1713,8 +1713,8 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
               it:{intro:'Cerco un medicinale con questi principi attivi e dosaggi',usual:'Il mio medicinale abituale',form:'Forma',ask:"Può dirmi se avete esattamente questo prodotto o consigliarmi un'alternativa adatta?"},
               es:{intro:'Busco un medicamento con estos principios activos y dosis',usual:'Mi medicamento habitual',form:'Forma',ask:'¿Puede decirme si tienen exactamente este producto o aconsejarme una alternativa adecuada?'},
             };
-            const countryLangs:Record<string,string[]>={BE:['nl','fr'],NL:['nl'],FR:['fr'],DE:['de'],AT:['de'],CH:['de','fr','it'],IT:['it'],ES:['es']};
-            const cardLangs=[...new Set([...(countryLangs[(targetCode||'').toUpperCase()]||['en']),...(pharmacistText[lang]?[lang]:['en'])])];
+            const countryLangs:Record<string,string[]>={belgium:['nl','fr'],netherlands:['nl'],france:['fr'],germany:['de'],austria:['de'],switzerland:['de','fr','it'],italy:['it'],spain:['es'],be:['nl','fr'],nl:['nl'],fr:['fr'],de:['de'],at:['de'],ch:['de','fr','it'],it:['it'],es:['es']};
+            const cardLangs=[...new Set([...(countryLangs[(targetCode||'').trim().toLowerCase()]||['en']),...(pharmacistText[lang]?[lang]:['en'])])];
             const dbQuery=encodeURIComponent(`${originProduct.ingredients.map(i=>i.name+' '+i.strength).join(' ')} ${originProduct.form} ${countryLabel} official medicines database`);
             return (
               <div className="no-match-help" style={{marginTop:16}}>
