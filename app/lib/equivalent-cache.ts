@@ -18,7 +18,11 @@ async function db():Promise<Db>{
  const {PrismaClient}=await import('@prisma/client');
  // PlanetScale's pooled port (6432) is PgBouncer in transaction mode: no named prepared statements.
  let connection=url;
- try{const u=new URL(url);if(u.port==='6432'){u.searchParams.set('pgbouncer','true');}if(!u.searchParams.has('connection_limit'))u.searchParams.set('connection_limit','1');connection=u.toString();}catch{}
+ try{const u=new URL(url.trim().replace(/^['"]|['"]$/g,''));
+  // Prisma understands disable/prefer/require; PlanetScale's copied string asks for verify-full (still TLS).
+  if(/^verify-/.test(u.searchParams.get('sslmode')||''))u.searchParams.set('sslmode','require');
+  for(const p of ['sslnegotiation','sslrootcert'])u.searchParams.delete(p);
+  if(u.port==='6432'){u.searchParams.set('pgbouncer','true');}if(!u.searchParams.has('connection_limit'))u.searchParams.set('connection_limit','1');connection=u.toString();}catch{connection=url.trim().replace(/^['"]|['"]$/g,'');}
  return client=new PrismaClient({datasources:{db:{url:connection}},log:['error']}) as unknown as Db;
 }
 const norm=(v:unknown)=>String(v??'').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim();
