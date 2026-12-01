@@ -4,7 +4,7 @@ import {membershipPageEnabled,membershipPreviewEnabled,membershipOrigin} from '@
 import {canonicalMembershipUrl,currencyForCountry} from '@/lib/membership/presentation';
 import MembershipPreview from './preview';
 export const dynamic='force-dynamic';
-export const metadata={title:'Membership test preview · medicéa',robots:{index:false,follow:false}};
+export const metadata={title:'Membership test preview · medicéa®',robots:{index:false,follow:false}};
 export default async function Page({searchParams}:{searchParams:Promise<{checkout?:string|string[]}>}){
  if(!membershipPageEnabled())notFound();
  const requestHeaders=await headers();

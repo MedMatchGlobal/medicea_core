@@ -7,7 +7,7 @@ export function confirmationText(value:Confirmation){
  const scheduled=value.kind==='scheduled_upgrade',plan=PERSONAL_PLANS[value.plan],money=(amount:number)=>new Intl.NumberFormat('en-GB',{style:'currency',currency:value.currency}).format(amount/100);
  if(plan.kind==='subscription'&&(!Number.isSafeInteger(value.renewalAmountMinor)||value.renewalAmountMinor!<0))throw Error('INVALID_RENEWAL_CONFIRMATION');
  return [
- 'medicéa — '+(scheduled?'Scheduled upgrade confirmation':value.kind==='renewal'?'Subscription renewal confirmation':'Purchase confirmation'),
+ 'medicéa® — '+(scheduled?'Scheduled upgrade confirmation':value.kind==='renewal'?'Subscription renewal confirmation':'Purchase confirmation'),
  `Confirmation version ${value.version} (English)`, `Reference: ${value.reference}`,`Issued: ${london(value.issuedAt)}`,'',
  BILLING_BUSINESS.legalName,`Company ${BILLING_BUSINESS.companyNumber}; VAT ${BILLING_BUSINESS.vatNumber}`,BILLING_BUSINESS.address.join(', '),'Billing: billing@medicea.global','Support, cancellation and refund requests: support@medicea.global','',
  `Plan: ${plan.label}`,`Starts: ${london(value.startsAt)}`,...(value.endsAt?[`Current paid period ends: ${london(value.endsAt)}`]:[]),

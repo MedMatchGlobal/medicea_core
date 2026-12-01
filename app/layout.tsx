@@ -9,7 +9,7 @@ import EmergencyHelp from './components/EmergencyHelp';
 import {membershipPageEnabled, membershipPreviewEnabled} from '@/lib/membership/config';
 
 export const metadata = {
-  title: "medicéa",
+  title: "medicéa®",
   description: "Global drug matching for safe travel and relocation.",
   icons:{icon:[{url:'/brand/medicea-icon.svg',type:'image/svg+xml'},{url:'/favicon.ico',sizes:'any'}],apple:'/brand/medicea-icon-256.png'},
 };

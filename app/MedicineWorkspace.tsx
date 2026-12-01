@@ -1166,7 +1166,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
   return (
     <main key={lang} className={`medicea-shell flow-${screen}${accountHref ? " membership-preview" : ""}${petMode ? " pet-theme" : ""}${pharmacyOpen ? " pharmacy-trip-active" : ""}`} dir={isRTL(lang) ? 'rtl' : 'ltr'}>
       <header className="site-header">
-        <Link className="brand-link" href="/" aria-label="medicea home"><img src="/brand/medicea-logo.svg" alt="medicéa" /></Link>
+        <Link className="brand-link" href="/" aria-label="medicea® home"><img src="/brand/medicea-logo.svg" alt="medicéa®" /></Link>
         {accountHref&&<Link className="header-account" href={accountHref} onClick={()=>rememberSearchReturn()}>{membershipCopy.account}</Link>}
         <nav className="header-nav" aria-label="Main navigation">
           <Link href="/" aria-current={!pharmacyOpen && !petMode && activeSection === 'search' ? 'page' : undefined} onClick={petMode ? undefined : (event) => {event.preventDefault(); setActiveSection('search'); resetFieldsForMode('international');}}>{F(ui, 'findMedicine', 'Find a medicine')}</Link>
@@ -1755,7 +1755,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
                   <p style={{fontSize:'0.9rem',margin:'4px 0 8px'}}>Opens a web search for these ingredients and strengths. Check the result against your medicine.</p>
                   <a className="pill pill--blue pill-sm" href={`https://www.google.com/search?q=${dbQuery}`} target="_blank" rel="noopener noreferrer">Search official information</a>
                 </div>
-                <p style={{fontSize:'0.85rem'}}>Medicéa does not suggest changing your dose or taking ingredients as separate products. That is a decision for a pharmacist or doctor.</p>
+                <p style={{fontSize:'0.85rem'}}>Medicéa® does not suggest changing your dose or taking ingredients as separate products. That is a decision for a pharmacist or doctor.</p>
               </div>
             );
           })()}

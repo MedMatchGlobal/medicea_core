@@ -86,6 +86,6 @@ export default function MedicineNextSteps({medicine,country,dosage,onFind,lang='
         </section>
       </div>
     </dialog>
-    <p><strong>4. Complete your purchase with the pharmacy</strong><br/>The pharmacist must confirm suitability and any prescription before dispensing. Medicea does not sell or reserve medicines.</p>
+    <p><strong>4. Complete your purchase with the pharmacy</strong><br/>The pharmacist must confirm suitability and any prescription before dispensing. Medicea® does not sell or reserve medicines.</p>
   </section>;
 }

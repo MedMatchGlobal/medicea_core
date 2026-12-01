@@ -4,7 +4,7 @@ import {membershipUser} from '@/lib/membership/auth';
 import {isMembershipAdmin} from '@/lib/membership/complimentary';
 import ComplimentaryManager from './manager';
 export const dynamic='force-dynamic';
-export const metadata={title:'Complimentary access · medicéa',robots:{index:false,follow:false}};
+export const metadata={title:'Complimentary access · medicéa®',robots:{index:false,follow:false}};
 export default async function Page(){
  if(!membershipPreviewEnabled())notFound();
  const user=await membershipUser(true);

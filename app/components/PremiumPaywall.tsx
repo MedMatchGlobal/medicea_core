@@ -88,7 +88,7 @@ export default function PremiumPaywall(props: PremiumPaywallProps) {
             listStyle: "disc",
           }}
         >
-          <li>2 international searches + 2 leaflets / month with free medicea</li>
+          <li>2 international searches + 2 leaflets / month with free medicea®</li>
           <li>Unlimited international searches with mediceaGO</li>
           <li>Unlimited medicine leaflets with mediceaGO</li>
           <li>Access to mediceaGO advanced features as they launch</li>

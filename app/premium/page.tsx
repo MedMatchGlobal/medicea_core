@@ -24,7 +24,7 @@ export default function PremiumPage() {
         <li>Access to advanced features such as pet medicines, generics and triage</li>
       </ul>
       <p style={{ marginBottom: "0.75rem", lineHeight: 1.5 }}>
-        medicea FREE will always give you 2 international searches + 2 leaflets per
+        medicea® FREE will always give you 2 international searches + 2 leaflets per
         month. mediceaGO builds on top of that for people who need more frequent use.
       </p>
       <p style={{ marginTop: "1rem", fontSize: "0.9rem", color: "#6b7280" }}>

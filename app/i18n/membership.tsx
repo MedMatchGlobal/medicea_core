@@ -16,7 +16,7 @@ export function useMembershipCopy(){
  return {copy,lang,dir};
 }
 export function membershipText(text:string,params:Record<string,string|number>={}){
- return text.replace(/<(\w+)\/>/g,(_,key)=>key==='brand'?'medicéa':key==='support'?'support@medicea.global':String(params[key]??''));
+ return text.replace(/<(\w+)\/>/g,(_,key)=>key==='brand'?'medicéa®':key==='support'?'support@medicea.global':String(params[key]??''));
 }
 export function MembershipText({text,params={}}:{text:string;params?:Record<string,string|number>}){
  return <>{text.split(/(<\w+\/>)/g).map((part,index)=><Fragment key={index}>{part==='<brand/>'?<MediceaBrand/>:part==='<support/>'?<a href="mailto:support@medicea.global">support@medicea.global</a>:part.match(/^<\w+\/>$/)?String(params[part.slice(1,-2)]??''):part}</Fragment>)}</>;
