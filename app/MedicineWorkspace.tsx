@@ -74,6 +74,7 @@ const LIMITS_ON = !BETA_TESTING && process.env.NEXT_PUBLIC_ENABLE_USAGE_LIMITS =
 
 /* -------------------------- WRAPPER -------------------------- */
 
+function BrandedText({text}:{text:string}){return <>{text.split(/(medicéa®)/g).map((part,i)=>part==='medicéa®'?<bdi key={i} dir="ltr"><span className="brand1">medi</span><span className="brand2">céa</span>®</bdi>:part)}</>;}
 function BrandMark(){return <bdi dir="ltr"><span className="brand1">medi</span><span className="brand2">céa</span>®</bdi>;}
 export function MedicineWorkspace({ petMode = false, originVariantSelectionEnabled=false }: { petMode?: boolean; originVariantSelectionEnabled?:boolean }) {
   return <Home petMode={petMode} originVariantSelectionEnabled={originVariantSelectionEnabled} />;
@@ -1466,7 +1467,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
             <div className="leaflet-block" style={{marginTop:32}}>
               <h2 className="medicine-section-title"><BrandMark /> leaflet — {originProduct?.name||selectedDrug}</h2>
               <div className="leaflet-actions">
-                <button type="button" className="pill pill--blue pill-sm" aria-expanded={originLeafletVisible} onClick={() => setOriginLeafletVisible(!originLeafletVisible)}>{originLeafletVisible ? leafletActions(lang).hide : leafletActions(lang).view}</button>
+                <button type="button" className="pill pill--blue pill-sm" aria-expanded={originLeafletVisible} onClick={() => setOriginLeafletVisible(!originLeafletVisible)}>{<BrandedText text={originLeafletVisible ? leafletActions(lang).hide : leafletActions(lang).view} />}</button>
               </div>
               <p>Summary of the selected product information. Check the official leaflet and confirm suitability with a pharmacist.</p>
               {originLeafletVisible && renderLeafletPretty(extractLeafletText(leafletRaw), t, originProduct||undefined,officialMedicineLeafletSearch(originProduct?.name||selectedDrug,originCode))}
@@ -1607,14 +1608,14 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
                           className={`pill pill--blue pill-sm${isLeafletLoading ? ' pill--disabled' : ''}`}
                         >
                           <span className="leaflet-toggle-label">
-                            <span aria-hidden="true" className="leaflet-toggle-size">{leafletActions(lang).view}</span>
-                            <span aria-hidden="true" className="leaflet-toggle-size">{leafletActions(lang).hide}</span>
+                            <span aria-hidden="true" className="leaflet-toggle-size"><BrandedText text={leafletActions(lang).view} /></span>
+                            <span aria-hidden="true" className="leaflet-toggle-size"><BrandedText text={leafletActions(lang).hide} /></span>
                             <span aria-hidden="true" className="leaflet-toggle-size">{F(ui, 'loadingLeaflet', 'Loading leaflet…')}</span>
                             <span>{isLeafletLoading
                             ? F(ui, 'loadingLeaflet', 'Loading leaflet…')
-                            : showLF
+                            : <BrandedText text={showLF
                             ? leafletActions(lang).hide
-                            : leafletActions(lang).view}</span>
+                            : leafletActions(lang).view} />}</span>
                           </span>
                         </button>
                         <a className="pill pill--blue pill-sm" href={officialMedicineLeafletSearch(medname,mode==='international'?targetCode||originCode:originCode)} target="_blank" rel="noopener noreferrer">{leafletActions(lang).official}</a>
@@ -1686,7 +1687,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
                     <div className="leaflet-actions" style={{marginTop:8}}>
                       <button type="button" aria-expanded={showLF} disabled={isLeafletLoading} className={`pill pill--blue pill-sm${isLeafletLoading?' pill--disabled':''}`}
                         onClick={()=>{if(!leafletText)handleFetchLeafletForMatch(medname,item);else setViewLeaflet(p=>({...p,[medname]:!p[medname]}));}}>
-                        {isLeafletLoading?F(ui,'loadingLeaflet','Loading leaflet…'):showLF?leafletActions(lang).hide:leafletActions(lang).view}
+                        {isLeafletLoading?F(ui,'loadingLeaflet','Loading leaflet…'):showLF?<BrandedText text={leafletActions(lang).hide} />:<BrandedText text={leafletActions(lang).view} />}
                       </button>
                     </div>
                     {showLF&&leafletText&&(
@@ -1763,6 +1764,13 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
           {/* Plain AI text (e.g., for condition mode) */}
           {!!plainText && !(loading&&!!searchProgress&&mode==='international') && (!Array.isArray(matches) || matches.length === 0) && !(mode==='international'&&(similar.length>0||(!!originProduct&&!loading&&!searchFailed))) && (
             <div className="ai-plain" dangerouslySetInnerHTML={{ __html: formattedHTML }} />
+          )}
+          {!loading&&originVariants.length===0&&(searchFailed||(mode==='international'&&!!originProduct&&Array.isArray(matches)&&matches.length===0&&similar.length===0))&&(
+            <div role="status" style={{marginTop:18,padding:'14px 16px',borderRadius:12,background:'#e6f4ef',border:'1px solid #b7e0d3',color:'#0f5f4a'}}>
+              <strong style={{display:'block',marginBottom:4}}>{F(ui,'retryTitle',"Let's try that once more")}</strong>
+              <span>{F(ui,'retryBody','Sometimes official sources are slow to answer, and a second attempt often finds more. Your search is still here, so you can try again in one tap.')}</span>
+              <div style={{marginTop:10}}><button type="button" className="pill pill-sm" style={{background:'#1f5a63',color:'#fff'}} onClick={() => showScreen('search')}>{F(ui,'retryButton','Try the search again')}</button></div>
+            </div>
           )}
           </>}
         </section>

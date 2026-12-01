@@ -172,3 +172,11 @@ body{background:var(--riviera-paper);color:var(--riviera-ink);font-family:Inter,
 @media(max-width:600px){
  .medicea-shell.membership-preview .header-account,
  .medicea-shell.membership-preview .language-control>div>button{min-height:44px!important;height:44px!important;min-width:84px!important;padding:0 12px!important;font-size:13px!important}}
+
+/* Leaflet and information buttons: softer colours, one for "open" and a different one for "hide".
+   The brand wordmark keeps its blue/teal colours inside them. */
+.medicea-shell .leaflet-actions .pill.pill--blue,.medicea-shell .pet-information-actions button.pill{background:#3b5360;color:#fff}
+.medicea-shell .leaflet-actions button.pill[aria-expanded="false"],.medicea-shell .pet-information-actions button.pill[aria-expanded="false"]{background:#1f5a63;color:#fff}
+.medicea-shell .leaflet-actions button.pill[aria-expanded="true"],.medicea-shell .pet-information-actions button.pill[aria-expanded="true"]{background:#574a62;color:#fff}
+.medicea-shell .leaflet-actions .pill--blue:hover,.medicea-shell .pet-information-actions button.pill:hover{filter:brightness(1.12)}
+.medicea-shell .leaflet-actions .pill .brand1{color:#8dbbff}.medicea-shell .leaflet-actions .pill .brand2{color:#8fd0d6}
