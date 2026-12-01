@@ -180,3 +180,10 @@ body{background:var(--riviera-paper);color:var(--riviera-ink);font-family:Inter,
 .medicea-shell .leaflet-actions button.pill[aria-expanded="true"],.medicea-shell .pet-information-actions button.pill[aria-expanded="true"]{background:#574a62;color:#fff}
 .medicea-shell .leaflet-actions .pill--blue:hover,.medicea-shell .pet-information-actions button.pill:hover{filter:brightness(1.12)}
 .medicea-shell .leaflet-actions .pill .brand1{color:#8dbbff}.medicea-shell .leaflet-actions .pill .brand2{color:#8fd0d6}
+
+/* "What you can do next" buttons: distinct, calm colours (same open/hide logic as the leaflet buttons) */
+.pill.next-step-card[aria-expanded="false"]{background:#1f5a63!important;color:#fff!important}
+.pill.next-step-card[aria-expanded="true"]{background:#574a62!important;color:#fff!important}
+.pill.next-step-pharmacy{background:#b4572f!important;color:#fff!important}
+.pill.next-step-official{background:#3b5360!important;color:#fff!important}
+.pill.next-step-card:hover,.pill.next-step-pharmacy:hover,.pill.next-step-official:hover{filter:brightness(1.12)}

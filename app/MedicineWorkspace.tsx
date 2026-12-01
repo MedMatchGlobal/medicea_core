@@ -666,6 +666,20 @@ function Home({ petMode = false, originVariantSelectionEnabled=false }: { petMod
   const [matches, setMatches] = useState<any[]>([]);
   const [similar, setSimilar] = useState<any[]>([]);
   const [pharmacistCardOpen,setPharmacistCardOpen]=useState(false);
+  const [pharmacistTranslation,setPharmacistTranslation]=useState<{key:string;status:'loading'|'ready'|'failed';cards:{code:string;language:string;intro:string;form:string;usual:string;ask:string}[]}|null>(null);
+  useEffect(()=>{
+    if(!pharmacistCardOpen||!targetCode)return;
+    const key=targetCode+'|'+lang;
+    if(pharmacistTranslation&&pharmacistTranslation.key===key&&pharmacistTranslation.status!=='failed')return;
+    let cancelled=false;
+    setPharmacistTranslation({key,status:'loading',cards:[]});
+    fetch('/api/openai/pharmacist-card',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({country:targetCode,lang})})
+      .then(r=>r.ok?r.json():Promise.reject(new Error('status')))
+      .then(d=>{if(!cancelled)setPharmacistTranslation({key,status:Array.isArray(d?.cards)&&d.cards.length?'ready':'failed',cards:Array.isArray(d?.cards)?d.cards:[]});})
+      .catch(()=>{if(!cancelled)setPharmacistTranslation({key,status:'failed',cards:[]});});
+    return ()=>{cancelled=true;};
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[pharmacistCardOpen,targetCode,lang]);
   const [originVariants,setOriginVariants]=useState<OriginVariant[]>([]);
   const [originProduct,setOriginProduct]=useState<OriginVariant|null>(null);
   const originChoiceHistory=useRef<OriginVariant[]>([]);
@@ -1705,16 +1719,9 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
             const countryLabel=(()=>{const c=(targetCode||'').trim();try{return c?new Intl.DisplayNames([lang],{type:'region'}).of(c)||c:'the destination country';}catch{return c||'the destination country';}})();
             const names=originProduct.ingredients.map(i=>i.name);
             const others=(originChoiceHistory.current||[]).filter((v:OriginVariant)=>v.token!==originProduct.token);
-            const pharmacistText:Record<string,{intro:string;usual:string;form:string;ask:string}>={
-              en:{intro:'I am looking for a medicine with these active ingredients and strengths',usual:'My usual medicine',form:'Form',ask:'Could you tell me whether you have this exact product, or advise me on a suitable alternative?'},
-              nl:{intro:'Ik zoek een geneesmiddel met deze werkzame stoffen en sterktes',usual:'Mijn gebruikelijke geneesmiddel',form:'Vorm',ask:'Kunt u mij zeggen of u dit exacte product heeft, of mij adviseren over een geschikt alternatief?'},
-              fr:{intro:'Je cherche un médicament contenant ces substances actives aux dosages suivants',usual:'Mon médicament habituel',form:'Forme',ask:'Pouvez-vous me dire si vous avez exactement ce produit, ou me conseiller une alternative adaptée ?'},
-              de:{intro:'Ich suche ein Arzneimittel mit diesen Wirkstoffen und Stärken',usual:'Mein gewohntes Arzneimittel',form:'Darreichungsform',ask:'Können Sie mir sagen, ob Sie genau dieses Produkt haben, oder mir eine geeignete Alternative empfehlen?'},
-              it:{intro:'Cerco un medicinale con questi principi attivi e dosaggi',usual:'Il mio medicinale abituale',form:'Forma',ask:"Può dirmi se avete esattamente questo prodotto o consigliarmi un'alternativa adatta?"},
-              es:{intro:'Busco un medicamento con estos principios activos y dosis',usual:'Mi medicamento habitual',form:'Forma',ask:'¿Puede decirme si tienen exactamente este producto o aconsejarme una alternativa adecuada?'},
-            };
-            const countryLangs:Record<string,string[]>={belgium:['nl','fr'],netherlands:['nl'],france:['fr'],germany:['de'],austria:['de'],switzerland:['de','fr','it'],italy:['it'],spain:['es'],be:['nl','fr'],nl:['nl'],fr:['fr'],de:['de'],at:['de'],ch:['de','fr','it'],it:['it'],es:['es']};
-            const cardLangs=[...new Set([...(countryLangs[(targetCode||'').trim().toLowerCase()]||['en']),...(pharmacistText[lang]?[lang]:['en'])])];
+            const englishCard={code:'en',language:'English',intro:'I am looking for a medicine with these active ingredients and strengths',usual:'My usual medicine',form:'Form',ask:'Could you tell me whether you have this exact product, or advise me on a suitable alternative?'};
+            const translated=pharmacistTranslation&&pharmacistTranslation.key===(targetCode+'|'+lang)?pharmacistTranslation:null;
+            const cardLangs=[...(lang==='en'||!translated||translated.status!=='ready'?[englishCard]:[]),...(translated?.status==='ready'?translated.cards:[])];
             const dbQuery=encodeURIComponent(`${originProduct.ingredients.map(i=>i.name+' '+i.strength).join(' ')} ${originProduct.form} ${countryLabel} official medicines database`);
             return (
               <div className="no-match-help" style={{marginTop:16}}>
@@ -1726,9 +1733,10 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
                 <div style={{border:'1px solid #cbd5e1',borderRadius:10,padding:'12px 14px',marginBottom:10}}>
                   <strong>1. Show this to a pharmacist</strong>
                   <p style={{fontSize:'0.9rem',margin:'4px 0 8px'}}>A pharmacist can recognise your medicine from its ingredients, even if the brand differs.</p>
-                  <button type="button" className="pill pill--blue pill-sm" aria-expanded={pharmacistCardOpen} onClick={()=>setPharmacistCardOpen(open=>!open)}>{pharmacistCardOpen?'Hide the pharmacist card':'Show the pharmacist card'}</button>
+                  <button type="button" className="pill pill--blue pill-sm next-step-card" aria-expanded={pharmacistCardOpen} onClick={()=>setPharmacistCardOpen(open=>!open)}>{pharmacistCardOpen?'Hide the pharmacist card':'Show the pharmacist card'}</button>
                   {pharmacistCardOpen&&<div style={{marginTop:10,border:'2px solid #0f172a',borderRadius:10,padding:'12px 14px',background:'#fff'}}>
-                    {cardLangs.map(code=>{const text=pharmacistText[code]||pharmacistText.en;return (
+                    {translated?.status==='loading'&&<p role="status" style={{margin:'0 0 8px',fontSize:'0.85rem',color:'#475569'}}>Preparing the translation for the pharmacist…</p>}
+                    {cardLangs.map(text=>{const code=text.code;return (
                       <div key={code} lang={code} style={{marginBottom:12}}>
                         <p style={{margin:'0 0 4px',fontWeight:700}}>{text.intro}:</p>
                         <ul style={{margin:'0 0 4px',paddingLeft:18}}>{originProduct.ingredients.map(i=><li key={i.name}>{i.name}: <strong>{i.strength}</strong></li>)}</ul>
@@ -1749,12 +1757,12 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
                 <div style={{border:'1px solid #cbd5e1',borderRadius:10,padding:'12px 14px',marginBottom:10}}>
                   <strong>{others.length>0?'3':'2'}. Find a pharmacy nearby</strong>
                   <p style={{fontSize:'0.9rem',margin:'4px 0 8px'}}>Take the pharmacist card with you or show it on your phone.</p>
-                  <button type="button" className="pill pill--blue pill-sm" onClick={()=>openPharmacyTrip(targetCode||originCode)}>{F(ui,'btnPharmacy','Search pharmacy')}</button>
+                  <button type="button" className="pill pill--blue pill-sm next-step-pharmacy" onClick={()=>openPharmacyTrip(targetCode||originCode)}>{F(ui,'btnPharmacy','Search pharmacy')}</button>
                 </div>
                 <div style={{border:'1px solid #cbd5e1',borderRadius:10,padding:'12px 14px',marginBottom:10}}>
                   <strong>{others.length>0?'4':'3'}. Look it up in the official medicines information for {countryLabel}</strong>
                   <p style={{fontSize:'0.9rem',margin:'4px 0 8px'}}>Opens a web search for these ingredients and strengths. Check the result against your medicine.</p>
-                  <a className="pill pill--blue pill-sm" href={`https://www.google.com/search?q=${dbQuery}`} target="_blank" rel="noopener noreferrer">Search official information</a>
+                  <a className="pill pill--blue pill-sm next-step-official" href={`https://www.google.com/search?q=${dbQuery}`} target="_blank" rel="noopener noreferrer">Search official information</a>
                 </div>
                 <p style={{fontSize:'0.85rem'}}>Medicéa® does not suggest changing your dose or taking ingredients as separate products. That is a decision for a pharmacist or doctor.</p>
               </div>
