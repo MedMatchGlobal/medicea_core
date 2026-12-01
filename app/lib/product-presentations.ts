@@ -39,5 +39,9 @@ export function deduplicatePresentations<T extends Presentation>(products:T[],co
  }
  // A generic group is not an extra supplier product when concrete presentations
  // of that same group are already shown. Keep it when no such rows were found.
- return out.filter(p=>!(p.generic&&!supplierOf(p)&&!productIdentifierOf(p)&&out.some(q=>q!==p&&brand(q)===brand(p)&&composition(q)===composition(p)&&(supplierOf(q)||productIdentifierOf(q)))));
+ // A row with no supplier or identifier whose own name names the supplier of an
+ // otherwise identical row (same brand, composition, country) is the same product.
+ const supplierWord=(q:T)=>{const w=norm(supplierOf(q)||'').split(/[^\p{L}\p{N}]+/u).find(x=>x.length>=4&&!/^(?:pharma|limited|healthcare|laboratories|group|holding|international)$/.test(x));return w||'';};
+ const sameProductNamed=(p:T,q:T)=>q!==p&&!supplierOf(p)&&!productIdentifierOf(p)&&!!supplierOf(q)&&brand(q)===brand(p)&&composition(q)===composition(p)&&norm(p.country)===norm(q.country)&&!!supplierWord(q)&&norm(p.name).includes(supplierWord(q));
+ return out.filter(p=>!(p.generic&&!supplierOf(p)&&!productIdentifierOf(p)&&out.some(q=>q!==p&&brand(q)===brand(p)&&composition(q)===composition(p)&&(supplierOf(q)||productIdentifierOf(q))))&&!out.some(q=>sameProductNamed(p,q)));
 }

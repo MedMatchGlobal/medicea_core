@@ -4,7 +4,7 @@ import {supplierOf,productIdentifierOf,presentationQuery,catalogueSupplierAgrees
 import {openaiFetch} from './openaiClient';
 import {compareExcipients} from './excipient-comparison';
 import {leafletIdentity} from './leaflet-identity';
-import {originIdentificationInstruction,originVerificationInstruction,equivalenceDiscoveryInstruction,equivalenceCatalogueInstruction,equivalentResearchMetadata} from './equivalence-research-prompt';
+import {originIdentificationInstruction,originVerificationInstruction,equivalenceDiscoveryInstruction,equivalenceRegisterSweepInstruction,equivalenceCatalogueInstruction,equivalentResearchMetadata} from './equivalence-research-prompt';
 const productionFrontendEnabled=claudePreviewEnabled;
 import {exactComposition,exactMedicineCore,issueOriginSelection,readOriginSelection,type OriginProduct,isMedicineName} from './sonnet-research-support';
 
@@ -266,10 +266,21 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
   // composition-only request lost the formulation and spent its result budget
   // researching unrelated forms. Never send internal selection tokens.
   if(debug){debug.origin=debugProfile(origin);debug.stage='destination_discovery';}
-  const reply=await ask(equivalenceDiscoveryInstruction(originCountry,targetCountry),{
+  const discoveryInput={
    source_country:originCountry,target_country:targetCountry,
    source_product:{name:origin.name,country:origin.country,actives_and_strengths:origin.ingredients,form:origin.form,route:origin.route,release:origin.release,sources:origin.sources},
-  },true,false);
+  };
+  // Completeness sweep in parallel (no extra waiting): adds register leads only.
+  const [reply,sweep]=await Promise.all([
+   ask(equivalenceDiscoveryInstruction(originCountry,targetCountry),discoveryInput,true,false),
+   claude&&process.env.MEDICEA_EQUIVALENCE_SWEEP!=='off'?ask(equivalenceRegisterSweepInstruction(originCountry,targetCountry),discoveryInput,true,false).catch((error:any)=>{console.warn('[Equivalence sweep failed]',String(error?.message||error).slice(0,200));return null;}):Promise.resolve(null),
+  ]);
+  if(Array.isArray(reply.candidates)&&Array.isArray((sweep as any)?.candidates)){
+   const seen=new Set(reply.candidates.map((p:any)=>catalogueKey(String(p?.name||''))));
+   const extra=(sweep as any).candidates.filter((p:any)=>p&&isMedicineName(p.name)&&typeof p.country==='string'&&norm(p.country)===norm(targetCountry)&&!seen.has(catalogueKey(p.name)));
+   console.info('[Equivalence sweep]',{discovery:reply.candidates.length,sweep:(sweep as any).candidates.length,added:Math.min(extra.length,Math.max(0,24-reply.candidates.length))});
+   reply.candidates=[...reply.candidates,...extra].slice(0,24);
+  }
   if(debug&&Array.isArray(reply.candidates)){debug.discoveryCount=reply.candidates.length;debug.discoveryProfiles=reply.candidates.slice(0,24).map(debugProfile);}
   if(!Array.isArray(reply.candidates)||reply.candidates.length>24)throw Error('INVALID_CANDIDATES');
   const names:string[]=reply.candidates.map((p:any)=>p&&isMedicineName(p.name)&&typeof p.country==='string'&&norm(p.country)===norm(targetCountry)?presentationQuery(p,candidateIdentity):'');
