@@ -85,6 +85,18 @@ test('diagnostic decisions distinguish strength and form mismatches and successf
  assert.ok(explainCandidate(mel('melatonine','tabletten'),mel('melatonin','sublingual tablet'),'Italy').reasons.includes('FORM_MISMATCH'));
  assert.ok(explainCandidate(mel('melatonine','tabletten'),mel('melatonin','bruistablet'),'Italy').reasons.includes('FORM_MISMATCH'));
  assert.ok(explainCandidate(mel('melatonine','tabletten'),mel('paracetamol','tablet'),'Italy').reasons.includes('INGREDIENT_NAMES_MISMATCH'));
+
+ // Standard fields: cross-language pairs compare on English standard fields only.
+ const std=(inn,salt,amount,form,route,per='unit')=>({form,route,release:'immediate',ingredients:[].concat(inn).map((n,i)=>({inn:n,salt:salt[i]||null,amount:amount[i],unit:'mg',per}))});
+ const it={...product(),form:'compresse effervescenti',route:'Uso orale',ingredients:[{name:'paracetamolo',strength:'500 mg'},{name:'codeina fosfato',strength:'30 mg'}],std:std(['paracetamol','codeine'],[null,'phosphate'],['500','30'],'effervescent tablet','oral')};
+ const uk={...product(),form:'effervescent tablet',route:'oral',ingredients:[{name:'Codeine phosphate hemihydrate',strength:'30 mg per tablet'},{name:'Paracetamol',strength:'500 mg per tablet'}],std:std(['codeine','paracetamol'],['phosphate hemihydrate',null],['30','500'],'effervescent tablet','oral')};
+ assert.equal(explainCandidate(it,uk,'Italy').reasons.length,0,'Italian origin equals UK 30/500 effervescent via standard fields');
+ assert.ok(explainCandidate(it,{...uk,std:std(['codeine','paracetamol'],['phosphate',null],['8','500'],'effervescent tablet','oral'),ingredients:[{name:'Codeine phosphate',strength:'8 mg per tablet'},{name:'Paracetamol',strength:'500 mg per tablet'}]},'Italy').reasons.includes('STRENGTH_OR_UNIT_TEXT_DIFFERS'));
+ assert.ok(explainCandidate(it,{...uk,std:std(['codeine','paracetamol'],['phosphate',null],['30','500'],'tablet','oral')},'Italy').reasons.includes('FORM_MISMATCH'));
+ const clean=read('app/lib/sonnet-research-matches.ts').cleanStd;
+ assert.equal(clean({form:'made-up form',ingredients:[{inn:'x',amount:'1',unit:'mg'}]}),undefined,'unknown form is dropped, never guessed');
+ assert.equal(clean({form:'tablet',ingredients:[{inn:'x',amount:'abc',unit:'mg'}]}),undefined,'bad amount is dropped');
+ assert.equal(clean({form:'tablet',ingredients:[{inn:'Codeine',salt:'Phosphate hemihydrate',amount:'30',unit:'mg'}]}).ingredients[0].salt,'phosphate','hydration is not part of the salt');
  assert.equal(explainCandidate(product(),product(),'Italy').accepted,true);
  assert.equal(explainCandidate(product(),product(),'Italy').reasons.length,0);
 });

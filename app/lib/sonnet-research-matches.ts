@@ -10,7 +10,7 @@ import {exactComposition,exactMedicineCore,issueOriginSelection,readOriginSelect
 
 // The gated preview uses sourced Sonnet research. Deterministic comparison
 // checks the returned profiles; it is not independent clinical verification.
-type Product=OriginProduct&{release:string;supplier?:unknown;product_identifier?:unknown;excipientEvidence?:unknown};
+type Product=OriginProduct&{std?:StdFields;release:string;supplier?:unknown;product_identifier?:unknown;excipientEvidence?:unknown};
 const norm=(v:string)=>v.normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' ');
 export const canonStrength=(v:string)=>String(v||'').normalize('NFKC').trim().replace(/(\d),(\d)/g,'$1.$2').replace(/(\d)\s*(mg|mcg|µg|ug|g|iu|units|mmol|ml|%)(?![a-z])/gi,(_m,n,u)=>n+' '+(u.toLowerCase()==='iu'?'IU':u.toLowerCase())).replace(/\s+/g,' ');
 // Accent-insensitive form for comparing names across languages (mélatonine / melatonin).
@@ -55,11 +55,44 @@ function comparisonProfile(p:Product):Product {
  const unit=/\btablet$/.test(form)?'tablet':/\bcapsule$/.test(form)?'capsule':null;
  return {...p,form,route,release:releaseKey(p.release),ingredients:p.ingredients.map(i=>({name:ingredientKey(i.name),strength:unit&&/^\d+(?:\.\d+)?\s*(?:mg|mcg|µg|g|IU|units|mmol)$/.test(canonStrength(i.strength))?canonStrength(i.strength)+' per '+unit:canonStrength(i.strength)}))};
 }
+// Standard comparison fields. The model reports each product in its own words AND in
+// fixed English standard fields; code compares only the standard fields, so no
+// per-language word lists are needed. Anything missing or outside the lists is
+// dropped (never guessed) and the old text comparison is used for that pair.
+type StdFields={form:string;route:string;release:string;ingredients:{inn:string;salt:string;amount:string;unit:string;per:string}[]};
+export const STD_FORMS=['tablet','effervescent tablet','dispersible tablet','orodispersible tablet','chewable tablet','sublingual tablet','buccal tablet','capsule','chewable capsule','powder','effervescent powder','granules','oral solution','oral suspension','oral drops','syrup','oral spray','solution for injection','powder for injection','concentrate for infusion','cream','ointment','gel','lotion','eye drops','ear drops','nasal spray','inhaler','suppository','transdermal patch','lozenge','other'];
+const STD_ROUTES=['oral','sublingual','buccal','topical','transdermal','ophthalmic','otic','nasal','inhalation','rectal','vaginal','intravenous','intramuscular','subcutaneous','other','unknown'];
+const STD_RELEASE=['immediate','prolonged','delayed','modified','unknown'];
+const STD_UNITS=['mg','mcg','g','IU','units','mmol','%'];
+const STD_PER=['unit','ml','g','dose','puff','patch','hour'];
+export function cleanStd(raw:any):StdFields|undefined{
+ if(!raw||typeof raw!=='object'||!Array.isArray(raw.ingredients)||!raw.ingredients.length||raw.ingredients.length>20)return undefined;
+ const pick=(v:any,list:string[],fallback?:string)=>{const x=String(v??'').trim();return list.find(l=>l.toLowerCase()===x.toLowerCase())??fallback;};
+ const form=pick(raw.form,STD_FORMS),route=pick(raw.route,STD_ROUTES,'unknown'),release=pick(raw.release,STD_RELEASE,'unknown');
+ if(!form||form==='other')return undefined;
+ const ingredients=[];
+ for(const i of raw.ingredients){
+  const inn=bare(String(i?.inn??'')).replace(/[^a-z0-9 -]/g,' ').replace(/\s+/g,' ').trim();
+  const salt=bare(String(i?.salt??'')).replace(/\b(?:hemi|mono|di|tri|tetra|sesqui)?hydrate\b/g,'').replace(/[^a-z0-9 -]/g,' ').replace(/\s+/g,' ').trim();
+  const num=Number(String(i?.amount??'').replace(',','.')),unit=pick(i?.unit,STD_UNITS),per=pick(i?.per,STD_PER,'unit');
+  if(!inn||!Number.isFinite(num)||num<=0||!unit)return undefined;
+  ingredients.push({inn,salt:/^(?:none|null|n\/a|-)$/.test(salt)?'':salt,amount:String(num),unit,per:per as string});
+ }
+ return {form,route:route as string,release:release as string,ingredients};
+}
+function stdProfile(p:Product):Product{
+ const s=cleanStd(p.std) as StdFields;
+ return {...p,form:s.form,route:s.route,release:s.release,ingredients:s.ingredients.map(i=>({name:i.inn+(i.salt?' '+i.salt:''),strength:i.amount+' '+i.unit+(i.per==='unit'?'':' per '+i.per)}))};
+}
+function profilePair(a:Product,b:Product):[Product,Product]{
+ return cleanStd(a.std)&&cleanStd(b.std)?[stdProfile(a),stdProfile(b)]:[comparisonProfile(a),comparisonProfile(b)];
+}
 // Unknown optional details are never invented or used as exclusion filters.
 function knownDetail(value:unknown){return typeof value==='string'&&plain(value,100)&&!/(?:unknown|unconfirmed|unspecified|unavailable|not (?:stated|confirmed|available|established|specified)|varies|various|^n\/?a$)/i.test(value)?norm(value):undefined;}
 function normaliseOptionalDetails(reply:any){
  const products=reply.products??reply.candidates??(Array.isArray(reply.catalogues)?reply.catalogues.flatMap((c:any)=>Array.isArray(c.products)?c.products:[]):[]);
  if(Array.isArray(products))for(const p of products)if(p&&typeof p==='object'){
+  p.std=cleanStd(p.std);if(!p.std)delete p.std;
   p.route=knownDetail(p.route)?p.route:'unknown';
   p.release=knownDetail(p.release)&&!/^(?:effervescent|soluble)$/i.test(p.release.trim())?p.release:'unknown';
  }
@@ -69,7 +102,7 @@ function optionalDetailNotes(source:Product,candidate:Product){
  return [!knownDetail(source.route)&&'Source route not confirmed.',!knownDetail(candidate.route)&&'Destination route not confirmed.',!knownDetail(source.release)&&'Source release information not confirmed.',!knownDetail(candidate.release)&&'Destination release information not confirmed.'].filter(Boolean) as string[];
 }
 function sameProductComposition(a:Product,b:Product){
- const left=comparisonProfile(a),right=comparisonProfile(b);
+ const [left,right]=profilePair(a,b);
  if(knownDetail(left.route)&&knownDetail(right.route)&&left.route!==right.route)return false;
  if(knownDetail(left.release)&&knownDetail(right.release)&&left.release!==right.release)return false;
  return exactMedicineCore(left,right);
@@ -125,7 +158,7 @@ export function explainCandidate(origin:Product,p:any,country:string,query?:stri
  if(typeof p?.country!=='string'||norm(p.country)!==norm(country))reasons.push('COUNTRY_MISMATCH');
  if(!catalogueSupplierAgrees(p,supplier))reasons.push('SUPPLIER_IDENTITY_MISMATCH');
  if(!valid(p,country))return {accepted:false,reasons,profile:debugProfile(p)};
- const left=comparisonProfile(origin),right=comparisonProfile(p);
+ const [left,right]=profilePair(origin,p);
  if(left.form!==right.form)reasons.push('FORM_MISMATCH');
  if(knownDetail(left.route)&&knownDetail(right.route)&&left.route!==right.route)reasons.push('ROUTE_MISMATCH');
  if(knownDetail(left.release)&&knownDetail(right.release)&&left.release!==right.release)reasons.push('RELEASE_MISMATCH');
@@ -179,7 +212,7 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
      country:originCountry,
      form:plain(profile?.form,100)?profile.form:'unknown',
      route:plain(profile?.route,100)?profile.route:'unknown',
-     release:'unknown',species:[],complete:confirmed&&profile?.status==='confirmed',generic:!brandQuery,
+     release:'unknown',species:[],complete:confirmed&&profile?.status==='confirmed',generic:!brandQuery,std:cleanStd(profile?.std),
      ingredients:Array.isArray(profile?.apis)?profile.apis.filter((api:any)=>api&&plain(api.name)&&plain(api.strength,100)).map((api:any)=>({name:api.name,strength:standardStrength(api.strength)})):[],
      sources:Array.isArray(profile?.sources)?(!confirmed&&typeof profile?.record_url==='string'&&/^https:\/\//i.test(profile.record_url)?Array.from(new Set([profile.record_url,...profile.sources])):profile.sources):[],
      status:confirmed?'confirmed':'partial',
@@ -311,7 +344,8 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
    if(!reasons.length||reasons.some(r=>!allowed.includes(r)))return [];
    const detail:any[]=[];
    if(reasons.includes('STRENGTH_OR_UNIT_TEXT_DIFFERS'))for(const ing of p.ingredients){
-    const mine=origin.ingredients.find(o=>ingredientKey(o.name)===ingredientKey(ing.name));
+    const ingIdx=p.ingredients.indexOf(ing),sk=(x:any,k:number)=>x.std?.ingredients?.[k]?x.std.ingredients[k].inn+' '+x.std.ingredients[k].salt:ingredientKey(x.ingredients[k].name);
+    const mine=origin.ingredients.find((_o,oi)=>sk(origin,oi)===sk(p,ingIdx));
     if(mine&&norm(canonStrength(cleanStrength(mine.strength)))!==norm(canonStrength(cleanStrength(ing.strength))))detail.push({kind:'strength',label:ing.name,yours:cleanStrength(mine.strength),theirs:cleanStrength(ing.strength)});
    }
    if(reasons.includes('FORM_MISMATCH')&&formCore(origin.form)!==formCore(p.form))detail.push({kind:'form',label:'Form',yours:String(origin.form),theirs:String(p.form)});
@@ -387,7 +421,7 @@ export async function verifyOriginSelection(input:{drugName:unknown;originCountr
    name:pendingSelection.generic?pendingSelection.name:(plain(profile.product_name,250)?profile.product_name:pendingSelection.name),
    country:originCountry,form:plain(profile.form,100)?profile.form:'unknown',route:routeStated?standardRoute(profile.route):'unknown',release:'unknown',species:[],complete:true,generic:pendingSelection.generic===true,
    ingredients:Array.isArray(profile.apis)?profile.apis.filter((api:any)=>api&&plain(api.name)&&plain(api.strength,100)).map((api:any)=>({name:api.name,strength:standardStrength(api.strength)})):[],
-   sources:Array.isArray(profile.sources)?profile.sources:[],lookup:'original'
+   sources:Array.isArray(profile.sources)?profile.sources:[],lookup:'original',std:cleanStd(profile.std)
   };
   if(!stated||!validOriginChoice(verified,originCountry,true)){
    // Booleans only: which requirement failed, never document text.
