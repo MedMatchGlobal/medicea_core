@@ -59,7 +59,7 @@ function parseResearchJson(text:string){
  throw Error('CLAUDE_RESEARCH_JSON_INVALID');
 }
 
-export function readClaudeResearch(payload:any){
+export function readClaudeResearch(payload:any,dropUnsupported=false){
  if(payload?.stop_reason!=='end_turn'||!Array.isArray(payload.content))throw Error('CLAUDE_INCOMPLETE');
  const {retrieved,lastResult}=researchEvidence(payload);
  if(!retrieved.size)throw Error('CLAUDE_NO_RESEARCH');
@@ -69,6 +69,13 @@ export function readClaudeResearch(payload:any){
  if(!reply||typeof reply!=='object'||Array.isArray(reply))throw Error('CLAUDE_RESEARCH_SHAPE_INVALID');
  const products=reply.products??reply.profiles??reply.candidates??(Array.isArray(reply.catalogues)?reply.catalogues.flatMap((c:any)=>c.products||[]):null);
  if(!Array.isArray(products))throw Error('CLAUDE_INVALID_PRODUCTS');
+ // Leads-only callers (completeness sweep) drop leads whose sources were not
+ // retrieved instead of failing the whole answer; nothing unsupported is kept.
+ if(dropUnsupported){
+  const supported=(product:any)=>Array.isArray(product?.sources)&&product.sources.length>0&&product.sources.every((s:unknown)=>{const url=sourceUrl(s);return url&&retrieved.has(url);});
+  const kept=products.filter(supported);
+  if(kept.length!==products.length){console.info('[Claude unsupported leads dropped]',{dropped:products.length-kept.length,kept:kept.length});products.splice(0,products.length,...kept);}
+ }
  for(const product of products){
   if(!Array.isArray(product?.sources)||!product.sources.length||!product.sources.every((s:unknown)=>{const url=sourceUrl(s);return url&&retrieved.has(url);}))throw Error('CLAUDE_UNSUPPORTED_PRODUCT');
   product.sources=product.sources.map(sourceUrl);
@@ -133,10 +140,10 @@ function answerText(payload:any){
  const last=payload.content.reduce((last:number,b:any,i:number)=>['web_search_tool_result','web_fetch_tool_result'].includes(b.type)?i:last,-1);
  return payload.content.slice(last+1).filter((b:any)=>b.type==='text').map((b:any)=>b.text).join('').trim().replace(/^```(?:json)?\s*/,'').replace(/\s*```$/,'').replace(/<\/?cite\b[^>]*>/g,'');
 }
-export async function claudeResearch(instruction:string,data:unknown,deadline:number,options?:{standaloneInstruction?:boolean;fullDocuments?:boolean;maxFetches?:number;maxContentTokens?:number;maxTokens?:number;effort?:'low'|'medium'|'high'}){
+export async function claudeResearch(instruction:string,data:unknown,deadline:number,options?:{standaloneInstruction?:boolean;fullDocuments?:boolean;maxFetches?:number;maxContentTokens?:number;maxTokens?:number;effort?:'low'|'medium'|'high';dropUnsupported?:boolean}){
  const instructionToSend=options?.standaloneInstruction?instruction:instruction+researchInstruction+' Report all supported variants you find, including less familiar brands and generics. Every product must include sources:[exact HTTPS URLs returned by web search supporting that product and composition]. Never fabricate a URL. Finish with only the requested JSON object, no introductory text, markdown or inline citation markers. No prices or treatment advice.';
  const payload=await claudeMessage(instructionToSend,[{role:'user',content:typeof data==='string'?data:JSON.stringify(data)}],true,deadline,options?.maxTokens??8000,undefined,options?.fullDocuments??!!options?.standaloneInstruction,options,options?.effort??'medium');
- return readClaudeResearch(payload);
+ return readClaudeResearch(payload,options?.dropUnsupported===true);
 }
 // Compatibility boundary for ALL existing AI routes. Keep their prompts and
 // response contracts; credentials and requests never fall through to OpenAI.

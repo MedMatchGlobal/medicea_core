@@ -181,7 +181,7 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
  const debugResponse=()=>debug?{equivalentDebug:{...debug,elapsedMs:Date.now()-started}}:{};
  const {drugName,originCountry,targetCountry,drugDosage}=input;
  if(!plain(drugName,250)||!plain(originCountry)||!plain(targetCountry)||(drugDosage!=null&&(typeof drugDosage!=='string'||drugDosage.length>100)))return Response.json({error:'INVALID_INPUT'},{status:400});
- async function ask(instruction:string,data:unknown,standaloneInstruction=false,fullDocuments=standaloneInstruction,documentBudget?:{maxFetches?:number;maxContentTokens?:number},researchOptions?:{maxTokens?:number;effort?:'low'|'medium'|'high'}){
+ async function ask(instruction:string,data:unknown,standaloneInstruction=false,fullDocuments=standaloneInstruction,documentBudget?:{maxFetches?:number;maxContentTokens?:number},researchOptions?:{maxTokens?:number;effort?:'low'|'medium'|'high';dropUnsupported?:boolean}){
   if(claude&&standaloneInstruction)return normaliseOptionalDetails(await claudeResearch(instruction,data,deadline,{standaloneInstruction:true,fullDocuments,...documentBudget,...researchOptions}));
   // Collect evidence in origin identification and the independent catalogue,
   // not twice during destination discovery. No additional provider call.
@@ -273,7 +273,7 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
   // Completeness sweep in parallel (no extra waiting): adds register leads only.
   const [reply,sweep]=await Promise.all([
    ask(equivalenceDiscoveryInstruction(originCountry,targetCountry),discoveryInput,true,false),
-   claude&&process.env.MEDICEA_EQUIVALENCE_SWEEP!=='off'?ask(equivalenceRegisterSweepInstruction(originCountry,targetCountry),discoveryInput,true,false).catch((error:any)=>{console.warn('[Equivalence sweep failed]',String(error?.message||error).slice(0,200));return null;}):Promise.resolve(null),
+   claude&&process.env.MEDICEA_EQUIVALENCE_SWEEP!=='off'?ask(equivalenceRegisterSweepInstruction(originCountry,targetCountry),discoveryInput,true,false,undefined,{dropUnsupported:true}).catch((error:any)=>{console.warn('[Equivalence sweep failed]',String(error?.message||error).slice(0,200));return null;}):Promise.resolve(null),
   ]);
   if(Array.isArray(reply.candidates)&&Array.isArray((sweep as any)?.candidates)){
    const seen=new Set(reply.candidates.map((p:any)=>catalogueKey(String(p?.name||''))));
