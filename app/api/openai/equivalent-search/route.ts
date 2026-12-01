@@ -77,8 +77,21 @@ function applyUserDosageOverride(
 
 async function generate(req: Request) {
   try {
-    const { originCountry, drugName, drugDosage, targetCountry, originSelection } = await req.json();
+    const { originCountry, drugName, drugDosage, targetCountry, originSelection, progress } = await req.json();
     await refreshAiConfig();
+    if(claudePreviewEnabled()&&progress===true){
+      // Plain-language stage messages for the patient, then the normal result as the last line.
+      const encoder=new TextEncoder();
+      const stream=new ReadableStream({async start(controller){
+        const emit=(event:unknown)=>{try{controller.enqueue(encoder.encode(JSON.stringify(event)+'\n'));}catch{}};
+        try{
+          const response=await productionStrengthSearch({originCountry,drugName,drugDosage,targetCountry,originSelection},false,req.headers.get('x-medicea-equivalent-debug')==='1',(stage,count)=>emit({type:'progress',stage,...(typeof count==='number'?{count}:{})}));
+          emit({type:'result',status:response.status,data:await response.json().catch(()=>({error:'MATCHING_UNAVAILABLE'}))});
+        }catch{emit({type:'result',status:503,data:{error:'MATCHING_UNAVAILABLE'}});}
+        controller.close();
+      }});
+      return new Response(stream,{headers:{'Content-Type':'application/x-ndjson','Cache-Control':'no-store'}});
+    }
     if(claudePreviewEnabled())return productionStrengthSearch({originCountry,drugName,drugDosage,targetCountry,originSelection},false,req.headers.get('x-medicea-equivalent-debug')==='1');
     const selected=originSelection?readVariant(originSelection,drugName,originCountry,drugDosage||''):null;
     if(originSelection&&!selected)return NextResponse.json({error:'ORIGIN_SELECTION_EXPIRED'},{status:422});

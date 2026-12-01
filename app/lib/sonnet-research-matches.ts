@@ -173,7 +173,7 @@ export function explainCandidate(origin:Product,p:any,country:string,query?:stri
  else if(!sameProductComposition(origin,p)&&!reasons.length)reasons.push('EXACT_COMPOSITION_CHECK_FAILED');
  return {accepted,reasons,profile:debugProfile(p),comparedOrigin:debugProfile(left),comparedCandidate:debugProfile(right)};
 }
-export async function productionStrengthSearch(input:{drugName:unknown;originCountry:unknown;targetCountry:unknown;drugDosage?:unknown;originSelection?:unknown},identifyOnly=false,diagnosticRequested=false):Promise<Response>{
+export async function productionStrengthSearch(input:{drugName:unknown;originCountry:unknown;targetCountry:unknown;drugDosage?:unknown;originSelection?:unknown},identifyOnly=false,diagnosticRequested=false,onProgress?:(stage:'discovering'|'found'|'verifying'|'rechecking'|'finishing',count?:number)=>void):Promise<Response>{
  if(!productionFrontendEnabled())return Response.json({error:'NOT_FOUND'},{status:404});
  const claude=claudePreviewEnabled(),deadline=Date.now()+115_000;
  const debug=claude&&diagnosticRequested&&!identifyOnly?{stage:'origin_selection',origin:null as any,discoveryCount:0,discoveryProfiles:[] as any[],catalogues:[] as any[],decisions:[] as any[],acceptedCount:0,truncated:false}:null;
@@ -270,6 +270,7 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
    source_country:originCountry,target_country:targetCountry,
    source_product:{name:origin.name,country:origin.country,actives_and_strengths:origin.ingredients,form:origin.form,route:origin.route,release:origin.release,sources:origin.sources},
   };
+  onProgress?.('discovering');
   // Completeness sweep in parallel (no extra waiting): adds register leads only.
   const [reply,sweep]=await Promise.all([
    ask(equivalenceDiscoveryInstruction(originCountry,targetCountry),discoveryInput,true,false),
@@ -281,6 +282,7 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
    console.info('[Equivalence sweep]',{discovery:reply.candidates.length,sweep:(sweep as any).candidates.length,added:Math.min(extra.length,Math.max(0,24-reply.candidates.length))});
    reply.candidates=[...reply.candidates,...extra].slice(0,24);
   }
+  if(Array.isArray(reply.candidates))onProgress?.('found',reply.candidates.length);
   if(debug&&Array.isArray(reply.candidates)){debug.discoveryCount=reply.candidates.length;debug.discoveryProfiles=reply.candidates.slice(0,24).map(debugProfile);}
   if(!Array.isArray(reply.candidates)||reply.candidates.length>24)throw Error('INVALID_CANDIDATES');
   const names:string[]=reply.candidates.map((p:any)=>p&&isMedicineName(p.name)&&typeof p.country==='string'&&norm(p.country)===norm(targetCountry)?presentationQuery(p,candidateIdentity):'');
@@ -309,10 +311,33 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
    // One call for every lead overran the output limit and took ~50s. Same instruction, same
    // data shape, smaller groups run concurrently: time is the slowest group, not the sum.
    const groups:string[][]=[];for(let i=0;i<queries.length;i+=3)groups.push(queries.slice(i,i+3));
+   onProgress?.('verifying',queries.length);
    const parts=await Promise.all(groups.map(group=>ask(equivalenceCatalogueInstruction,{country:targetCountry,query_names:group,query_leads:queryLeads},true)));
    if(parts.some((part:any)=>!Array.isArray(part?.catalogues)))throw Error('INCOMPLETE_CATALOGUES');
    const checked={catalogues:parts.flatMap((part:any)=>part.catalogues)};
    if(!Array.isArray(checked.catalogues)||checked.catalogues.length!==queries.length)throw Error('INCOMPLETE_CATALOGUES');
+   // Re-check pass: a lead whose page could not be read in the shared group call (products present but
+   // none valid) is looked up again on its own, with its own page budget. Same instruction, same checks.
+   if(claude&&process.env.MEDICEA_EQUIVALENCE_RETRY!=='off'){
+    const needsRetry=queries.filter(query=>{
+     const entries=checked.catalogues.filter((entry:any)=>entry&&typeof entry.query_name==='string'&&catalogueKey(entry.query_name)===catalogueKey(query));
+     if(entries.length!==1||!Array.isArray(entries[0].products)||!entries[0].products.length)return false;
+     return !entries[0].products.some((p:any)=>valid(p,targetCountry));
+    }).slice(0,8);
+    if(needsRetry.length){
+     onProgress?.('rechecking',needsRetry.length);
+     const again=await Promise.all(needsRetry.map(query=>ask(equivalenceCatalogueInstruction,{country:targetCountry,query_names:[query],query_leads:queryLeads.filter((lead:any)=>catalogueKey(lead.query_name)===catalogueKey(query))},true).catch(()=>null)));
+     let recovered=0;
+     needsRetry.forEach((query,i)=>{
+      const entry=(again[i] as any)?.catalogues?.find((e:any)=>e&&typeof e.query_name==='string'&&catalogueKey(e.query_name)===catalogueKey(query));
+      if(!entry||!Array.isArray(entry.products)||entry.products.length>24||!entry.products.some((p:any)=>valid(p,targetCountry)))return;
+      const index=checked.catalogues.findIndex((e:any)=>e&&typeof e.query_name==='string'&&catalogueKey(e.query_name)===catalogueKey(query));
+      if(index>=0){checked.catalogues[index]=entry;recovered++;}
+     });
+     console.info('[Equivalence recheck]',{retried:needsRetry.length,recovered});
+    }
+   }
+   onProgress?.('finishing');
    for(const query of queries){
     const entries=checked.catalogues.filter((entry:any)=>entry&&typeof entry.query_name==='string'&&catalogueKey(entry.query_name)===catalogueKey(query));
     if(debug){
