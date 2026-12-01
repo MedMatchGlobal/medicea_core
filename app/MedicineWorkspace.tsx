@@ -1574,13 +1574,8 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
                   >
                     <div className="medicine-result-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                       <div style={{ fontWeight: 700, color: '#0f172a' }}>{medname}</div>
-                      <button type="button" className="pill pill--blue" aria-expanded={selectedMedicine === medname} onClick={() => setSelectedMedicine(selectedMedicine === medname ? null : medname)}>{selectedMedicine === medname ? 'Selected medicine' : 'Choose this medicine'}</button>
+
                     </div>
-                    {mode==='international'&&m.marketStatus&&<p>
-                      Listing: {m.marketStatus==='listed_as_marketed'?'Listed as marketed':m.marketStatus==='discontinued'?'Discontinued':'Unverified'} · Supply status: {m.legalStatus==='prescription-only'?'Prescription-only':m.legalStatus==='pharmacy-only'?'Pharmacy-only':m.legalStatus==='general-sale'?'General sale':'Unverified'}. Listing status does not confirm pharmacy stock.
-                    </p>}
-                    {mode==='international'&&Array.isArray(m.labellingDifferences)&&m.labellingDifferences.length>0&&<details><summary>Labelling differences reported by sources</summary><ul>{m.labellingDifferences.map((text:string,index:number)=><li key={index}>{text}</li>)}</ul></details>}
-                    {mode==='international'&&<ExcipientComparison comparison={m.excipientComparison} />}
                       <div className="leaflet-actions">
                         <button
                           type="button"
@@ -1607,7 +1602,13 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
                             : leafletActions(lang).view}</span>
                           </span>
                         </button>
+                        <a className="pill pill--blue pill-sm" href={officialMedicineLeafletSearch(medname,mode==='international'?targetCode||originCode:originCode)} target="_blank" rel="noopener noreferrer">{leafletActions(lang).official}</a>
                       </div>
+                    {mode==='international'&&m.marketStatus&&<p>
+                      Listing: {m.marketStatus==='listed_as_marketed'?'Listed as marketed':m.marketStatus==='discontinued'?'Discontinued':'Unverified'} · Supply status: {m.legalStatus==='prescription-only'?'Prescription-only':m.legalStatus==='pharmacy-only'?'Pharmacy-only':m.legalStatus==='general-sale'?'General sale':'Unverified'}. Listing status does not confirm pharmacy stock.
+                    </p>}
+                    {mode==='international'&&Array.isArray(m.labellingDifferences)&&m.labellingDifferences.length>0&&<details><summary>Labelling differences reported by sources</summary><ul>{m.labellingDifferences.map((text:string,index:number)=><li key={index}>{text}</li>)}</ul></details>}
+                    {mode==='international'&&<ExcipientComparison comparison={m.excipientComparison} />}
                     {showLF && leafletText && (
                       <div
                         id={`equivalent-leaflet-${idx}`}
@@ -1625,6 +1626,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
                         {renderLeafletPretty(extractLeafletText(leafletText), t,m,officialMedicineLeafletSearch(medname,mode==='international'?targetCode||originCode:originCode))}
                       </div>
                     )}
+                      <button type="button" className="pill pill-sm" style={{marginTop:10}} aria-expanded={selectedMedicine === medname} onClick={() => setSelectedMedicine(selectedMedicine === medname ? null : medname)}>{selectedMedicine === medname ? 'Hide pharmacist helper' : 'Ask a pharmacist about this medicine'}</button>
                     {selectedMedicine === medname && <MedicineNextSteps key={medname} medicine={medname} lang={lang} country={mode === 'international' ? targetCode || originCode : originCode} dosage={selectedDosage} onFind={service => openPharmacyTrip(mode === 'international' ? targetCode || originCode : originCode, medname, service)} />}
                   </div>
                 );
