@@ -16,7 +16,10 @@ async function db():Promise<Db>{
  if(!url)throw new Error('cache not configured');
  if(client)return client;
  const {PrismaClient}=await import('@prisma/client');
- return client=new PrismaClient({datasources:{db:{url}},log:['error']}) as unknown as Db;
+ // PlanetScale's pooled port (6432) is PgBouncer in transaction mode: no named prepared statements.
+ let connection=url;
+ try{const u=new URL(url);if(u.port==='6432'){u.searchParams.set('pgbouncer','true');}if(!u.searchParams.has('connection_limit'))u.searchParams.set('connection_limit','1');connection=u.toString();}catch{}
+ return client=new PrismaClient({datasources:{db:{url:connection}},log:['error']}) as unknown as Db;
 }
 const norm=(v:unknown)=>String(v??'').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim();
 
