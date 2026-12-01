@@ -74,6 +74,7 @@ const LIMITS_ON = !BETA_TESTING && process.env.NEXT_PUBLIC_ENABLE_USAGE_LIMITS =
 
 /* -------------------------- WRAPPER -------------------------- */
 
+function BrandMark(){return <bdi dir="ltr"><span className="brand1">medi</span><span className="brand2">céa</span>®</bdi>;}
 export function MedicineWorkspace({ petMode = false, originVariantSelectionEnabled=false }: { petMode?: boolean; originVariantSelectionEnabled?:boolean }) {
   return <Home petMode={petMode} originVariantSelectionEnabled={originVariantSelectionEnabled} />;
 }
@@ -1454,16 +1455,16 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
           </div>}
           {mode==='international'&&originProduct&&<section className="medicine-result-card" aria-label="Confirmed source product">
             <h3>Confirmed source product</h3><p><strong>{originProduct.name}</strong></p>
-            <p>{originProduct.form} · {originProduct.route} · {originProduct.release}</p>
+            <p>{[originProduct.form,originProduct.route,originProduct.release].filter(v=>v&&!['unknown','not confirmed','unspecified'].includes(String(v).trim().toLowerCase())).join(' · ')}</p>
             {originProduct.supplier&&<p>Manufacturer / supplier: {originProduct.supplier}</p>}
             <ul>{originProduct.ingredients.map(i=><li key={i.name}>{i.name}: <strong>{i.strength}</strong></li>)}</ul>
-            {originLeafletPending&&<p role="status">Preparing the medicéa leaflet…</p>}
+            {originLeafletPending&&<p role="status">Preparing the <BrandMark /> leaflet…</p>}
             {originLeafletError&&!leafletRaw&&<p role="status">The leaflet is unavailable. Matching results can still be used for pharmacist confirmation.</p>}
           </section>}
           {/* Leaflet content */}
           {(mode === 'leaflet' || mode === 'international' || mode === 'generic') && leafletRaw && (
-            <div className="leaflet-block">
-              <h2 className="medicine-section-title">medicéa leaflet — {originProduct?.name||selectedDrug}</h2>
+            <div className="leaflet-block" style={{marginTop:32}}>
+              <h2 className="medicine-section-title"><BrandMark /> leaflet — {originProduct?.name||selectedDrug}</h2>
               <div className="leaflet-actions">
                 <button type="button" className="pill pill--blue pill-sm" aria-expanded={originLeafletVisible} onClick={() => setOriginLeafletVisible(!originLeafletVisible)}>{originLeafletVisible ? leafletActions(lang).hide : leafletActions(lang).view}</button>
               </div>
@@ -1588,7 +1589,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
                   >
                     <div className="medicine-result-header">
                       <div style={{ fontWeight: 700, fontSize: '1.05rem', color: '#0f172a' }}>{String(medname).split(' — ')[0]}</div>
-                      {String(medname).includes(' — ')&&<div style={{ fontSize: '.88rem', color: '#475569', marginTop: 2 }}>{String(medname).split(' — ').slice(1).join(' — ')}</div>}
+                      {String(medname).includes(' — ')&&<div style={{ fontSize: '.88rem', color: '#475569', marginTop: 2 }}>{String(medname).split(' — ').slice(1).join(' — ').replace(/;\s*(?:unknown|not confirmed)\)\s*$/i,')')}</div>}
                     </div>
                       <div className="leaflet-actions">
                         <button
@@ -1734,7 +1735,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
                         <p style={{margin:'0 0 4px'}}>{text.usual}: <strong>{originProduct.name}</strong></p>
                         <p style={{margin:0}}>{text.ask}</p>
                       </div>);})}
-                    <p style={{fontSize:'0.8rem',margin:'6px 0 0',color:'#475569'}}>Prepared by medicéa from the confirmed product details. Ingredient names are international names.</p>
+                    <p style={{fontSize:'0.8rem',margin:'6px 0 0',color:'#475569'}}>Prepared by medicéa® from the confirmed product details. Ingredient names are international names.</p>
                   </div>}
                 </div>
                 {others.length>0&&<div style={{border:'1px solid #cbd5e1',borderRadius:10,padding:'12px 14px',marginBottom:10}}>

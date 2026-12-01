@@ -31,7 +31,7 @@ test('origin veterinary composition and medicine-information controls render wit
   }));
   assert.match(html,/ExampleIngredient/);
   assert.match(html,/25 mg/);
-  assert.match(html,/View medicéa leaflet/);
+  assert.match(html,/View medicéa® leaflet/);
   assert.match(html,/Find official leaflet/);
   assert.match(html,/FictionalVetDrug &lt;img&gt;/);
   assert.doesNotMatch(html,/<img>/);
