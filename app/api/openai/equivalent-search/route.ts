@@ -87,7 +87,7 @@ async function generate(req: Request) {
         try{
           const response=await productionStrengthSearch({originCountry,drugName,drugDosage,targetCountry,originSelection},false,req.headers.get('x-medicea-equivalent-debug')==='1',(stage,count)=>emit({type:'progress',stage,...(typeof count==='number'?{count}:{})}));
           emit({type:'result',status:response.status,data:await response.json().catch(()=>({error:'MATCHING_UNAVAILABLE'}))});
-        }catch{emit({type:'result',status:503,data:{error:'MATCHING_UNAVAILABLE'}});}
+        }catch(error:any){console.error('[Equivalent search failed]',{name:String(error?.name||'Error').slice(0,60),message:String(error?.message||'').replace(/https?:\/\/\S+/g,'<url>').slice(0,200),status:typeof error?.status==='number'?error.status:undefined});emit({type:'result',status:503,data:{error:'MATCHING_UNAVAILABLE'}});}
         controller.close();
       }});
       return new Response(stream,{headers:{'Content-Type':'application/x-ndjson','Cache-Control':'no-store'}});
