@@ -79,6 +79,12 @@ test('diagnostic decisions distinguish strength and form mismatches and successf
  assert.ok(explainCandidate(product(),product('8 mg'),'Italy').reasons.includes('STRENGTH_OR_UNIT_TEXT_DIFFERS'));
  assert.ok(explainCandidate(product(),{...product(),form:'effervescent tablet'},'Italy').reasons.includes('FORM_MISMATCH'));
  assert.equal(explainCandidate(product('500mg'),product('500 mg'),'Italy').reasons.includes('STRENGTH_OR_UNIT_TEXT_DIFFERS'),false);
+ const mel=(name,form)=>({...product(),form,ingredients:[{name,strength:'5 mg per tablet'}]});
+ assert.equal(explainCandidate(mel('melatonine','tabletten (Farmaline: Comprimé(s))'),mel('melatonin','tablet'),'Italy').reasons.length,0,'Dutch melatonine tabletten equals English melatonin tablet');
+ assert.equal(explainCandidate(mel('mélatonine','comprimé'),mel('Melatonina','compressa'),'Italy').reasons.length,0,'French and Italian wording equal');
+ assert.ok(explainCandidate(mel('melatonine','tabletten'),mel('melatonin','sublingual tablet'),'Italy').reasons.includes('FORM_MISMATCH'));
+ assert.ok(explainCandidate(mel('melatonine','tabletten'),mel('melatonin','bruistablet'),'Italy').reasons.includes('FORM_MISMATCH'));
+ assert.ok(explainCandidate(mel('melatonine','tabletten'),mel('paracetamol','tablet'),'Italy').reasons.includes('INGREDIENT_NAMES_MISMATCH'));
  assert.equal(explainCandidate(product(),product(),'Italy').accepted,true);
  assert.equal(explainCandidate(product(),product(),'Italy').reasons.length,0);
 });

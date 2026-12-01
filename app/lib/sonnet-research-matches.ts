@@ -20,10 +20,29 @@ const amount=/^\d+(?:\.\d+)?\s*(?:mg|mcg|µg|g|IU|units|mmol|%)(?:\s*(?:per|\/)\
 // Formatting and explicit dosage-unit context only. Never convert salt amounts,
 // concentrations, tablet counts or release mechanisms to force a match.
 function formKey(value:string){
- const key=norm(value).replace(/-/g,' ');
- if(/^(?:(?:film coated|uncoated|conventional) )?tablets?$/.test(key))return 'tablet';
- if(/^capsules?$/.test(key))return 'capsule';
- return key.replace(/tablets$/,'tablet').replace(/capsules$/,'capsule');
+ // Form words in the languages of the 25 app languages' main markets (nl, fr, it, es, de, en).
+ // Coating words are ignored; effervescent and soluble tablets count as the same form.
+ const raw=bare(String(value||'')).replace(/-/g,' ');
+ const primary=raw.split('(')[0].trim()||raw;
+ const detect=(text:string)=>{
+  const base=/capsul|gelul|kapsel|softgel/.test(text)?'capsule':/tablet|comprim|compress|pastill|tablette/.test(text)?'tablet':'';
+  if(!base)return '';
+  const mods=[/effervesc|bruis|brause|efervesc|soluble|solub|oplosbaar|loslich|solubile/.test(text)&&!/orodispers/.test(text)?'effervescent':'',
+   /orodispers/.test(text)?'orodispersible':/dispers/.test(text)?'dispersible':'',
+   /sublingua/.test(text)?'sublingual':'',
+   /chew|kauw|masticab|kautabl|a croquer|croquer/.test(text)?'chewable':''].filter(Boolean);
+  return [...mods,base].join(' ');
+ };
+ return detect(primary)||detect(raw)||norm(value).replace(/-/g,' ').replace(/tablets$/,'tablet').replace(/capsules$/,'capsule');
+}
+// One key for the same active ingredient across languages (melatonin / melatonine / melatonina).
+const saltWords:[RegExp,string][]=[[/^(?:phosphat\w*|fosfat\w*)$/,'phosphate'],[/^(?:hydrochlorid\w*|chlorhydrate|cloridrato|clorhidrato|hcl)$/,'hydrochloride'],[/^(?:hemihydr\w*|hemihidr\w*)$/,'hemihydrate'],[/^(?:sulfat\w*|sulphat\w*|solfat\w*)$/,'sulfate'],[/^(?:sodium|natrium|sodic\w*|sodio|sodique)$/,'sodium'],[/^(?:potassium|kalium|potassic\w*|potassio|potassique)$/,'potassium'],[/^(?:tartrat\w*|tartraat)$/,'tartrate'],[/^(?:maleat\w*|maleaat)$/,'maleate'],[/^(?:citrat\w*|citraat)$/,'citrate'],[/^(?:acetat\w*|acetaat)$/,'acetate']];
+function ingredientKey(name:string){
+ return bare(String(name||'')).replace(/\(.*?\)/g,' ').split(/[\s,\/-]+/).filter(Boolean).map(w=>{
+  const salt=saltWords.find(([re])=>re.test(w));
+  if(salt)return salt[1];
+  return w.replace(/[^a-z0-9]/g,'').replace(/(.)\1+/g,'$1').replace(/(?:ine|ina|in|e|a|o|um)$/,'');
+ }).join(' ');
 }
 function releaseKey(value:string){
  const key=norm(value).replace(/-/g,' ');
@@ -34,7 +53,7 @@ function comparisonProfile(p:Product):Product {
  const form=formKey(p.form),route=norm(p.route);
   // "500mg", "500 mg" and "500,5 mg" must compare as the same text.
  const unit=/\btablet$/.test(form)?'tablet':/\bcapsule$/.test(form)?'capsule':null;
- return {...p,form,route,release:releaseKey(p.release),ingredients:p.ingredients.map(i=>({name:i.name,strength:unit&&/^\d+(?:\.\d+)?\s*(?:mg|mcg|µg|g|IU|units|mmol)$/.test(canonStrength(i.strength))?canonStrength(i.strength)+' per '+unit:canonStrength(i.strength)}))};
+ return {...p,form,route,release:releaseKey(p.release),ingredients:p.ingredients.map(i=>({name:ingredientKey(i.name),strength:unit&&/^\d+(?:\.\d+)?\s*(?:mg|mcg|µg|g|IU|units|mmol)$/.test(canonStrength(i.strength))?canonStrength(i.strength)+' per '+unit:canonStrength(i.strength)}))};
 }
 // Unknown optional details are never invented or used as exclusion filters.
 function knownDetail(value:unknown){return typeof value==='string'&&plain(value,100)&&!/(?:unknown|unconfirmed|unspecified|unavailable|not (?:stated|confirmed|available|established|specified)|varies|various|^n\/?a$)/i.test(value)?norm(value):undefined;}
@@ -292,7 +311,7 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
    if(!reasons.length||reasons.some(r=>!allowed.includes(r)))return [];
    const detail:any[]=[];
    if(reasons.includes('STRENGTH_OR_UNIT_TEXT_DIFFERS'))for(const ing of p.ingredients){
-    const mine=origin.ingredients.find(o=>norm(o.name)===norm(ing.name));
+    const mine=origin.ingredients.find(o=>ingredientKey(o.name)===ingredientKey(ing.name));
     if(mine&&norm(canonStrength(cleanStrength(mine.strength)))!==norm(canonStrength(cleanStrength(ing.strength))))detail.push({kind:'strength',label:ing.name,yours:cleanStrength(mine.strength),theirs:cleanStrength(ing.strength)});
    }
    if(reasons.includes('FORM_MISMATCH')&&formCore(origin.form)!==formCore(p.form))detail.push({kind:'form',label:'Form',yours:String(origin.form),theirs:String(p.form)});
