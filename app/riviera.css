@@ -155,3 +155,11 @@ body{background:var(--riviera-paper);color:var(--riviera-ink);font-family:Inter,
 .specialty-children{margin-left:16px;border-left:2px solid #e5ded3;padding-left:8px}
 .medicea-shell .specialty-choice{display:block;width:100%;text-align:left;border:0;border-radius:6px;background:transparent;color:#233237;padding:11px 8px;font:inherit;white-space:normal;cursor:pointer}
 .medicea-shell .specialty-choice:hover,.medicea-shell .specialty-choice[aria-pressed=true]{background:#ebe4d8}
+
+/* Header: same centred layout on every screen size (account left, logo centred, language right). */
+.medicea-shell.membership-preview .site-header{grid-template-columns:minmax(92px,1fr) auto minmax(92px,1fr)}
+.medicea-shell.membership-preview .header-account{grid-column:1;grid-row:1;justify-self:start}
+.medicea-shell.membership-preview .brand-link{grid-column:2;grid-row:1;justify-self:center;width:190px}
+.medicea-shell.membership-preview .language-control{grid-column:3;grid-row:1;justify-self:end}
+@media(max-width:600px){.medicea-shell.membership-preview .brand-link{width:clamp(120px,36vw,176px)}}
+@media(max-width:380px){.medicea-shell.membership-preview .brand-link{width:112px}}
