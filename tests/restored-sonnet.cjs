@@ -353,3 +353,14 @@ test('document fetch is bounded and restricted to approved standalone medicine r
  assert.deepEqual(requests.map(r=>r.tools.some(t=>t.name==='web_fetch')),[true,false,true,false]);
  for(const r of [requests[0],requests[2]]){const tool=r.tools.find(t=>t.name==='web_fetch');assert.equal(tool.max_uses,4);assert.equal(tool.max_content_tokens,24000);assert.equal(r.model,'claude-sonnet-5-5');assert.equal(r.output_config.effort,'medium');}
 });
+
+test('same company written with a shorter supplier name is merged into the fuller row',()=>{
+ const {deduplicatePresentations}=loader(env)('app/lib/product-presentations.ts');
+ const base={...product(),generic:false,sources:['https://example.com/a']};
+ const full={...base,name:'Co-codamol 30/500 Effervescent Tablets (Zentiva Pharma UK Limited)',supplier:'Zentiva Pharma UK Limited'};
+ const short={...base,name:'Co-codamol 30/500 Effervescent Tablets (Zentiva)',supplier:'Zentiva'};
+ const other={...base,name:'Co-codamol 30/500 Effervescent Tablets (Cipla EU Ltd)',supplier:'Cipla EU Ltd'};
+ const rows=deduplicatePresentations([full,short,other],()=> 'same profile',()=> 'Co-codamol');
+ assert.equal(rows.length,2);
+ assert.ok(rows.some(r=>r.supplier==='Zentiva Pharma UK Limited')&&!rows.some(r=>r.supplier==='Zentiva'));
+});

@@ -1418,7 +1418,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
       {mode !== 'triage' && searched && (
         <section id="search-results" className="results-view" tabIndex={-1} aria-label={F(ui, 'searchResults', 'Search results')}>
           <div className="results-heading">
-            <div><h2>{F(ui, 'searchResults', 'Search results')}</h2><p role="status" aria-live="polite">{originVariants.length ? originChoiceCopy(lang).title : originIdentificationStopped ? 'Product identification needs review' : loading ? (searchProgress || F(ui, 'searching', 'Searching…')) : searchFailed ? F(ui, 'medicineServiceError', 'Medicine information is temporarily unavailable. Please try again shortly.') : F(ui, 'searchComplete', 'Search complete')}</p></div>
+            <div><h2>{F(ui, 'searchResults', 'Search results')}</h2><p role="status" aria-live="polite" style={loading&&searchProgress&&!originVariants.length?{fontWeight:600,color:'#0f5f4a'}:undefined}>{originVariants.length ? originChoiceCopy(lang).title : originIdentificationStopped ? 'Product identification needs review' : loading ? (searchProgress || F(ui, 'searching', 'Searching…')) : searchFailed ? F(ui, 'medicineServiceError', 'Medicine information is temporarily unavailable. Please try again shortly.') : F(ui, 'searchComplete', 'Search complete')}</p></div>
             <div className="results-actions">{isSavedMode(mode) && <button disabled={loading || searchFailed || originVariants.length>0} onClick={saveCurrentSearch}>{savedSearchCopy(lang).save}</button>}<button disabled={loading} onClick={() => showScreen('search')}>{F(ui, 'editSearch', 'Edit search')}</button><button disabled={loading} onClick={clearSearch}>{F(ui, 'newSearch', 'New search')}</button></div>
           </div>
           {restoredSearch && <p className="search-note">{savedSearchCopy(lang).historical} · {new Date(restoredSearch.savedAt).toLocaleString(lang)}</p>}
@@ -1544,7 +1544,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
                       <Link className="official-leaflet-link" href={`/?section=care&service=pharmacy&location=${encodeURIComponent(countryCode)}`}
                         onClick={event => {if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return; event.preventDefault(); openPharmacyTrip(countryCode);}}>{F(ui, 'btnPharmacy', 'Search pharmacy')}</Link>
                     </div>
-                    {loading&&searchProgress&&mode==='international'&&<p role="status" aria-live="polite" style={{fontSize:'0.9rem',marginTop:4,color:'#475569'}}>{searchProgress}</p>}
+                    {loading&&searchProgress&&mode==='international'&&<p role="status" aria-live="polite" style={{fontSize:'0.95rem',fontWeight:600,marginTop:6,padding:'8px 12px',borderRadius:8,background:'#e6f4ef',color:'#0f5f4a',border:'1px solid #b7e0d3',display:'inline-block'}}>{searchProgress}</p>}
                     {matches.length > 0 && <div style={{ fontSize: '0.85rem', marginTop: 4 }}>
                       {F(ui, introKey, introDefault, {
                         drugName: baseName,
