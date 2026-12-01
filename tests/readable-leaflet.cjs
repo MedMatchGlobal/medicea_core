@@ -69,7 +69,7 @@ test('owner-authorised format addition reaches human leaflet requests but not tr
  const {claudeCompletion}=load('app/lib/claude-preview.ts',async(url,init)=>{const body=JSON.parse(init.body);requests.push(body);return Response.json({stop_reason:'end_turn',content:[...(body.tools?[{type:'web_search_tool_result',content:[{type:'web_search_result',url:'https://regulator.example/p'}]}]:[]),{type:'text',text:'{"leaflet_text":"Summary:\\nExample"}'}]});});
  const send=system=>claudeCompletion('https://api.openai.com/v1/chat/completions',{body:JSON.stringify({messages:[{role:'system',content:system},{role:'user',content:'Public test product'}]})});
  await send('You write medicine leaflets. Return JSON with leaflet_text.');await send('You are a precise medical translator. Return JSON with leaflet_text.');
- assert.match(sysText(requests[0]),/EVERY active ingredient/);assert.match(sysText(requests[0]),/actual source URLs ONLY under Sources/);assert.match(sysText(requests[0]),/ONE short line/);assert.match(sysText(requests[0]),/never substitute reimbursement/i);
+ assert.match(sysText(requests[0]),/EVERY active ingredient/);assert.match(sysText(requests[0]),/actual source URLs ONLY under Sources/);assert.match(sysText(requests[0]),/ONE short line/);assert.match(sysText(requests[0]),/typical online price, observed on pharmacy websites, not an official price/);assert.match(sysText(requests[0]),/NHS reimbursement price/);
  assert.doesNotMatch(sysText(requests[1]),/focused price lookup|EVERY active ingredient/);assert.equal(requests[0].model,'claude-sonnet-5-5');assert.equal(requests[0].output_config.effort,'medium');
 });
 test('both leaflet views use the same renderer, chosen origin button is removed, equivalent hint uses its own strengths',()=>{
