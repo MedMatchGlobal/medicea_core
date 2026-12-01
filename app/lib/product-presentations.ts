@@ -45,6 +45,6 @@ export function deduplicatePresentations<T extends Presentation>(products:T[],co
  const sameProductNamed=(p:T,q:T)=>q!==p&&!supplierOf(p)&&!productIdentifierOf(p)&&!!supplierOf(q)&&brand(q)===brand(p)&&composition(q)===composition(p)&&norm(p.country)===norm(q.country)&&!!supplierWord(q)&&norm(p.name).includes(supplierWord(q));
  // Same brand, composition and country, same company written two ways
  // ("Zentiva" vs "Zentiva Pharma UK Limited"): keep the fuller supplier name.
- const sameCompanyShorter=(p:T,q:T)=>q!==p&&!!supplierOf(p)&&!!supplierOf(q)&&!productIdentifierOf(p)&&brand(q)===brand(p)&&composition(q)===composition(p)&&norm(p.country)===norm(q.country)&&!!supplierWord(p)&&supplierWord(p)===supplierWord(q)&&norm(supplierOf(q)||'').length>norm(supplierOf(p)||'').length;
+ const sameCompanyShorter=(p:T,q:T)=>q!==p&&!!supplierOf(p)&&!!supplierOf(q)&&(!id(p)||id(p)===id(q))&&brand(q)===brand(p)&&composition(q)===composition(p)&&norm(p.country)===norm(q.country)&&!!supplierWord(p)&&supplierWord(p)===supplierWord(q)&&norm(supplierOf(q)||'').length>norm(supplierOf(p)||'').length;
  return out.filter(p=>!(p.generic&&!supplierOf(p)&&!productIdentifierOf(p)&&out.some(q=>q!==p&&brand(q)===brand(p)&&composition(q)===composition(p)&&(supplierOf(q)||productIdentifierOf(q))))&&!out.some(q=>sameProductNamed(p,q)||sameCompanyShorter(p,q)));
 }
