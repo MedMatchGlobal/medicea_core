@@ -1761,7 +1761,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
           })()}
 
           {/* Plain AI text (e.g., for condition mode) */}
-          {!!plainText && (!Array.isArray(matches) || matches.length === 0) && !(mode==='international'&&(similar.length>0||(!!originProduct&&!loading&&!searchFailed))) && (
+          {!!plainText && !(loading&&!!searchProgress&&mode==='international') && (!Array.isArray(matches) || matches.length === 0) && !(mode==='international'&&(similar.length>0||(!!originProduct&&!loading&&!searchFailed))) && (
             <div className="ai-plain" dangerouslySetInnerHTML={{ __html: formattedHTML }} />
           )}
           </>}

@@ -32,7 +32,8 @@ export function resultCacheKey(origin:any):string{
   const s=origin?.std?.ingredients?.[k];
   return s?norm([s.inn,s.salt,s.amount,s.unit,s.per].filter(x=>x!=null&&x!=='').join(' ')):norm(i?.name)+'|'+norm(i?.strength).replace(/\s+/g,'');
  }).sort();
- return createHash('sha256').update(JSON.stringify([ing,norm(origin?.form),norm(origin?.route),norm(origin?.release)])).digest('hex').slice(0,40);
+ // Form/route/release wording varies between runs ("compressa"/"compresse"); the caller re-checks the full composition on every cached product.
+ return createHash('sha256').update(JSON.stringify(ing)).digest('hex').slice(0,40);
 }
 export const productCacheKey=(p:any)=>createHash('sha256').update(JSON.stringify([norm(p?.name),norm(p?.supplier),norm(p?.product_identifier?.system)+'|'+norm(p?.product_identifier?.value)])).digest('hex').slice(0,40);
 
@@ -67,6 +68,7 @@ export async function writeResultCache(key:string,country:string,products:any[])
    const d=await db();await ensureSchema(d);
    for(const p of rows)await d.$executeRawUnsafe(`INSERT INTO medicea_cache.equivalent_product(composition_key,target_country,product_key,product) VALUES($1,$2,$3,$4::jsonb)
     ON CONFLICT(composition_key,target_country,product_key) DO UPDATE SET product=EXCLUDED.product,last_verified=now()`,key,norm(country),productCacheKey(p),JSON.stringify(p));
-  })(),2500,undefined);
+   return true;
+  })(),8000,false).then(done=>console.info('[Result cache] write',{products:rows.length,saved:done}));
  }catch(error:any){console.warn('[Result cache write failed]',String(error?.message||'').replace(/\S*:\/\/\S+/g,'<url>').slice(0,120));}
 }

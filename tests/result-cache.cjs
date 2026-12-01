@@ -14,12 +14,12 @@ function fakeDb(){
 const origin=(name,strength='500 mg')=>({name,form:'effervescent tablet',route:'oral',release:'immediate',ingredients:[{name:'paracetamolo',strength},{name:'codeina fosfato',strength:'30 mg'}],std:{ingredients:[{inn:'paracetamol',salt:'',amount:'500',unit:'mg',per:'tablet'},{inn:'codeine',salt:'phosphate',amount:'30',unit:'mg',per:'tablet'}]}});
 const prod=(name,supplier,sources=['https://example.com/x'])=>({name,supplier,country:'United Kingdom',sources,ingredients:[]});
 
-test('cache key depends on clinical composition, not on the origin brand or ingredient language',()=>{
+test('cache key depends on ingredients and strengths, not on the origin brand, ingredient language or form wording',()=>{
  const {resultCacheKey}=load();
  assert.equal(resultCacheKey(origin('Co-Efferalgan')),resultCacheKey({...origin('Solpadol'),ingredients:[{name:'paracetamol',strength:'500mg'},{name:'codeine phosphate',strength:'30mg'}]}));
  const other=origin('X');other.std.ingredients[0].amount='1000';
  assert.notEqual(resultCacheKey(origin('X')),resultCacheKey(other));
- assert.notEqual(resultCacheKey(origin('X')),resultCacheKey({...origin('X'),form:'tablet'}));
+ assert.equal(resultCacheKey(origin('X')),resultCacheKey({...origin('X'),form:'compresse effervescenti',route:'orale'}),'wording of form/route must not change the key; the read path re-checks composition');
 });
 test('disabled without a database: no reads, no writes, never throws',async()=>{
  const m=load({});
