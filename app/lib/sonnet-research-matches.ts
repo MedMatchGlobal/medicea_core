@@ -125,6 +125,10 @@ function validOriginChoice(p:any,country:string,routeOptional=false):p is Produc
 }
 const composition=(p:Product)=>p.ingredients.map(i=>`${i.name}: ${i.strength}`).join(' + ');
 const identity=(p:Product)=>{const q=comparisonProfile(p);return q.form+'|'+q.route+'|'+q.release+'|'+q.ingredients.map(i=>norm(i.name)+'|'+norm(i.strength).replace(/\s+/g,'')).sort().join(';');};
+// Duplicate detection only: the same product listed twice can differ in wording
+// ("codeine phosphate" vs "codeine phosphate hemihydrate") or in an unconfirmed
+// route/release. Acceptance has already compared the full composition.
+const dedupeIdentity=(p:Product)=>{const q=comparisonProfile(p);return q.form+'|'+q.ingredients.map(i=>norm(i.name).replace(/\b(?:hemihydrate|hydrate|anhydrous)\b/g,'').replace(/\s+/g,' ').trim()+'|'+norm(i.strength).replace(/\s+/g,'')).sort().join(';');};
 const displayName=(p:Product)=>`${p.name}${supplierOf(p)&&!norm(p.name).includes(norm(supplierOf(p)!))?' ('+supplierOf(p)+')':''} — ${composition(p)} (${p.form}; ${p.release})`;
 // Remove a proposed strength/form from the catalogue query: verification must
 // not be primed with the desired amount or repeat an invented branded strength.
@@ -374,7 +378,7 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
   }
   if(claude&&queries.length&&!catalogueProducts.length)throw Error('UNRESOLVED_CATALOGUE');
   const accepted=catalogueProducts.filter(p=>sameProductComposition(origin,p));
-  const unique=deduplicatePresentations(accepted,identity,candidateIdentity);
+  const unique=deduplicatePresentations(accepted,dedupeIdentity,candidateIdentity);
   if(claude)console.info('[Equivalence accepted]',{before:accepted.length,after:unique.length,rows:accepted.slice(0,12).map((p:any)=>({name:String(p.name).slice(0,90),supplier:supplierOf(p)||null,id:productIdentifierOf(p)?.value||null,form:p.form,generic:p.generic===true}))});
   const excludedReasons=catalogueProducts.filter(p=>!sameProductComposition(origin,p)).flatMap(p=>explainCandidate(origin,p,targetCountry).reasons);
   if(claude)console.info('[Equivalence comparison]',{candidates:catalogueProducts.length,accepted:accepted.length,origin:{form:origin.form,route:origin.route,ingredients:origin.ingredients.map(i=>i.name+' '+i.strength)},rejected:catalogueProducts.filter(p=>!sameProductComposition(origin,p)).slice(0,8).map(p=>JSON.stringify({name:String(p.name).slice(0,80),form:p.form,route:p.route,release:p.release,ingredients:Array.isArray(p.ingredients)?p.ingredients.map((i:any)=>String(i.name)+' '+String(i.strength)):[],reasons:explainCandidate(origin,p,targetCountry).reasons}))});
