@@ -340,7 +340,7 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
    // data shape, smaller groups run concurrently: time is the slowest group, not the sum.
    const groups:string[][]=[];for(let i=0;i<queries.length;i+=3)groups.push(queries.slice(i,i+3));
    onProgress?.('verifying',queries.length);
-   const parts=await Promise.all(groups.map(group=>ask(vetSpecies?veterinaryCatalogueInstruction(vetSpecies):equivalenceCatalogueInstruction,{country:targetCountry,query_names:group,query_leads:queryLeads},true,undefined,undefined,{step:'catalogue'})));
+   const parts=await Promise.all(groups.map(group=>ask(vetSpecies?veterinaryCatalogueInstruction(vetSpecies):equivalenceCatalogueInstruction,{country:targetCountry,query_names:group,query_leads:queryLeads},true,undefined,undefined,{step:'catalogue',maxTokens:16000})));
    if(parts.some((part:any)=>!Array.isArray(part?.catalogues)))throw Error('INCOMPLETE_CATALOGUES');
    const checked={catalogues:parts.flatMap((part:any)=>part.catalogues)};
    if(!Array.isArray(checked.catalogues)||checked.catalogues.length!==queries.length)throw Error('INCOMPLETE_CATALOGUES');
@@ -354,7 +354,7 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
     }).slice(0,8);
     if(needsRetry.length){
      onProgress?.('rechecking',needsRetry.length);
-     const again=await Promise.all(needsRetry.map(query=>ask(vetSpecies?veterinaryCatalogueInstruction(vetSpecies):equivalenceCatalogueInstruction,{country:targetCountry,query_names:[query],query_leads:queryLeads.filter((lead:any)=>catalogueKey(lead.query_name)===catalogueKey(query))},true,undefined,undefined,{step:'catalogue'}).catch(()=>null)));
+     const again=await Promise.all(needsRetry.map(query=>ask(vetSpecies?veterinaryCatalogueInstruction(vetSpecies):equivalenceCatalogueInstruction,{country:targetCountry,query_names:[query],query_leads:queryLeads.filter((lead:any)=>catalogueKey(lead.query_name)===catalogueKey(query))},true,undefined,undefined,{step:'catalogue',maxTokens:16000}).catch(()=>null)));
      let recovered=0;
      needsRetry.forEach((query,i)=>{
       const entry=(again[i] as any)?.catalogues?.find((e:any)=>e&&typeof e.query_name==='string'&&catalogueKey(e.query_name)===catalogueKey(query));
