@@ -2,6 +2,9 @@ import {withMembership} from '@/lib/membership/meter';
 export const maxDuration = 60;
 import { openaiFetch } from "@/app/lib/openaiClient";
 import { NextResponse } from "next/server";
+import { claudePreviewEnabled } from "@/app/lib/claude-preview";
+import { refreshAiConfig } from "@/app/lib/ai-config";
+import { productionStrengthSearch } from "@/app/lib/sonnet-research-matches";
 
 const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
 
@@ -105,7 +108,15 @@ function applyUserDosageOverride(
 
 async function generate(req: Request) {
   try {
-    const { originCountry, drugName, drugDosage } = await req.json();
+    const { originCountry, drugName, drugDosage, originSelection } = await req.json();
+
+    // Researched, source-linked generics (preview provider only). The patient has already
+    // chosen the exact product; the search stays inside the same country and keeps only
+    // non-branded presentations that pass the same deterministic checks as equivalents.
+    await refreshAiConfig();
+    if (claudePreviewEnabled()) {
+      return productionStrengthSearch({ originCountry, drugName, drugDosage, targetCountry: originCountry, originSelection, genericsOnly: true });
+    }
 
     // ---------- STEP 1: get origin profile ----------
     const system1 =

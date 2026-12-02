@@ -178,13 +178,13 @@ export function explainCandidate(origin:Product,p:any,country:string,query?:stri
  else if(!sameProductComposition(origin,p)&&!reasons.length)reasons.push('EXACT_COMPOSITION_CHECK_FAILED');
  return {accepted,reasons,profile:debugProfile(p),comparedOrigin:debugProfile(left),comparedCandidate:debugProfile(right)};
 }
-export async function productionStrengthSearch(input:{drugName:unknown;originCountry:unknown;targetCountry:unknown;drugDosage?:unknown;originSelection?:unknown},identifyOnly=false,diagnosticRequested=false,onProgress?:(stage:'discovering'|'found'|'verifying'|'rechecking'|'finishing',count?:number)=>void):Promise<Response>{
+export async function productionStrengthSearch(input:{drugName:unknown;originCountry:unknown;targetCountry:unknown;drugDosage?:unknown;originSelection?:unknown;genericsOnly?:boolean},identifyOnly=false,diagnosticRequested=false,onProgress?:(stage:'discovering'|'found'|'verifying'|'rechecking'|'finishing',count?:number)=>void):Promise<Response>{
  if(!productionFrontendEnabled())return Response.json({error:'NOT_FOUND'},{status:404});
  const claude=claudePreviewEnabled(),deadline=Date.now()+115_000;
  const debug=claude&&diagnosticRequested&&!identifyOnly?{stage:'origin_selection',origin:null as any,discoveryCount:0,discoveryProfiles:[] as any[],catalogues:[] as any[],decisions:[] as any[],acceptedCount:0,truncated:false}:null;
  const started=Date.now();
  const debugResponse=()=>debug?{equivalentDebug:{...debug,elapsedMs:Date.now()-started}}:{};
- const {drugName,originCountry,targetCountry,drugDosage}=input;
+ const {drugName,originCountry,targetCountry,drugDosage}=input,genericsOnly=input.genericsOnly===true;
  if(!plain(drugName,250)||!plain(originCountry)||!plain(targetCountry)||(drugDosage!=null&&(typeof drugDosage!=='string'||drugDosage.length>100)))return Response.json({error:'INVALID_INPUT'},{status:400});
  async function ask(instruction:string,data:unknown,standaloneInstruction=false,fullDocuments=standaloneInstruction,documentBudget?:{maxFetches?:number;maxContentTokens?:number},researchOptions?:{maxTokens?:number;effort?:'low'|'medium'|'high';dropUnsupported?:boolean}){
   if(claude&&standaloneInstruction)return normaliseOptionalDetails(await claudeResearch(instruction,data,deadline,{standaloneInstruction:true,fullDocuments,...documentBudget,...researchOptions}));
@@ -278,8 +278,8 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
   onProgress?.('discovering');
   // Completeness sweep in parallel (no extra waiting): adds register leads only.
   const [reply,sweep]=await Promise.all([
-   ask(equivalenceDiscoveryInstruction(originCountry,targetCountry),discoveryInput,true,false),
-   claude&&process.env.MEDICEA_EQUIVALENCE_SWEEP!=='off'?ask(equivalenceRegisterSweepInstruction(originCountry,targetCountry),discoveryInput,true,false,undefined,{dropUnsupported:true}).catch((error:any)=>{console.warn('[Equivalence sweep failed]',String(error?.message||error).slice(0,200));return null;}):Promise.resolve(null),
+   ask(equivalenceDiscoveryInstruction(originCountry,targetCountry,genericsOnly),discoveryInput,true,false),
+   claude&&process.env.MEDICEA_EQUIVALENCE_SWEEP!=='off'?ask(equivalenceRegisterSweepInstruction(originCountry,targetCountry,genericsOnly),discoveryInput,true,false,undefined,{dropUnsupported:true}).catch((error:any)=>{console.warn('[Equivalence sweep failed]',String(error?.message||error).slice(0,200));return null;}):Promise.resolve(null),
   ]);
   if(Array.isArray(reply.candidates)&&Array.isArray((sweep as any)?.candidates)){
    const seen=new Set(reply.candidates.map((p:any)=>catalogueKey(String(p?.name||''))));
@@ -378,21 +378,23 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
   }
   if(claude&&queries.length&&!catalogueProducts.length)throw Error('UNRESOLVED_CATALOGUE');
   const accepted=catalogueProducts.filter(p=>sameProductComposition(origin,p));
-  const unique=deduplicatePresentations(accepted,dedupeIdentity,candidateIdentity);
+  const deduped=deduplicatePresentations(accepted,dedupeIdentity,candidateIdentity);
+  // Generics search: same verified list, limited to non-branded presentations. Nothing else is relaxed.
+  const unique=genericsOnly?deduped.filter(p=>p.generic===true):deduped;
   // Diagnostics only: rows from the same supplier that survived de-duplication, with the text that was compared.
   {const seen=new Map<string,string[]>();for(const p of unique){const k=norm(supplierOf(p)||'').split(' ')[0]+'|'+identityName(p.name);seen.set(k,[...(seen.get(k)||[]),dedupeIdentity(p)+' #'+(productIdentifierOf(p)?.value||'-')+' @'+(supplierOf(p)||'-')]);}
    const survivors=[...seen.entries()].filter(([,v])=>v.length>1);if(survivors.length)console.log('[Equivalence unmerged]',survivors.slice(0,6));}
   if(claude)console.info('[Equivalence accepted]',{before:accepted.length,after:unique.length,rows:accepted.slice(0,12).map((p:any)=>({name:String(p.name).slice(0,90),supplier:supplierOf(p)||null,id:productIdentifierOf(p)?.value||null,form:p.form,generic:p.generic===true}))});
   const excludedReasons=catalogueProducts.filter(p=>!sameProductComposition(origin,p)).flatMap(p=>explainCandidate(origin,p,targetCountry).reasons);
   if(claude)console.info('[Equivalence comparison]',{candidates:catalogueProducts.length,accepted:accepted.length,origin:{form:origin.form,route:origin.route,ingredients:origin.ingredients.map(i=>i.name+' '+i.strength)},rejected:catalogueProducts.filter(p=>!sameProductComposition(origin,p)).slice(0,8).map(p=>JSON.stringify({name:String(p.name).slice(0,80),form:p.form,route:p.route,release:p.release,ingredients:Array.isArray(p.ingredients)?p.ingredients.map((i:any)=>String(i.name)+' '+String(i.strength)):[],reasons:explainCandidate(origin,p,targetCountry).reasons}))});
-  const toMatch=(p:any)=>({medicine_name:displayName(p),...equivalentResearchMetadata(p),medicineIdentity:leafletIdentity(p,displayName(p),targetCountry),...(supplierOf(p)?{supplier:supplierOf(p)}:{}),...(productIdentifierOf(p)?{product_identifier:productIdentifierOf(p)}:{}),ingredients:p.ingredients,form:p.form,route:p.route,release:p.release,verificationNotes:optionalDetailNotes(origin,p),excipientComparison:compareExcipients(origin,p),...(claude?{sources:p.sources}:{})});
+  const toMatch=(p:any)=>({medicine_name:displayName(p),generic:p.generic===true,...equivalentResearchMetadata(p),medicineIdentity:leafletIdentity(p,displayName(p),targetCountry),...(supplierOf(p)?{supplier:supplierOf(p)}:{}),...(productIdentifierOf(p)?{product_identifier:productIdentifierOf(p)}:{}),ingredients:p.ingredients,form:p.form,route:p.route,release:p.release,verificationNotes:optionalDetailNotes(origin,p),excipientComparison:compareExcipients(origin,p),...(claude?{sources:p.sources}:{})});
   // Near misses: same active ingredients, but strength, form, route or release differs.
   // They are never equivalents; the patient sees them in a separate, clearly labelled list.
   const controlledIngredient=/codein|morphin|oxycod|tramadol|fentanyl|methadon|buprenorph|hydrocod|dihydrocodein|tapentadol|diazepam|lorazepam|alprazolam|zolpidem|zopiclon|methylphenidat|amfetamin|amphetamin|dexamfetamin|pregabalin|gabapentin/;
   const formCore=(v:any)=>{const t=norm(String(v||''));const keys=['effervescent','soluble','dispersible','chewable','orodispersible','sublingual','capsule','tablet','syrup','solution','suspension','sachet','powder','drops','cream','ointment','gel','patch','suppositor','spray','injection'].filter(k=>t.includes(k));return keys.join('+');};
   const cleanStrength=(v:any)=>String(v||'').replace(/\s*per\s+\w+\s*$/i,'').trim();
   const similarSeen=new Set<string>();
-  const similar=catalogueProducts.filter(p=>!sameProductComposition(origin,p)).flatMap(p=>{
+  const similar=genericsOnly?[]:catalogueProducts.filter(p=>!sameProductComposition(origin,p)).flatMap(p=>{
    const reasons=explainCandidate(origin,p,targetCountry).reasons;
    const allowed=['FORM_MISMATCH','STRENGTH_OR_UNIT_TEXT_DIFFERS','ROUTE_MISMATCH','RELEASE_MISMATCH'];
    if(!reasons.length||reasons.some(r=>!allowed.includes(r)))return [];

@@ -38,7 +38,7 @@ export async function POST(req: Request) {
    ((mode==='international'||mode==='pets')&&(typeof body.targetCountry!=='string'||!body.targetCountry.trim())))return Response.json({error:'INVALID_INPUT'},{status:400});
   const providerRequest=()=>new Request(request.url,{method:'POST',headers:{'Content-Type':'application/json',...(process.env.VERCEL_ENV==='preview'&&request.headers.get('x-medicea-equivalent-debug')==='1'?{'x-medicea-equivalent-debug':'1'}:{})},body:JSON.stringify(body)});
   let originLeaflet;
-  const selected=mode==='international'&&body.originSelection?readVariant(body.originSelection,body.drugName,body.originCountry,body.drugDosage||''):null;
+  const selected=(mode==='international'||mode==='generic')&&body.originSelection?readVariant(body.originSelection,body.drugName,body.originCountry,body.drugDosage||''):null;
   if(body.originSelection&&!selected)return Response.json({error:'ORIGIN_SELECTION_EXPIRED'},{status:422});
   if(mode==='international'||mode==='generic') {
    const {POST}=await import('@/app/api/openai/leaflet/route');

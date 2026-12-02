@@ -878,7 +878,7 @@ if (!membershipEnabled && !BETA_TESTING && isPremiumMode(mode)) {
     }
 
     // Identify the origin before any destination search, leaflet or usage charge.
-    if(originVariantSelectionEnabled&&mode==='international'&&!selection){
+    if(originVariantSelectionEnabled&&(mode==='international'||mode==='generic')&&!selection){
       setCheckingAccess(true);
       try {
         const response=await membershipFetch('/api/openai/origin-variants',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({drugName:selectedDrug,originCountry:originCode,drugDosage:selectedDosage||''})});
@@ -1069,9 +1069,10 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
       if(membershipEnabled&&payload2.originLeaflet)setLeafletRaw(pickText(payload2.originLeaflet));
       if (mode === 'pets' || mode === 'pet-generic') setPetOriginIngredients(veterinaryIngredients(payload2.originProfile));
 
-      if (Array.isArray(payload2?.matches) && (payload2.matches.length || mode === 'international')) {
+      if (Array.isArray(payload2?.matches) && (payload2.matches.length || mode === 'international' || (mode === 'generic' && originVariantSelectionEnabled))) {
         setMatches(payload2.matches);
-        if (!payload2.matches.length) setResult(Array.isArray(payload2?.similar)&&payload2.similar.length?'No medicine with exactly the same active ingredients, strength and form was found in the destination country. Similar products are listed below; they are NOT equivalents. Show your medicine or its leaflet to a local pharmacist.':'We could not confirm a matching medicine. This does not establish that no equivalent exists. Please ask a local pharmacist to check the ingredients and strength.');
+        if (!payload2.matches.length && mode === 'generic') setResult('We could not confirm a non-branded generic with exactly the same active ingredients, strength and form in this country. This does not establish that none exists. Please ask a local pharmacist to check.');
+        else if (!payload2.matches.length) setResult(Array.isArray(payload2?.similar)&&payload2.similar.length?'No medicine with exactly the same active ingredients, strength and form was found in the destination country. Similar products are listed below; they are NOT equivalents. Show your medicine or its leaflet to a local pharmacist.':'We could not confirm a matching medicine. This does not establish that no equivalent exists. Please ask a local pharmacist to check the ingredients and strength.');
       } else if (payload2?.equivalentResults?.raw_text) {
         const parsed = parseMatchesFromRawText(payload2.equivalentResults.raw_text);
         setMatches(parsed);
