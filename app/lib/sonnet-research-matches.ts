@@ -205,7 +205,7 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
  const sameProductComposition=(a:Product,b:Product)=>sameProductCompositionFor(a,b,vetSpecies);
  const originOk=(p:any)=>validOriginChoice(p,originCountry as string,false,vetSpecies)&&(!vetSpecies||hasSpecies(p,vetSpecies));
  if(!plain(drugName,250)||!plain(originCountry)||!plain(targetCountry)||(drugDosage!=null&&(typeof drugDosage!=='string'||drugDosage.length>100)))return Response.json({error:'INVALID_INPUT'},{status:400});
- async function ask(instruction:string,data:unknown,standaloneInstruction=false,fullDocuments=standaloneInstruction,documentBudget?:{maxFetches?:number;maxContentTokens?:number},researchOptions?:{maxTokens?:number;effort?:'low'|'medium'|'high';dropUnsupported?:boolean}){
+ async function ask(instruction:string,data:unknown,standaloneInstruction=false,fullDocuments=standaloneInstruction,documentBudget?:{maxFetches?:number;maxContentTokens?:number},researchOptions?:{maxTokens?:number;effort?:'low'|'medium'|'high';dropUnsupported?:boolean;step?:'origin'|'discovery'|'sweep'|'catalogue'|'verify'|'completion'}){
   if(claude&&standaloneInstruction)return normaliseOptionalDetails(await claudeResearch(instruction,data,deadline,{standaloneInstruction:true,fullDocuments,...documentBudget,...researchOptions}));
   // Collect evidence in origin identification and the independent catalogue,
   // not twice during destination discovery. No additional provider call.
@@ -225,7 +225,7 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
    // Enumerate before narrowing. A blank hint must never silently default to a
    // popular strength. A partial hint can leave several forms/strengths to choose.
    if(debug)debug.stage='origin_identification';
-   const reply=await ask(vetSpecies?veterinaryOriginIdentificationInstruction(vetSpecies):originIdentificationInstruction,{drugName,originCountry},true,false,undefined,{maxTokens:6000,effort:'low'});
+   const reply=await ask(vetSpecies?veterinaryOriginIdentificationInstruction(vetSpecies):originIdentificationInstruction,{drugName,originCountry},true,false,undefined,{maxTokens:6000,effort:'low',step:'origin'});
    // Adapt the requested profile-oriented JSON to the existing internal product
    // contract. Preserve brand identity for brand/product lookups; generic searches
    // continue to group and display by active ingredient profile.
@@ -297,8 +297,8 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
   onProgress?.('discovering');
   // Completeness sweep in parallel (no extra waiting): adds register leads only.
   const [reply,sweep]=await Promise.all([
-   ask(equivalenceDiscoveryInstruction(originCountry,targetCountry,genericsOnly,vetSpecies),discoveryInput,true,false),
-   claude&&process.env.MEDICEA_EQUIVALENCE_SWEEP!=='off'?ask(equivalenceRegisterSweepInstruction(originCountry,targetCountry,genericsOnly,vetSpecies),discoveryInput,true,false,undefined,{dropUnsupported:true}).catch((error:any)=>{console.warn('[Equivalence sweep failed]',String(error?.message||error).slice(0,200));return null;}):Promise.resolve(null),
+   ask(equivalenceDiscoveryInstruction(originCountry,targetCountry,genericsOnly,vetSpecies),discoveryInput,true,false,undefined,{step:'discovery'}),
+   claude&&process.env.MEDICEA_EQUIVALENCE_SWEEP!=='off'?ask(equivalenceRegisterSweepInstruction(originCountry,targetCountry,genericsOnly,vetSpecies),discoveryInput,true,false,undefined,{dropUnsupported:true,step:'sweep'}).catch((error:any)=>{console.warn('[Equivalence sweep failed]',String(error?.message||error).slice(0,200));return null;}):Promise.resolve(null),
   ]);
   if(Array.isArray(reply.candidates)&&Array.isArray((sweep as any)?.candidates)){
    const seen=new Set(reply.candidates.map((p:any)=>catalogueKey(String(p?.name||''))));
@@ -340,7 +340,7 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
    // data shape, smaller groups run concurrently: time is the slowest group, not the sum.
    const groups:string[][]=[];for(let i=0;i<queries.length;i+=3)groups.push(queries.slice(i,i+3));
    onProgress?.('verifying',queries.length);
-   const parts=await Promise.all(groups.map(group=>ask(vetSpecies?veterinaryCatalogueInstruction(vetSpecies):equivalenceCatalogueInstruction,{country:targetCountry,query_names:group,query_leads:queryLeads},true)));
+   const parts=await Promise.all(groups.map(group=>ask(vetSpecies?veterinaryCatalogueInstruction(vetSpecies):equivalenceCatalogueInstruction,{country:targetCountry,query_names:group,query_leads:queryLeads},true,undefined,undefined,{step:'catalogue'})));
    if(parts.some((part:any)=>!Array.isArray(part?.catalogues)))throw Error('INCOMPLETE_CATALOGUES');
    const checked={catalogues:parts.flatMap((part:any)=>part.catalogues)};
    if(!Array.isArray(checked.catalogues)||checked.catalogues.length!==queries.length)throw Error('INCOMPLETE_CATALOGUES');
@@ -354,7 +354,7 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
     }).slice(0,8);
     if(needsRetry.length){
      onProgress?.('rechecking',needsRetry.length);
-     const again=await Promise.all(needsRetry.map(query=>ask(vetSpecies?veterinaryCatalogueInstruction(vetSpecies):equivalenceCatalogueInstruction,{country:targetCountry,query_names:[query],query_leads:queryLeads.filter((lead:any)=>catalogueKey(lead.query_name)===catalogueKey(query))},true).catch(()=>null)));
+     const again=await Promise.all(needsRetry.map(query=>ask(vetSpecies?veterinaryCatalogueInstruction(vetSpecies):equivalenceCatalogueInstruction,{country:targetCountry,query_names:[query],query_leads:queryLeads.filter((lead:any)=>catalogueKey(lead.query_name)===catalogueKey(query))},true,undefined,undefined,{step:'catalogue'}).catch(()=>null)));
      let recovered=0;
      needsRetry.forEach((query,i)=>{
       const entry=(again[i] as any)?.catalogues?.find((e:any)=>e&&typeof e.query_name==='string'&&catalogueKey(e.query_name)===catalogueKey(query));
@@ -490,7 +490,7 @@ export async function verifyOriginSelection(input:{drugName:unknown;originCountr
  try{
   // URLs are given as plain text lines so the fetch tool sees them exactly as written.
   const lead=`Country: ${originCountry}\nProduct: ${pendingSelection.name}\nCandidate source URLs:\n${(pendingSelection.sources||[]).map((u:string)=>'- '+u).join('\n')}\nCandidate fields (unverified): ${JSON.stringify({form:pendingSelection.form,route:pendingSelection.route,ingredients:pendingSelection.ingredients})}`;
-  const reply=await claudeResearch(originVerificationInstruction,lead,deadline,{standaloneInstruction:true,fullDocuments:true,maxFetches:4,maxContentTokens:24000,maxTokens:4000,effort:'medium'});
+  const reply=await claudeResearch(originVerificationInstruction,lead,deadline,{standaloneInstruction:true,fullDocuments:true,maxFetches:4,maxContentTokens:24000,maxTokens:4000,effort:'medium',step:'verify'});
   const profile:any=Array.isArray(reply.profiles)?reply.profiles[0]:null;
   const status=profile?.field_status||{};
   // Route is optional evidence: a route the documents do not state stays 'unknown' and never blocks the search.

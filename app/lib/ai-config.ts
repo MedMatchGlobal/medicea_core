@@ -32,7 +32,15 @@ export function aiConfig():AiConfig{
  return {provider:'openai',model:cleanModel(process.env.MEDICEA_AI_MODEL)||DEFAULT_CLAUDE_MODEL,source:'default'};
 }
 export function aiProvider():AiProvider{return aiConfig().provider;}
-export function claudeModel(){return aiConfig().model;}
+export type AiStep='origin'|'discovery'|'sweep'|'catalogue'|'verify'|'completion';
+// Optional per-step model. Resolution: Edge Config ai.steps.<step>, then env
+// MEDICEA_AI_MODEL_<STEP>, then the main model. Unset = every step uses the main
+// model (no behaviour change). Never falls back between models at runtime.
+export function claudeModel(step?:AiStep){
+ const main=aiConfig().model;if(!step)return main;
+ const edge=cached?.value as any;const fromEdge=edge&&(edge[environmentName()]||edge.default||edge);
+ return cleanModel(fromEdge?.steps?.[step])||cleanModel(process.env['MEDICEA_AI_MODEL_'+step.toUpperCase()])||main;
+}
 
 // Debug pages, the public-product diagnostic and evaluation capture stay
 // limited to the owner's design Preview, independent of the provider switch.

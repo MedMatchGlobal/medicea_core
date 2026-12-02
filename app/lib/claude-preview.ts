@@ -1,5 +1,6 @@
 import {humanLeafletFormat} from './human-leaflet-format';
-import {aiProvider,claudeModel,previewToolsEnabled} from './ai-config';
+import {aiProvider,claudeModel,previewToolsEnabled,type AiStep} from './ai-config';
+import {estimateCostUsd,promptTokens,LONG_PROMPT_TOKENS} from './ai-cost';
 import {AsyncLocalStorage} from 'node:async_hooks';
 type EvaluationCall={model:string;ms:number;usage:unknown;text:string};
 const evaluation=new AsyncLocalStorage<EvaluationCall[]>();
@@ -96,15 +97,17 @@ export function readClaudeResearch(payload:any,dropUnsupported=false){
  // This is not a claim of regulator approval or exhaustive market coverage.
  return reply;
 }
-export async function claudeMessage(system:string,messages:any[],research:boolean,deadline:number,maxTokens=8000,parentSignal?:AbortSignal|null,fullDocuments=false,documentBudget?:{maxFetches?:number;maxContentTokens?:number},effort:'low'|'medium'|'high'='medium',continuation=0){
+// Per-document read cap (tokens). Default unchanged; MEDICEA_DOC_MAX_TOKENS lowers it to keep prompts small.
+function docTokenCap(){const n=Number(process.env.MEDICEA_DOC_MAX_TOKENS);return Number.isFinite(n)&&n>=4000&&n<=24000?Math.floor(n):24000;}
+export async function claudeMessage(system:string,messages:any[],research:boolean,deadline:number,maxTokens=8000,parentSignal?:AbortSignal|null,fullDocuments=false,documentBudget?:{maxFetches?:number;maxContentTokens?:number},effort:'low'|'medium'|'high'='medium',continuation=0,step?:AiStep){
  if(!claudePreviewEnabled()||typeof window!=='undefined')throw Error('CLAUDE_PREVIEW_DISABLED');
  const key=process.env.ANTHROPIC_API_KEY?.trim();if(!key)throw Error('CLAUDE_KEY_MISSING');
  const remaining=Math.min(85_000,deadline-Date.now());if(remaining<=0)throw Error('CLAUDE_TIMEOUT');
  const controller=new AbortController(),cancel=()=>controller.abort(),timer=setTimeout(cancel,remaining);
  parentSignal?.addEventListener('abort',cancel,{once:true});if(parentSignal?.aborted)cancel();
  const started=Date.now();try{
-  const response=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key,'anthropic-version':'2023-06-01'},cache:'no-store',signal:controller.signal,body:JSON.stringify({model:claudeModel(),max_tokens:Math.max(2048,maxTokens),output_config:{effort},
-   ...(system?{system:[{type:'text',text:system,cache_control:{type:'ephemeral'}}]}:{}),messages,...(research?{tools:[{type:'web_search_20250305',name:'web_search'},...(fullDocuments?[{type:'web_fetch_20250910',name:'web_fetch',max_uses:documentBudget?.maxFetches??4,max_content_tokens:documentBudget?.maxContentTokens??24000}]:[])]}:{})})}).catch(()=>{throw Error(controller.signal.aborted?'CLAUDE_TIMEOUT':'CLAUDE_NETWORK_ERROR');});
+  const response=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key,'anthropic-version':'2023-06-01'},cache:'no-store',signal:controller.signal,body:JSON.stringify({model:claudeModel(step),max_tokens:Math.max(2048,maxTokens),output_config:{effort},
+   ...(system?{system:[{type:'text',text:system,cache_control:{type:'ephemeral'}}]}:{}),messages,...(research?{tools:[{type:'web_search_20250305',name:'web_search'},...(fullDocuments?[{type:'web_fetch_20250910',name:'web_fetch',max_uses:documentBudget?.maxFetches??4,max_content_tokens:documentBudget?.maxContentTokens??docTokenCap()}]:[])]}:{})})}).catch(()=>{throw Error(controller.signal.aborted?'CLAUDE_TIMEOUT':'CLAUDE_NETWORK_ERROR');});
   const payload=await response.json().catch(()=>{throw Error(controller.signal.aborted?'CLAUDE_TIMEOUT':'CLAUDE_PROVIDER_JSON_INVALID');});
   if(!response.ok){
    // Enumerated diagnostics only; upstream messages may echo private input.
@@ -117,7 +120,7 @@ export async function claudeMessage(system:string,messages:any[],research:boolea
   if(payload?.stop_reason==='pause_turn'&&Array.isArray(payload.content)&&continuation<3){
    console.info('[Claude continuation]',{n:continuation+1});
    clearTimeout(timer);
-   return claudeMessage(system,[...messages,{role:'assistant',content:payload.content}],research,deadline,maxTokens,parentSignal,fullDocuments,documentBudget,effort,continuation+1);
+   return claudeMessage(system,[...messages,{role:'assistant',content:payload.content}],research,deadline,maxTokens,parentSignal,fullDocuments,documentBudget,effort,continuation+1,step);
   }
   if(payload?.stop_reason!=='end_turn'||!Array.isArray(payload.content)){console.warn('[Claude incomplete]',{stop_reason:String(payload?.stop_reason||'none').slice(0,30)});throw Error('CLAUDE_INCOMPLETE');}
   if(fullDocuments){
@@ -130,7 +133,7 @@ export async function claudeMessage(system:string,messages:any[],research:boolea
    const failures=documents.filter((b:any)=>b.content?.type==='web_fetch_tool_result_error').map((b:any)=>({host:host(urls.get(b.tool_use_id)||''),code:String(b.content?.error_code||'unknown')}));
    if(failures.length)console.info('[Medicine document failures]',failures);
   }
-  const u:any=payload.usage||{};console.info('[Claude usage]',{model:payload.model,input:u.input_tokens,cache_read:u.cache_read_input_tokens,cache_write:u.cache_creation_input_tokens,output:u.output_tokens});
+  const u:any=payload.usage||{};const prompt=promptTokens(u);console.info('[Claude usage]',{step:step||'other',model:payload.model,input:u.input_tokens,cache_read:u.cache_read_input_tokens,cache_write:u.cache_creation_input_tokens,output:u.output_tokens,prompt,over100k:prompt>LONG_PROMPT_TOKENS,usd:estimateCostUsd(String(payload.model||''),u)});
   evaluation.getStore()?.push({model:payload.model,ms:Date.now()-started,usage:payload.usage,text:answerText(payload)});
   return payload;
  }finally{clearTimeout(timer);parentSignal?.removeEventListener('abort',cancel);}
@@ -140,9 +143,9 @@ function answerText(payload:any){
  const last=payload.content.reduce((last:number,b:any,i:number)=>['web_search_tool_result','web_fetch_tool_result'].includes(b.type)?i:last,-1);
  return payload.content.slice(last+1).filter((b:any)=>b.type==='text').map((b:any)=>b.text).join('').trim().replace(/^```(?:json)?\s*/,'').replace(/\s*```$/,'').replace(/<\/?cite\b[^>]*>/g,'');
 }
-export async function claudeResearch(instruction:string,data:unknown,deadline:number,options?:{standaloneInstruction?:boolean;fullDocuments?:boolean;maxFetches?:number;maxContentTokens?:number;maxTokens?:number;effort?:'low'|'medium'|'high';dropUnsupported?:boolean}){
+export async function claudeResearch(instruction:string,data:unknown,deadline:number,options?:{standaloneInstruction?:boolean;fullDocuments?:boolean;maxFetches?:number;maxContentTokens?:number;maxTokens?:number;effort?:'low'|'medium'|'high';dropUnsupported?:boolean;step?:AiStep}){
  const instructionToSend=options?.standaloneInstruction?instruction:instruction+researchInstruction+' Report all supported variants you find, including less familiar brands and generics. Every product must include sources:[exact HTTPS URLs returned by web search supporting that product and composition]. Never fabricate a URL. Finish with only the requested JSON object, no introductory text, markdown or inline citation markers. No prices or treatment advice.';
- const payload=await claudeMessage(instructionToSend,[{role:'user',content:typeof data==='string'?data:JSON.stringify(data)}],true,deadline,options?.maxTokens??8000,undefined,options?.fullDocuments??!!options?.standaloneInstruction,options,options?.effort??'medium');
+ const payload=await claudeMessage(instructionToSend,[{role:'user',content:typeof data==='string'?data:JSON.stringify(data)}],true,deadline,options?.maxTokens??8000,undefined,options?.fullDocuments??!!options?.standaloneInstruction,options,options?.effort??'medium',0,options?.step);
  return readClaudeResearch(payload,options?.dropUnsupported===true);
 }
 // Compatibility boundary for ALL existing AI routes. Keep their prompts and
@@ -160,7 +163,7 @@ export async function claudeCompletion(endpoint:string,init:RequestInit){
  const schema=format?.json_schema?.schema||format?.schema;
  const leafletFormat=/leaflet_text/.test(original)&&!/precise medical translator/i.test(original)?humanLeafletFormat:'';
  const system=(leafletFormat||original)+(research&&!leafletFormat?researchInstruction:'')+(json?' Return only valid JSON, no markdown or introductory prose.':'')+(schema?' Follow this exact JSON schema: '+JSON.stringify(schema):'');
- const payload=await claudeMessage(system,messages,research,Date.now()+50_000,body.max_tokens||body.max_completion_tokens||body.max_output_tokens||8000,init.signal,!!leafletFormat);
+ const payload=await claudeMessage(system,messages,research,Date.now()+50_000,body.max_tokens||body.max_completion_tokens||body.max_output_tokens||8000,init.signal,!!leafletFormat,undefined,'medium',0,'completion');
  const text=answerText(payload);if(!text)throw Error('CLAUDE_EMPTY_RESPONSE');if(json)JSON.parse(text);
  const sources=Array.from(researchEvidence(payload).retrieved,url=>({url}));
  if(research&&!sources.length)throw Error('CLAUDE_NO_RESEARCH');
