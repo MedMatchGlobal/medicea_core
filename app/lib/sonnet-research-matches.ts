@@ -309,8 +309,12 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
   if(Array.isArray(reply.candidates))onProgress?.('found',reply.candidates.length);
   if(debug&&Array.isArray(reply.candidates)){debug.discoveryCount=reply.candidates.length;debug.discoveryProfiles=reply.candidates.slice(0,24).map(debugProfile);}
   if(!Array.isArray(reply.candidates)||reply.candidates.length>24)throw Error('INVALID_CANDIDATES');
-  const names:string[]=reply.candidates.map((p:any)=>p&&isMedicineName(p.name)&&typeof p.country==='string'&&norm(p.country)===norm(targetCountry)?presentationQuery(p,candidateIdentity):'');
-  if(names.some(name=>!plain(name,420)||!catalogueKey(name)))throw Error('INVALID_CANDIDATE_IDENTITY');
+  const leadName=(p:any):string=>p&&isMedicineName(p.name)&&typeof p.country==='string'&&norm(p.country)===norm(targetCountry)?presentationQuery(p,candidateIdentity):'';
+  // A malformed lead is ignored (it can never become a match); the rest are still verified.
+  const leadsBefore=reply.candidates.length;
+  reply.candidates=reply.candidates.filter((p:any)=>{const name=leadName(p);return plain(name,420)&&!!catalogueKey(name);});
+  if(reply.candidates.length<leadsBefore)console.warn('[Equivalence leads ignored]',{ignored:leadsBefore-reply.candidates.length,kept:reply.candidates.length});
+  const names:string[]=reply.candidates.map(leadName);
   // A supplier-specific catalogue cannot cover the whole generic family. Also
   // look up the source-discovered generic name without a supplier restriction
   // in the SAME independent request. No hard-coded brands or desired strengths.

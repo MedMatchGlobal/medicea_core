@@ -949,7 +949,7 @@ if (!membershipEnabled && !BETA_TESTING && isPremiumMode(mode)) {
     showScreen('results');
     setLoading(true);
     setResult(F(ui, 'searching', 'Searching…'));
-    setSearchProgress('');
+    setSearchProgress((mode==='international'||mode==='generic'||mode==='pets'||mode==='pet-generic')&&selection?'We are checking the official sources for your medicine…':'');
     setMatches([]); setSimilar([]); setPharmacistCardOpen(false); setSelectedMedicine(null);
     setOriginVariants([]);setOriginProduct(selection||null);
     setPetOriginIngredients([]);
@@ -1360,7 +1360,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
           )}
 
           <button type="button" className="clear-search" disabled={loading} onClick={clearSearch}>{F(ui, 'clearSearch', 'Clear search')}</button>
-          {checkingAccess&&searchProgress&&<p role="status" aria-live="polite" style={{fontSize:'0.95rem',fontWeight:600,margin:'8px 0',padding:'8px 12px',borderRadius:8,background:'#e6f4ef',color:'#0f5f4a',border:'1px solid #b7e0d3',display:'inline-block'}}>{searchProgress}</p>}
+          {checkingAccess&&searchProgress&&<p role="status" aria-live="polite" style={{gridColumn:'1 / -1',width:'100%',boxSizing:'border-box',fontSize:'1rem',fontWeight:600,margin:'12px 0 0',padding:'14px 18px',borderRadius:14,background:'#e6f4ef',color:'#0f5f4a',border:'1px solid #b7e0d3',display:'block'}}>{searchProgress}</p>}
           {/* Submit */}
           <button
             onClick={()=>handleSearch()}
@@ -1579,7 +1579,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
                       <Link className="official-leaflet-link" href={`/?section=care&service=pharmacy&location=${encodeURIComponent(countryCode)}`}
                         onClick={event => {if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return; event.preventDefault(); openPharmacyTrip(countryCode);}}>{F(ui, 'btnPharmacy', 'Search pharmacy')}</Link>
                     </div>
-                    {loading&&searchProgress&&(mode==='international'||mode==='generic'||mode==='pets'||mode==='pet-generic')&&<p role="status" aria-live="polite" style={{fontSize:'0.95rem',fontWeight:600,marginTop:6,padding:'8px 12px',borderRadius:8,background:'#e6f4ef',color:'#0f5f4a',border:'1px solid #b7e0d3',display:'inline-block'}}>{searchProgress}</p>}
+                    {loading&&searchProgress&&(mode==='international'||mode==='generic'||mode==='pets'||mode==='pet-generic')&&<p role="status" aria-live="polite" style={{width:'100%',boxSizing:'border-box',fontSize:'1rem',fontWeight:600,margin:'12px 0 0',padding:'20px 22px',borderRadius:14,background:'#e6f4ef',color:'#0f5f4a',border:'1px solid #b7e0d3',display:'block'}}>{searchProgress}</p>}
                     {matches.length > 0 && <div style={{ fontSize: '0.85rem', marginTop: 4 }}>
                       {F(ui, introKey, introDefault, {
                         drugName: baseName,
