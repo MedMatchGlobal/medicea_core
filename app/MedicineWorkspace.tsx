@@ -1594,13 +1594,13 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
               {mode==='international'&&<p>Matching candidates for pharmacist confirmation. Excipients are compared separately and do not determine inclusion.</p>}
               {matches.map((m: any, idx: number) => {
                 const medname = m?.medicine_name ?? m?.Medicine_name ?? `Medicine ${idx + 1}`;
-                if (mode === 'pets' || mode === 'pet-generic') return <PetMedicineInformation searchAccess={searchAccess} key={medname + lang + (restoredSearch?.id || "")}
+                if (mode === 'pets' || mode === 'pet-generic') return <div key={medname + lang + (restoredSearch?.id || "")}>{Array.isArray(m?.species) && m.species.length > 0 && <p style={{fontSize:'.85rem',color:'#475569',margin:'8px 0 4px'}}>Labelled for: {m.species.join(', ')}. Always confirm suitability and dosing with a veterinarian.</p>}<PetMedicineInformation searchAccess={searchAccess}
                   initialInformation={petInformation[medname + (mode === 'pets' ? targetCode || originCode : originCode) + lang]}
                   onInformation={sections=>setPetInformation(previous=>({...previous,[medname + (mode === 'pets' ? targetCode || originCode : originCode) + lang]:sections}))}
                   headings={(t as any).leafletHeadings || {}}
                   medicineName={medname} country={mode === 'pets' ? targetCode || originCode : originCode} lang={lang}
                   ingredientLabel={(t as any).leafletHeadings?.['Active Ingredients'] || 'Active ingredients'}
-                  loadingLabel={F(ui, 'searching', 'Searching…')} errorLabel={F(ui, 'medicineServiceError', 'Medicine information is temporarily unavailable. Please try again shortly.')} />;
+                  loadingLabel={F(ui, 'searching', 'Searching…')} errorLabel={F(ui, 'medicineServiceError', 'Medicine information is temporarily unavailable. Please try again shortly.')} /></div>;
                 const isLeafletLoading = !!leafletLoading[medname];
                 const leafletText = leaflets[medname];
                 const showLF = !!viewLeaflet[medname];
@@ -1651,8 +1651,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
                         <a className="pill pill--blue pill-sm" href={officialMedicineLeafletSearch(medname,mode==='international'?targetCode||originCode:originCode)} target="_blank" rel="noopener noreferrer">{leafletActions(lang).official}</a>
                       <button type="button" className="pill pill-sm" style={{background:'#fff',color:'#0f172a',border:'1px solid #94a3b8'}} aria-expanded={selectedMedicine === medname} onClick={() => setSelectedMedicine(selectedMedicine === medname ? null : medname)}>{selectedMedicine === medname ? 'Hide pharmacist helper' : 'Ask a pharmacist about this medicine'}</button>
                       </div>
-                    {(mode==='pets'||mode==='pet-generic')&&Array.isArray(m.species)&&m.species.length>0&&<p style={{fontSize:'.85rem',color:'#475569',margin:'8px 0 4px'}}>Labelled for: {m.species.join(', ')}. Always confirm suitability and dosing with a veterinarian.</p>}
-                    {(mode==='international'||mode==='generic'||mode==='pets'||mode==='pet-generic')&&m.marketStatus&&<p style={{fontSize:'.85rem',color:'#475569',margin:'8px 0 4px'}}>
+                    {(mode==='international'||mode==='generic')&&m.marketStatus&&<p style={{fontSize:'.85rem',color:'#475569',margin:'8px 0 4px'}}>
                       Listing: {m.marketStatus==='listed_as_marketed'?'Listed as marketed':m.marketStatus==='discontinued'?'Discontinued':'Unverified'} · Supply status: {m.legalStatus==='prescription-only'?'Prescription-only':m.legalStatus==='pharmacy-only'?'Pharmacy-only':m.legalStatus==='general-sale'?'General sale':'Unverified'}. Listing status does not confirm pharmacy stock.
                     </p>}
                     {mode==='international'&&<details style={{marginTop:6,fontSize:'.9rem'}}><summary style={{cursor:'pointer'}}>More details</summary>
