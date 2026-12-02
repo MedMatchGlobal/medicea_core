@@ -340,6 +340,8 @@ function boldConditionHeadings(raw: string) {
 
 /* -------------------------- MAIN -------------------------- */
 
+// English labels first; translated on approval. The value is what the research matches against product labels.
+const VET_SPECIES=[{value:'dog',label:'Dog'},{value:'cat',label:'Cat'},{value:'horse',label:'Horse'},{value:'rabbit',label:'Rabbit'},{value:'guinea pig',label:'Guinea pig'},{value:'ferret',label:'Ferret'},{value:'cattle',label:'Cattle'},{value:'sheep',label:'Sheep'},{value:'goat',label:'Goat'},{value:'pig',label:'Pig'}];
 function Home({ petMode = false, originVariantSelectionEnabled=false }: { petMode?: boolean; originVariantSelectionEnabled?:boolean }) {
   const membershipEnabled=useMembershipPreview();
   const accountHref=useAccountHref();
@@ -541,6 +543,8 @@ function Home({ petMode = false, originVariantSelectionEnabled=false }: { petMod
   const [targetCode, setTargetCode] = useState('');
   const [selectedDrug, setSelectedDrug] = useState('');
   const [selectedDosage, setSelectedDosage] = useState('');
+  // Animal species for veterinary searches (preview research mode). Never inferred; the patient picks it.
+  const [species, setSpecies] = useState('');
   const [selectedCondition, setSelectedCondition] = useState('');
   const [conditionDetails, setConditionDetails] = useState('');
   const [userNotes, setUserNotes] = useState('');
@@ -645,7 +649,7 @@ function Home({ petMode = false, originVariantSelectionEnabled=false }: { petMod
   }
   function clearSearch() {
     setOriginVariants([]);setOriginProduct(null);setOriginIdentificationStopped(false);setOriginUnconfirmedCount(0);setOriginPartialProfiles([]);setOriginCoverageComplete(true);originChoiceHistory.current=[];
-    resetFieldsForMode(mode);
+    resetFieldsForMode(mode);setSpecies('');
     setOriginCode(savedHomeCountry.current); setTargetCode(''); setSearched(false);
     showScreen('search');
   }
@@ -878,10 +882,11 @@ if (!membershipEnabled && !BETA_TESTING && isPremiumMode(mode)) {
     }
 
     // Identify the origin before any destination search, leaflet or usage charge.
-    if(originVariantSelectionEnabled&&(mode==='international'||mode==='generic')&&!selection){
+    if(originVariantSelectionEnabled&&(mode==='international'||mode==='generic'||mode==='pets'||mode==='pet-generic')&&!selection){
+      if((mode==='pets'||mode==='pet-generic')&&!species){setResult('Please select the animal species before searching.');setSearched(true);showScreen('results');return;}
       setCheckingAccess(true);
       try {
-        const response=await membershipFetch('/api/openai/origin-variants',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({drugName:selectedDrug,originCountry:originCode,drugDosage:selectedDosage||''})});
+        const response=await membershipFetch('/api/openai/origin-variants',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({drugName:selectedDrug,originCountry:originCode,drugDosage:selectedDosage||'',...((mode==='pets'||mode==='pet-generic')&&species?{species}:{})})});
         if(!response.ok){
           const failure=await response.json().catch(()=>null);
           if(version!==searchVersion.current)return;
@@ -1069,9 +1074,10 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
       if(membershipEnabled&&payload2.originLeaflet)setLeafletRaw(pickText(payload2.originLeaflet));
       if (mode === 'pets' || mode === 'pet-generic') setPetOriginIngredients(veterinaryIngredients(payload2.originProfile));
 
-      if (Array.isArray(payload2?.matches) && (payload2.matches.length || mode === 'international' || (mode === 'generic' && originVariantSelectionEnabled))) {
+      if (Array.isArray(payload2?.matches) && (payload2.matches.length || mode === 'international' || ((mode === 'generic' || mode === 'pets' || mode === 'pet-generic') && originVariantSelectionEnabled))) {
         setMatches(payload2.matches);
-        if (!payload2.matches.length && mode === 'generic') setResult('We could not confirm a non-branded generic with exactly the same active ingredients, strength and form in this country. This does not establish that none exists. Please ask a local pharmacist to check.');
+        if (!payload2.matches.length && (mode === 'pets' || mode === 'pet-generic')) setResult('We could not confirm a veterinary medicine for this species with exactly the same active ingredients, strength and form. This does not establish that none exists. Please ask a veterinarian or local pharmacist to check.');
+        else if (!payload2.matches.length && mode === 'generic') setResult('We could not confirm a non-branded generic with exactly the same active ingredients, strength and form in this country. This does not establish that none exists. Please ask a local pharmacist to check.');
         else if (!payload2.matches.length) setResult(Array.isArray(payload2?.similar)&&payload2.similar.length?'No medicine with exactly the same active ingredients, strength and form was found in the destination country. Similar products are listed below; they are NOT equivalents. Show your medicine or its leaflet to a local pharmacist.':'We could not confirm a matching medicine. This does not establish that no equivalent exists. Please ask a local pharmacist to check the ingredients and strength.');
       } else if (payload2?.equivalentResults?.raw_text) {
         const parsed = parseMatchesFromRawText(payload2.equivalentResults.raw_text);
@@ -1087,7 +1093,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
       const res2 = await membershipFetch(membershipEnabled?'/api/membership/search':endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(mode === 'international' && new URLSearchParams(window.location.search).get('debug-equivalents') === '1' ? {'x-medicea-equivalent-debug':'1'} : {}) },
-        body: JSON.stringify({ originCountry, targetCountry, drugName, drugDosage, lang, ...(selection?{originSelection:selection.token}:{}), ...(membershipEnabled?{mode}:{}),...(progressive?{stream:true}:{}),...(!membershipEnabled&&mode==='international'?{progress:true}:{}) }),
+        body: JSON.stringify({ originCountry, targetCountry, drugName, drugDosage, lang, ...((mode==='pets'||mode==='pet-generic')&&species?{species}:{}), ...(selection?{originSelection:selection.token}:{}), ...(membershipEnabled?{mode}:{}),...(progressive?{stream:true}:{}),...(!membershipEnabled&&mode==='international'?{progress:true}:{}) }),
       });
       if (!res2.ok) {
         const failure=await res2.json().catch(()=>null);
@@ -1310,6 +1316,15 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
                   style={input}
                 />
               </div>
+              {(mode === 'pets' || mode === 'pet-generic') && originVariantSelectionEnabled && (
+                <div>
+                  <div style={{ fontWeight: 600, marginBottom: 4 }}>{F(ui, 'phSpecies', 'Animal species')}</div>
+                  <select required aria-label={F(ui, 'phSpecies', 'Animal species')} value={species} onChange={(e) => setSpecies(e.target.value)} style={input}>
+                    <option value="">{F(ui, 'phSpeciesPH', 'Select the animal species')}</option>
+                    {VET_SPECIES.map(sp => <option key={sp.value} value={sp.value}>{F(ui, 'species_' + sp.value.replace(/\s+/g, '_'), sp.label)}</option>)}
+                  </select>
+                </div>
+              )}
             </>
           )}
 
@@ -1636,7 +1651,8 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
                         <a className="pill pill--blue pill-sm" href={officialMedicineLeafletSearch(medname,mode==='international'?targetCode||originCode:originCode)} target="_blank" rel="noopener noreferrer">{leafletActions(lang).official}</a>
                       <button type="button" className="pill pill-sm" style={{background:'#fff',color:'#0f172a',border:'1px solid #94a3b8'}} aria-expanded={selectedMedicine === medname} onClick={() => setSelectedMedicine(selectedMedicine === medname ? null : medname)}>{selectedMedicine === medname ? 'Hide pharmacist helper' : 'Ask a pharmacist about this medicine'}</button>
                       </div>
-                    {mode==='international'&&m.marketStatus&&<p style={{fontSize:'.85rem',color:'#475569',margin:'8px 0 4px'}}>
+                    {(mode==='pets'||mode==='pet-generic')&&Array.isArray(m.species)&&m.species.length>0&&<p style={{fontSize:'.85rem',color:'#475569',margin:'8px 0 4px'}}>Labelled for: {m.species.join(', ')}. Always confirm suitability and dosing with a veterinarian.</p>}
+                    {(mode==='international'||mode==='generic'||mode==='pets'||mode==='pet-generic')&&m.marketStatus&&<p style={{fontSize:'.85rem',color:'#475569',margin:'8px 0 4px'}}>
                       Listing: {m.marketStatus==='listed_as_marketed'?'Listed as marketed':m.marketStatus==='discontinued'?'Discontinued':'Unverified'} · Supply status: {m.legalStatus==='prescription-only'?'Prescription-only':m.legalStatus==='pharmacy-only'?'Pharmacy-only':m.legalStatus==='general-sale'?'General sale':'Unverified'}. Listing status does not confirm pharmacy stock.
                     </p>}
                     {mode==='international'&&<details style={{marginTop:6,fontSize:'.9rem'}}><summary style={{cursor:'pointer'}}>More details</summary>

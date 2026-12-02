@@ -1,7 +1,10 @@
 import {withMembership} from '@/lib/membership/meter';
-export const maxDuration = 60;
+export const maxDuration = 150;
 import { openaiFetch } from "@/app/lib/openaiClient";
 import { NextResponse } from "next/server";
+import { claudePreviewEnabled } from "@/app/lib/claude-preview";
+import { refreshAiConfig } from "@/app/lib/ai-config";
+import { productionStrengthSearch } from "@/app/lib/sonnet-research-matches";
 
 const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
 
@@ -105,12 +108,20 @@ function applyUserDosageOverride(
 
 async function generate(req: Request) {
   try {
-    const { originCountry, drugName, drugDosage } = await req.json();
+    const { originCountry, drugName, drugDosage, originSelection, species } = await req.json();
     const targetCountry = originCountry;
     if (typeof originCountry !== 'string' || !originCountry.trim() || originCountry.length > 200 ||
         typeof drugName !== 'string' || !drugName.trim() || drugName.length > 250 ||
         (drugDosage != null && (typeof drugDosage !== 'string' || drugDosage.length > 100))) {
       return NextResponse.json({error: 'INVALID_INPUT'}, {status: 400});
+    }
+
+    // Researched, source-linked veterinary search (preview provider only). The patient has chosen the
+    // exact product and the animal species; every result must state that species on its own label.
+    await refreshAiConfig();
+    if (claudePreviewEnabled()) {
+      if (typeof species !== "string" || !species.trim()) return NextResponse.json({ error: "SPECIES_REQUIRED" }, { status: 400 });
+      return productionStrengthSearch({ originCountry, drugName, drugDosage, targetCountry: originCountry, originSelection, species, genericsOnly: true });
     }
 
     // ---------- STEP 1: get origin veterinary profile ----------

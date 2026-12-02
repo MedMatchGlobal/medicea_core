@@ -1,5 +1,5 @@
 import {withMembership} from '@/lib/membership/meter';
-export const maxDuration = 60;
+export const maxDuration = 150;
 import { openaiFetch } from "@/app/lib/openaiClient";
 import { NextResponse } from "next/server";
 import { claudePreviewEnabled } from "@/app/lib/claude-preview";

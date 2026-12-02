@@ -27,13 +27,13 @@ async function db():Promise<Db>{
 }
 const norm=(v:unknown)=>String(v??'').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim();
 
-export function resultCacheKey(origin:any):string{
+export function resultCacheKey(origin:any,species?:string):string{
  const ing=(origin?.ingredients||[]).map((i:any,k:number)=>{
   const s=origin?.std?.ingredients?.[k];
   return s?norm([s.inn,s.salt,s.amount,s.unit,s.per].filter(x=>x!=null&&x!=='').join(' ')):norm(i?.name)+'|'+norm(i?.strength).replace(/\s+/g,'');
  }).sort();
  // Form/route/release wording varies between runs ("compressa"/"compresse"); the caller re-checks the full composition on every cached product.
- return createHash('sha256').update(JSON.stringify(ing)).digest('hex').slice(0,40);
+ return createHash('sha256').update(JSON.stringify(species?['vet',norm(species).replace(/s$/,''),ing]:ing)).digest('hex').slice(0,40);
 }
 export const productCacheKey=(p:any)=>createHash('sha256').update(JSON.stringify([norm(p?.name),norm(p?.supplier),norm(p?.product_identifier?.system)+'|'+norm(p?.product_identifier?.value)])).digest('hex').slice(0,40);
 
