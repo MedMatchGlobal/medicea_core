@@ -68,7 +68,7 @@ export async function getMedicineResearch(name:string,country:string,deadline:nu
  }
  const retrieved=new Set<string>();const texts:string[]=[];
  const run=async(tier:ResearchRecord['tier'],gaps?:string,model?:string)=>{
-  const r=await claudeResearchText(medicineResearchInstruction(name,country,gaps),{medicine:name,country},deadline,{maxTokens:12000,effort:'medium',maxFetches:4,maxContentTokens:16000,model});
+  const r=await claudeResearchText(medicineResearchInstruction(name,country,gaps),{medicine:name,country},deadline,{maxTokens:9000,effort:'low',maxFetches:3,maxContentTokens:10000,model});
   texts.push(r.text);r.retrieved.forEach(u=>retrieved.add(u));
   const out=await structureAll(texts,deadline,retrieved);
   console.info('[Medicine research]',{cached:false,tier,profiles:out.profiles.length,usable:out.profiles.filter(usableProfile).length,confirmed:out.profiles.filter((p:any)=>p.status==='confirmed').length,textChars:r.text.length});

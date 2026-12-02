@@ -5,7 +5,7 @@ import {membershipUser} from '@/lib/membership/auth';
 import {claudePreviewEnabled} from '@/app/lib/claude-preview';
 import {refreshAiConfig} from '@/app/lib/ai-config';
 import {productionStrengthSearch} from '@/app/lib/sonnet-research-matches';
-export const maxDuration=60;
+export const maxDuration=120;
 export async function POST(req:Request) {
   if(process.env.VERCEL_ENV!=='preview'&&process.env.NODE_ENV!=='development') return Response.json({error:'NOT_FOUND'},{status:404});
   try {
