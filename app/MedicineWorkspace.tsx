@@ -884,7 +884,7 @@ if (!membershipEnabled && !BETA_TESTING && isPremiumMode(mode)) {
     // Identify the origin before any destination search, leaflet or usage charge.
     if(originVariantSelectionEnabled&&(mode==='international'||mode==='generic'||mode==='pets'||mode==='pet-generic')&&!selection){
       if((mode==='pets'||mode==='pet-generic')&&!species){setResult('Please select the animal species before searching.');setSearched(true);showScreen('results');return;}
-      setCheckingAccess(true);
+      setCheckingAccess(true);setSearchProgress(mode==='pets'||mode==='pet-generic'?'We are identifying your pet medicine in the official veterinary sources…':'We are identifying your medicine in the official sources…');
       try {
         const response=await membershipFetch('/api/openai/origin-variants',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({drugName:selectedDrug,originCountry:originCode,drugDosage:selectedDosage||'',...((mode==='pets'||mode==='pet-generic')&&species?{species}:{})})});
         if(!response.ok){
@@ -898,7 +898,7 @@ if (!membershipEnabled && !BETA_TESTING && isPremiumMode(mode)) {
           if(failure?.error==='ORIGIN_DETAILS_UNCONFIRMED'){
             setOriginIdentificationStopped(true);
             setOriginVariants([]);setOriginProduct(null);setLeafletRaw('');setMatches([]);setSearchFailed(false);
-            setResult('We found product information, but could not confirm the full ingredients, strength, form, route and release. No matching search was started. Check the exact product leaflet with a pharmacist.');setSearched(true);showScreen('results');return;
+            setResult(mode==='pets'||mode==='pet-generic'?'We found this product, but could not confirm its full ingredients, strength, form and route for the selected animal species in the official sources. No matching search was started. You can try again with the strength shown on the pack, or show the exact product leaflet to a veterinarian or pharmacist.':'We found product information, but could not confirm the full ingredients, strength, form, route and release. No matching search was started. Check the exact product leaflet with a pharmacist.');setSearched(true);showScreen('results');return;
           }
           throw Error('Origin identification unavailable');
         }
@@ -919,7 +919,7 @@ if (!membershipEnabled && !BETA_TESTING && isPremiumMode(mode)) {
         if(version!==searchVersion.current)return;
         if(error instanceof MembershipAccessError)return;
         setOriginVariants([]);setLeafletRaw('');setMatches([]);setSearchFailed(true);setResult(F(ui,'medicineServiceError','Medicine information is temporarily unavailable. Please try again shortly.'));setSearched(true);showScreen('results');return;
-      } finally {setCheckingAccess(false);}
+      } finally {setCheckingAccess(false);setSearchProgress('');}
     }
 
     // SERVER-SIDE LIMITS
@@ -1360,6 +1360,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
           )}
 
           <button type="button" className="clear-search" disabled={loading} onClick={clearSearch}>{F(ui, 'clearSearch', 'Clear search')}</button>
+          {checkingAccess&&searchProgress&&<p role="status" aria-live="polite" style={{fontSize:'0.95rem',fontWeight:600,margin:'8px 0',padding:'8px 12px',borderRadius:8,background:'#e6f4ef',color:'#0f5f4a',border:'1px solid #b7e0d3',display:'inline-block'}}>{searchProgress}</p>}
           {/* Submit */}
           <button
             onClick={()=>handleSearch()}

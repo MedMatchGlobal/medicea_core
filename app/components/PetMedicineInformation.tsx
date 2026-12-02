@@ -7,6 +7,7 @@ import {veterinaryInformationCopy} from '../i18n/veterinary-information';
 import {officialVeterinaryLeafletSearch, type VeterinaryIngredient} from '../lib/veterinary-details';
 import {membershipFetch,MembershipAccessError} from '../lib/membership-client';
 
+function BrandedText({text}:{text:string}){return <>{text.split(/(medicéa®)/g).map((part,i)=>part==='medicéa®'?<bdi key={i} dir="ltr"><span className="brand1">medi</span><span className="brand2">céa</span>®</bdi>:part)}</>;}
 export default function PetMedicineInformation({medicineName, country, lang, ingredients, ingredientLabel, loadingLabel, errorLabel, headings = {}, initiallyExpanded = false, initialInformation, onInformation,searchAccess}: {
   medicineName:string; country:string; lang:string; ingredients?:VeterinaryIngredient[];
   ingredientLabel:string; loadingLabel:string; errorLabel:string;
@@ -45,7 +46,7 @@ export default function PetMedicineInformation({medicineName, country, lang, ing
       {!initiallyExpanded && <h3>{medicineName}</h3>}
       <div className="leaflet-actions pet-information-actions">
         <button className="pill pill--blue pill-sm" type="button" disabled={loading} aria-busy={loading} aria-expanded={open} aria-controls={id} onClick={toggle}>
-          {loading ? loadingLabel : open && information ? copy.hide : copy.view}
+          {loading ? loadingLabel : <BrandedText text={open && information ? copy.hide : copy.view} />}
         </button>
         <a className="official-leaflet-link" href={officialVeterinaryLeafletSearch(medicineName,country)} target="_blank" rel="noopener noreferrer">{copy.official}</a>
       </div>
