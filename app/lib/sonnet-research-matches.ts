@@ -5,6 +5,7 @@ import {supplierOf,productIdentifierOf,presentationQuery,catalogueSupplierAgrees
 import {openaiFetch} from './openaiClient';
 import {compareExcipients} from './excipient-comparison';
 import {leafletIdentity} from './leaflet-identity';
+import {v3Enabled,getMedicineResearch,toOriginReply,v3VerifyProfile} from './medicine-research';
 import {originIdentificationInstruction,originVerificationInstruction,equivalenceDiscoveryInstruction,equivalenceRegisterSweepInstruction,equivalenceCatalogueInstruction,equivalentResearchMetadata,v3EquivalenceResearchInstruction,v3StructureInstruction,veterinaryOriginIdentificationInstruction,veterinaryCatalogueInstruction} from './equivalence-research-prompt';
 const productionFrontendEnabled=claudePreviewEnabled;
 import {exactComposition,exactMedicineCore,issueOriginSelection,readOriginSelection,type OriginProduct,isMedicineName} from './sonnet-research-support';
@@ -259,7 +260,12 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
    // Enumerate before narrowing. A blank hint must never silently default to a
    // popular strength. A partial hint can leave several forms/strengths to choose.
    if(debug)debug.stage='origin_identification';
-   const reply=await ask(vetSpecies?veterinaryOriginIdentificationInstruction(vetSpecies):originIdentificationInstruction,{drugName,originCountry},true,false,undefined,{maxTokens:6000,effort:'low',step:'origin'});
+   // v3 (human medicines): one Haiku research call (escalating only if deficient), saved and reused for verification and the leaflet.
+   let reply:any;
+   if(claude&&v3Enabled()&&!vetSpecies){
+    const found=await getMedicineResearch(drugName as string,originCountry as string,deadline);
+    reply=toOriginReply(found.profiles,found.record.structured);
+   } else reply=await ask(vetSpecies?veterinaryOriginIdentificationInstruction(vetSpecies):originIdentificationInstruction,{drugName,originCountry},true,false,undefined,{maxTokens:6000,effort:'low',step:'origin'});
    // Adapt the requested profile-oriented JSON to the existing internal product
    // contract. Preserve brand identity for brand/product lookups; generic searches
    // continue to group and display by active ingredient profile.
@@ -550,7 +556,10 @@ export async function verifyOriginSelection(input:{drugName:unknown;originCountr
  try{
   // URLs are given as plain text lines so the fetch tool sees them exactly as written.
   const lead=`Country: ${originCountry}\nProduct: ${pendingSelection.name}\nCandidate source URLs:\n${(pendingSelection.sources||[]).map((u:string)=>'- '+u).join('\n')}\nCandidate fields (unverified): ${JSON.stringify({form:pendingSelection.form,route:pendingSelection.route,ingredients:pendingSelection.ingredients})}`;
-  const reply=await claudeResearch(originVerificationInstruction,lead,deadline,{standaloneInstruction:true,fullDocuments:true,maxFetches:4,maxContentTokens:24000,maxTokens:4000,effort:'medium',step:'verify'});
+  // v3: verify from the research already saved (Haiku); only if that is deficient, the Sonnet verification below runs.
+  let v3Profile:any=null;
+  if(claudePreviewEnabled()&&v3Enabled()){try{v3Profile=await v3VerifyProfile(drugName as string,originCountry as string,pendingSelection,deadline);}catch{v3Profile=null;}console.info('[Origin verification v3]',{used:!!v3Profile});}
+  const reply:any=v3Profile?{profiles:[v3Profile]}:await claudeResearch(originVerificationInstruction,lead,deadline,{standaloneInstruction:true,fullDocuments:true,maxFetches:4,maxContentTokens:24000,maxTokens:4000,effort:'medium',step:'verify'});
   const profile:any=Array.isArray(reply.profiles)?reply.profiles[0]:null;
   const status=profile?.field_status||{};
   // Route is optional evidence: a route the documents do not state stays 'unknown' and never blocks the search.

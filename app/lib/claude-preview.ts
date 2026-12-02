@@ -99,14 +99,14 @@ export function readClaudeResearch(payload:any,dropUnsupported=false){
 }
 // Per-document read cap (tokens). Default unchanged; MEDICEA_DOC_MAX_TOKENS lowers it to keep prompts small.
 function docTokenCap(){const n=Number(process.env.MEDICEA_DOC_MAX_TOKENS);return Number.isFinite(n)&&n>=4000&&n<=24000?Math.floor(n):24000;}
-export async function claudeMessage(system:string,messages:any[],research:boolean,deadline:number,maxTokens=8000,parentSignal?:AbortSignal|null,fullDocuments=false,documentBudget?:{maxFetches?:number;maxContentTokens?:number},effort:'low'|'medium'|'high'='medium',continuation=0,step?:AiStep):Promise<any>{
+export async function claudeMessage(system:string,messages:any[],research:boolean,deadline:number,maxTokens=8000,parentSignal?:AbortSignal|null,fullDocuments=false,documentBudget?:{maxFetches?:number;maxContentTokens?:number},effort:'low'|'medium'|'high'='medium',continuation=0,step?:AiStep,modelOverride?:string):Promise<any>{
  if(!claudePreviewEnabled()||typeof window!=='undefined')throw Error('CLAUDE_PREVIEW_DISABLED');
  const key=process.env.ANTHROPIC_API_KEY?.trim();if(!key)throw Error('CLAUDE_KEY_MISSING');
  const remaining=Math.min(85_000,deadline-Date.now());if(remaining<=0)throw Error('CLAUDE_TIMEOUT');
  const controller=new AbortController(),cancel=()=>controller.abort(),timer=setTimeout(cancel,remaining);
  parentSignal?.addEventListener('abort',cancel,{once:true});if(parentSignal?.aborted)cancel();
  const started=Date.now();try{
-  const response=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key,'anthropic-version':'2023-06-01'},cache:'no-store',signal:controller.signal,body:JSON.stringify({model:claudeModel(step),max_tokens:Math.max(2048,maxTokens),output_config:{effort},
+  const response=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key,'anthropic-version':'2023-06-01'},cache:'no-store',signal:controller.signal,body:JSON.stringify({model:modelOverride||claudeModel(step),max_tokens:Math.max(2048,maxTokens),output_config:{effort},
    ...(system?{system:[{type:'text',text:system,cache_control:{type:'ephemeral'}}]}:{}),messages,...(research?{tools:[{type:'web_search_20250305',name:'web_search'},...(fullDocuments?[{type:'web_fetch_20250910',name:'web_fetch',max_uses:documentBudget?.maxFetches??4,max_content_tokens:documentBudget?.maxContentTokens??docTokenCap()}]:[])]}:{})})}).catch(()=>{throw Error(controller.signal.aborted?'CLAUDE_TIMEOUT':'CLAUDE_NETWORK_ERROR');});
   const payload=await response.json().catch(()=>{throw Error(controller.signal.aborted?'CLAUDE_TIMEOUT':'CLAUDE_PROVIDER_JSON_INVALID');});
   if(!response.ok){
@@ -120,7 +120,7 @@ export async function claudeMessage(system:string,messages:any[],research:boolea
   if(payload?.stop_reason==='pause_turn'&&Array.isArray(payload.content)&&continuation<3){
    console.info('[Claude continuation]',{n:continuation+1});
    clearTimeout(timer);
-   const next:any=await claudeMessage(system,[...messages,{role:'assistant',content:payload.content}],research,deadline,maxTokens,parentSignal,fullDocuments,documentBudget,effort,continuation+1,step);
+   const next:any=await claudeMessage(system,[...messages,{role:'assistant',content:payload.content}],research,deadline,maxTokens,parentSignal,fullDocuments,documentBudget,effort,continuation+1,step,modelOverride);
    // Keep what earlier turns retrieved so provenance (retrieved URLs) is not lost across a continuation.
    if(Array.isArray(next?.content)&&Array.isArray(payload.content))next.content=[...payload.content,...next.content];
    return next;
@@ -177,8 +177,8 @@ export async function claudeCompletion(endpoint:string,init:RequestInit){
 
 
 // v3: one plain-language research call. Returns the final text and the URLs actually retrieved.
-export async function claudeResearchText(instruction:string,data:unknown,deadline:number,options?:{maxTokens?:number;effort?:'low'|'medium'|'high';maxFetches?:number;maxContentTokens?:number}){
- const payload=await claudeMessage(instruction,[{role:'user',content:typeof data==='string'?data:JSON.stringify(data)}],true,deadline,options?.maxTokens??12000,undefined,true,{maxFetches:options?.maxFetches??6,maxContentTokens:options?.maxContentTokens},options?.effort??'medium',0,'research');
+export async function claudeResearchText(instruction:string,data:unknown,deadline:number,options?:{maxTokens?:number;effort?:'low'|'medium'|'high';maxFetches?:number;maxContentTokens?:number;model?:string}){
+ const payload=await claudeMessage(instruction,[{role:'user',content:typeof data==='string'?data:JSON.stringify(data)}],true,deadline,options?.maxTokens??12000,undefined,true,{maxFetches:options?.maxFetches??6,maxContentTokens:options?.maxContentTokens},options?.effort??'medium',0,'research',options?.model);
  const {retrieved}=researchEvidence(payload);
  const text=answerText(payload);
  if(!retrieved.size)throw Error('CLAUDE_NO_RESEARCH');
@@ -191,3 +191,11 @@ export async function claudeStructure(instruction:string,text:string,deadline:nu
  const out=answerText(payload);
  return parseResearchJson(out);
 }
+
+// v3: write from text already retrieved. No web access; nothing outside the supplied text can enter.
+export async function claudeWriteFromText(system:string,messages:any[],deadline:number,maxTokens=8000,step:AiStep='leaflet',modelOverride?:string):Promise<string>{
+ const payload=await claudeMessage(system,messages,false,deadline,maxTokens,undefined,false,undefined,'low',0,step,modelOverride);
+ const text=answerText(payload);if(!text)throw Error('CLAUDE_EMPTY_RESPONSE');
+ return text;
+}
+export const claudeModelFor=(step?:AiStep)=>claudeModel(step);

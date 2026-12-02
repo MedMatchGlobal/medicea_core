@@ -44,6 +44,8 @@ async function ensureSchema(d:Db){
   composition_key text NOT NULL, target_country text NOT NULL, product_key text NOT NULL,
   product jsonb NOT NULL, first_seen timestamptz NOT NULL DEFAULT now(), last_verified timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY(composition_key,target_country,product_key))`);
+ await d.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS medicea_cache.medicine_research(
+  research_key text PRIMARY KEY, alias_of text, payload jsonb, updated timestamptz NOT NULL DEFAULT now())`);
  schemaReady=true;
 }
 function withTimeout<T>(work:Promise<T>,ms:number,fallback:T):Promise<T>{let timer:any;return Promise.race([work,new Promise<T>(r=>{timer=setTimeout(()=>r(fallback),ms);})]).finally(()=>clearTimeout(timer));}
@@ -71,4 +73,36 @@ export async function writeResultCache(key:string,country:string,products:any[])
    return true;
   })(),8000,false).then(done=>console.info('[Result cache] write',{products:rows.length,saved:done}));
  }catch(error:any){console.warn('[Result cache write failed]',String(error?.message||'').replace(/\S*:\/\/\S+/g,'<url>').slice(0,120));}
+}
+
+// v3 medicine research cache: the retrieved research text and its structured profiles, shared by every user
+// (no personal data), so the same medicine is researched once per cache period. A record is stored under
+// its search name and under each profile name (alias rows), so the leaflet request can find it by the
+// selected product's name. Same safety rules as above: disabled without a database, every failure swallowed.
+export const medicineResearchKey=(name:unknown,country:unknown)=>createHash('sha256').update(JSON.stringify(['med',norm(name),norm(country)])).digest('hex').slice(0,40);
+export async function readMedicineResearch(name:string,country:string):Promise<any|null>{
+ if(!resultCacheEnabled())return null;
+ try{
+  return await withTimeout((async()=>{
+   const d=await db();await ensureSchema(d);
+   const fetchRow=async(key:string)=>{const rows=await d.$queryRawUnsafe(`SELECT alias_of,payload FROM medicea_cache.medicine_research WHERE research_key=$1 AND updated>now()-($2||' days')::interval`,key,String(days()));return Array.isArray(rows)?rows[0]:undefined;};
+   let row=await fetchRow(medicineResearchKey(name,country));
+   if(row?.alias_of)row=await fetchRow(row.alias_of);
+   const payload=row?(typeof row.payload==='string'?JSON.parse(row.payload):row.payload):null;
+   return payload&&typeof payload==='object'&&typeof payload.text==='string'&&payload.text.length?payload:null;
+  })(),2500,null);
+ }catch(error:any){console.warn('[Research cache read failed]',String(error?.message||'').replace(/\S*:\/\/\S+/g,'<url>').slice(0,120));return null;}
+}
+export async function writeMedicineResearch(name:string,country:string,aliases:string[],payload:any):Promise<void>{
+ if(!resultCacheEnabled()||!payload||typeof payload.text!=='string'||!payload.text)return;
+ try{
+  await withTimeout((async()=>{
+   const d=await db();await ensureSchema(d);
+   const main=medicineResearchKey(name,country);
+   await d.$executeRawUnsafe(`INSERT INTO medicea_cache.medicine_research(research_key,alias_of,payload) VALUES($1,NULL,$2::jsonb) ON CONFLICT(research_key) DO UPDATE SET alias_of=NULL,payload=EXCLUDED.payload,updated=now()`,main,JSON.stringify(payload));
+   for(const alias of [...new Set(aliases.filter(Boolean))].slice(0,12)){const key=medicineResearchKey(alias,country);if(key===main)continue;
+    await d.$executeRawUnsafe(`INSERT INTO medicea_cache.medicine_research(research_key,alias_of,payload) VALUES($1,$2,NULL) ON CONFLICT(research_key) DO UPDATE SET alias_of=EXCLUDED.alias_of,payload=NULL,updated=now()`,key,main);}
+   return true;
+  })(),8000,false).then(done=>console.info('[Research cache] write',{saved:done,aliases:aliases.length}));
+ }catch(error:any){console.warn('[Research cache write failed]',String(error?.message||'').replace(/\S*:\/\/\S+/g,'<url>').slice(0,120));}
 }

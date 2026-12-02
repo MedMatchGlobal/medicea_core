@@ -1,0 +1,27 @@
+// Deterministic checks for the v3 one-call research helpers (no network).
+const {execSync}=require('child_process');
+const fs=require('fs');
+const out=execSync("npx esbuild app/lib/medicine-research.ts --bundle --platform=node --format=cjs --external:./claude-preview --external:./equivalent-cache --external:./ai-config --external:./human-leaflet-format --external:./equivalence-research-prompt --outfile=/tmp/mr.cjs 2>&1 || true").toString();
+let ok=0,bad=0;const t=(n,f)=>{try{f();ok++;}catch(e){bad++;console.log('FAIL',n,e.message);}};
+const assert=require('assert');
+// Stub the externals
+const Module=require('module');const orig=Module._load;
+Module._load=function(r,...a){if(/claude-preview|equivalent-cache|ai-config|human-leaflet-format|equivalence-research-prompt/.test(r))return new Proxy({},{get:(_,k)=>k==='standardFieldsInstruction'||k==='humanLeafletFormat'?'':()=>{}});return orig.call(this,r,...a);};
+const m=require('/tmp/mr.cjs');
+const ret=new Set(['https://a.example/leaflet','https://b.example/smpc']);
+t('unretrieved URLs dropped, status recomputed',()=>{
+ const r=m.cleanProfiles({leaflet_urls:['https://a.example/leaflet','https://evil.example/x'],profiles:[{product_name:'X',apis:[{name:'A',strength:'10 mg'}],form:'tablet',route:'oral',sources:['https://evil.example/x'],status:'confirmed'}]},ret);
+ assert.deepStrictEqual([...r.leaflets],['https://a.example/leaflet']);
+ assert.strictEqual(r.profiles[0].sources[0],'https://a.example/leaflet');assert.strictEqual(r.profiles[0].status,'confirmed');});
+t('no retrieved source -> partial',()=>{const r=m.cleanProfiles({profiles:[{product_name:'X',apis:[{name:'A',strength:'10 mg'}],form:'tablet',route:'oral',sources:['https://evil.example/x']}]},ret);assert.strictEqual(r.profiles[0].status,'partial');assert.ok(r.profiles[0].missing_fields.includes('sources'));});
+t('unknown route -> partial, but usable',()=>{const r=m.cleanProfiles({profiles:[{product_name:'X',apis:[{name:'A',strength:'10 mg'}],form:'tablet',route:'unknown',sources:['https://b.example/smpc']}]},ret);assert.strictEqual(r.profiles[0].status,'partial');assert.ok(m.usableProfile(r.profiles[0]));});
+t('missing strength -> not usable',()=>{const r=m.cleanProfiles({profiles:[{product_name:'X',apis:[{name:'A',strength:''}],form:'tablet',route:'oral',sources:['https://b.example/smpc']}]},ret);assert.ok(!m.usableProfile(r.profiles[0]));});
+t('leaflet gap detection',()=>{
+ const full='Indications\n- pain\nWarnings\n- x\nContraindications\n- y\nSide Effects\n- z\nHow to Use\n- take';
+ assert.deepStrictEqual(m.leafletGaps(full),[]);
+ const thin='Indications\n- Information unavailable\nWarnings\n- x\nContraindications\n- not found\nSide Effects\n- Not specified\nHow to Use\n- take';
+ assert.deepStrictEqual(m.leafletGaps(thin),['Indications','Contraindications','Side Effects']);});
+t('origin reply splits confirmed/unverified',()=>{
+ const ps=[{product_name:'A',apis:[{name:'a',strength:'1 mg'}],form:'tablet',route:'oral',sources:['https://b.example/smpc'],status:'confirmed',missing_fields:[]},{product_name:'B',apis:[{name:'a',strength:'2 mg'}],form:null,route:null,sources:['https://b.example/smpc'],status:'partial',missing_fields:['form']}];
+ const r=m.toOriginReply(ps,{query_type:'brand_product',variants_complete:true});assert.strictEqual(r.profiles.length,1);assert.strictEqual(r.unverified.length,1);});
+console.log(`medicine-research: ${ok} passed, ${bad} failed`);process.exit(bad?1:0);
