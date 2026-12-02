@@ -32,7 +32,7 @@ export function aiConfig():AiConfig{
  return {provider:'openai',model:cleanModel(process.env.MEDICEA_AI_MODEL)||DEFAULT_CLAUDE_MODEL,source:'default'};
 }
 export function aiProvider():AiProvider{return aiConfig().provider;}
-export type AiStep='origin'|'discovery'|'sweep'|'catalogue'|'verify'|'completion';
+export type AiStep='origin'|'discovery'|'sweep'|'catalogue'|'verify'|'completion'|'research'|'structure';
 // Optional per-step model. Resolution: Edge Config ai.steps.<step>, then env
 // MEDICEA_AI_MODEL_<STEP>, then the main model. Unset = every step uses the main
 // model (no behaviour change). Never falls back between models at runtime.

@@ -99,7 +99,7 @@ export function readClaudeResearch(payload:any,dropUnsupported=false){
 }
 // Per-document read cap (tokens). Default unchanged; MEDICEA_DOC_MAX_TOKENS lowers it to keep prompts small.
 function docTokenCap(){const n=Number(process.env.MEDICEA_DOC_MAX_TOKENS);return Number.isFinite(n)&&n>=4000&&n<=24000?Math.floor(n):24000;}
-export async function claudeMessage(system:string,messages:any[],research:boolean,deadline:number,maxTokens=8000,parentSignal?:AbortSignal|null,fullDocuments=false,documentBudget?:{maxFetches?:number;maxContentTokens?:number},effort:'low'|'medium'|'high'='medium',continuation=0,step?:AiStep){
+export async function claudeMessage(system:string,messages:any[],research:boolean,deadline:number,maxTokens=8000,parentSignal?:AbortSignal|null,fullDocuments=false,documentBudget?:{maxFetches?:number;maxContentTokens?:number},effort:'low'|'medium'|'high'='medium',continuation=0,step?:AiStep):Promise<any>{
  if(!claudePreviewEnabled()||typeof window!=='undefined')throw Error('CLAUDE_PREVIEW_DISABLED');
  const key=process.env.ANTHROPIC_API_KEY?.trim();if(!key)throw Error('CLAUDE_KEY_MISSING');
  const remaining=Math.min(85_000,deadline-Date.now());if(remaining<=0)throw Error('CLAUDE_TIMEOUT');
@@ -120,7 +120,10 @@ export async function claudeMessage(system:string,messages:any[],research:boolea
   if(payload?.stop_reason==='pause_turn'&&Array.isArray(payload.content)&&continuation<3){
    console.info('[Claude continuation]',{n:continuation+1});
    clearTimeout(timer);
-   return claudeMessage(system,[...messages,{role:'assistant',content:payload.content}],research,deadline,maxTokens,parentSignal,fullDocuments,documentBudget,effort,continuation+1,step);
+   const next:any=await claudeMessage(system,[...messages,{role:'assistant',content:payload.content}],research,deadline,maxTokens,parentSignal,fullDocuments,documentBudget,effort,continuation+1,step);
+   // Keep what earlier turns retrieved so provenance (retrieved URLs) is not lost across a continuation.
+   if(Array.isArray(next?.content)&&Array.isArray(payload.content))next.content=[...payload.content,...next.content];
+   return next;
   }
   if(payload?.stop_reason!=='end_turn'||!Array.isArray(payload.content)){console.warn('[Claude incomplete]',{stop_reason:String(payload?.stop_reason||'none').slice(0,30)});throw Error('CLAUDE_INCOMPLETE');}
   if(fullDocuments){
@@ -172,3 +175,19 @@ export async function claudeCompletion(endpoint:string,init:RequestInit){
  return Response.json({model:payload.model,choices:[{finish_reason:'stop',message:{role:'assistant',content:text}}],usage});
 }
 
+
+// v3: one plain-language research call. Returns the final text and the URLs actually retrieved.
+export async function claudeResearchText(instruction:string,data:unknown,deadline:number,options?:{maxTokens?:number;effort?:'low'|'medium'|'high';maxFetches?:number;maxContentTokens?:number}){
+ const payload=await claudeMessage(instruction,[{role:'user',content:typeof data==='string'?data:JSON.stringify(data)}],true,deadline,options?.maxTokens??12000,undefined,true,{maxFetches:options?.maxFetches??6,maxContentTokens:options?.maxContentTokens},options?.effort??'medium',0,'research');
+ const {retrieved}=researchEvidence(payload);
+ const text=answerText(payload);
+ if(!retrieved.size)throw Error('CLAUDE_NO_RESEARCH');
+ if(!text)throw Error('CLAUDE_EMPTY_RESPONSE');
+ return {text,retrieved};
+}
+// v3: convert text to JSON with no web access. Nothing can be added that is not in the text.
+export async function claudeStructure(instruction:string,text:string,deadline:number,maxTokens=12000){
+ const payload=await claudeMessage(instruction,[{role:'user',content:text}],false,deadline,maxTokens,undefined,false,undefined,'low',0,'structure');
+ const out=answerText(payload);
+ return parseResearchJson(out);
+}

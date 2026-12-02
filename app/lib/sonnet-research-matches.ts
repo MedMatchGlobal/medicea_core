@@ -1,11 +1,11 @@
 import {resultCacheEnabled,resultCacheKey,productCacheKey,readResultCache,writeResultCache} from './equivalent-cache';
-import {claudePreviewEnabled,claudeResearch} from './claude-preview';
+import {claudePreviewEnabled,claudeResearch,claudeResearchText,claudeStructure} from './claude-preview';
 import {reviewedComparisonProfile,reviewedCompositionEvidence} from './reviewed-composition';
 import {supplierOf,productIdentifierOf,presentationQuery,catalogueSupplierAgrees,deduplicatePresentations} from './product-presentations';
 import {openaiFetch} from './openaiClient';
 import {compareExcipients} from './excipient-comparison';
 import {leafletIdentity} from './leaflet-identity';
-import {originIdentificationInstruction,originVerificationInstruction,equivalenceDiscoveryInstruction,equivalenceRegisterSweepInstruction,equivalenceCatalogueInstruction,equivalentResearchMetadata,veterinaryOriginIdentificationInstruction,veterinaryCatalogueInstruction} from './equivalence-research-prompt';
+import {originIdentificationInstruction,originVerificationInstruction,equivalenceDiscoveryInstruction,equivalenceRegisterSweepInstruction,equivalenceCatalogueInstruction,equivalentResearchMetadata,v3EquivalenceResearchInstruction,v3StructureInstruction,veterinaryOriginIdentificationInstruction,veterinaryCatalogueInstruction} from './equivalence-research-prompt';
 const productionFrontendEnabled=claudePreviewEnabled;
 import {exactComposition,exactMedicineCore,issueOriginSelection,readOriginSelection,type OriginProduct,isMedicineName} from './sonnet-research-support';
 
@@ -294,6 +294,31 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
    source_country:originCountry,target_country:targetCountry,
    source_product:{name:origin.name,country:origin.country,actives_and_strengths:origin.ingredients,form:origin.form,route:origin.route,release:origin.release,sources:origin.sources},
   };
+  // v3 pipeline (owner-approved design 2026-12-02): one research call + one structuring call replace
+  // discovery, sweep and catalogue. Off unless MEDICEA_PIPELINE=v3. Every product still passes valid(),
+  // sameProductComposition(), the species/generics rules and the source-URL provenance gate below.
+  const v3=claude&&process.env.MEDICEA_PIPELINE==='v3';
+  let catalogueProducts:Product[]=[];let queries:string[]=[];
+  if(v3){
+   if(debug)debug.stage='v3_research';
+   onProgress?.('discovering');
+   const research=await claudeResearchText(v3EquivalenceResearchInstruction(targetCountry as string,genericsOnly,vetSpecies),{source_country:originCountry,target_country:targetCountry,source_product:{name:origin.name,country:origin.country,actives_and_strengths:origin.ingredients,form:origin.form,route:origin.route,release:origin.release}},deadline);
+   onProgress?.('verifying');
+   const structured:any=normaliseOptionalDetails({products:(await claudeStructure(v3StructureInstruction,research.text,deadline) as any)?.products});
+   const rows:any[]=Array.isArray(structured.products)?structured.products.slice(0,24):[];
+   const href=(u:unknown)=>{try{const x=new URL(String(u));return x.protocol==='https:'&&!x.username&&!x.password&&!x.port?x.href:null;}catch{return null;}};
+   for(const p of rows)if(p&&typeof p==='object'){
+    if(!plain(p.country))p.country=targetCountry;
+    if(!Array.isArray(p.species))p.species=[];
+    if(p.species.length&&p.species.every((x:unknown)=>typeof x==='string'&&['human','humans','homo sapiens'].includes(x.trim().toLowerCase())))p.species=[];
+    p.sources=(Array.isArray(p.sources)?p.sources:[]).map(href).filter((u:string|null):u is string=>!!u&&research.retrieved.has(u));
+   }
+   onProgress?.('found',rows.length);
+   catalogueProducts=rows.filter((p:any)=>p&&p.sources.length>0&&valid(p,targetCountry));
+   queries=['v3'];
+   console.info('[V3 research]',{products:rows.length,kept:catalogueProducts.length,noSource:rows.filter((p:any)=>p&&!p.sources.length).length,textChars:research.text.length});
+   onProgress?.('finishing');
+  }else{
   onProgress?.('discovering');
   // Completeness sweep in parallel (no extra waiting): adds register leads only.
   const [reply,sweep]=await Promise.all([
@@ -323,14 +348,13 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
    ...(p.generic===true&&supplierOf(p)?[{name:candidateIdentity(p.name),supplier:undefined}]:[]),
   ]);
   const queryRecords=queryRows.filter((row:{name:string},i:number)=>queryRows.findIndex((other:{name:string})=>catalogueKey(other.name)===catalogueKey(row.name))===i);
-  const queries:string[]=queryRecords.map((row:{name:string})=>row.name);
+  queries=queryRecords.map((row:{name:string})=>row.name);
   const querySuppliers=new Map<string,string|undefined>(queryRecords.map((row:{name:string;supplier:string|undefined})=>[catalogueKey(row.name),row.supplier]));
   // Query keys still group the catalogue. Preserve the full discovered names
   // and their source leads separately so verification can locate the actual
   // presentations instead of restarting from a bare generic name. These are
   // untrusted lookup leads, never accepted profiles or a desired composition.
   const queryLeads=reply.candidates.map((p:Product,i:number)=>({query_name:names[i],product_name:p.name,...(supplierOf(p)?{supplier:supplierOf(p)}:{}),sources:Array.isArray(p.sources)?p.sources.filter((s:unknown)=>typeof s==='string'&&s.length<=2048&&/^https:\/\//i.test(s)).slice(0,8):[]}));
-  let catalogueProducts:Product[]=[];
   if(queries.length){
    if(debug)debug.stage='destination_catalogues';
    // Independently retrieve label facts for the destination product leads.
@@ -389,6 +413,7 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
     if(entries.length!==1||(claude?typeof entries[0].variants_complete!=='boolean':entries[0].variants_complete!==true)||!Array.isArray(entries[0].products)||claude&&entries[0].variants_complete===false&&!entries[0].products.length||entries[0].products.length>24||entries[0].products.some((p:any)=>!valid(p,targetCountry)||identityName(p.name)!==identityName(query)))throw Error('UNRESOLVED_CATALOGUE');
     catalogueProducts.push(...entries[0].products);
    }
+  }
   }
   // Accumulating cache of previously verified equivalents (7 days, no personal data). Products
   // found now are added to it; earlier verified ones are added back so the list only grows.
