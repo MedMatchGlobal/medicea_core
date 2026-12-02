@@ -1686,13 +1686,14 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
             </div>
           )}
 
-          {mode==='international'&&matches.length===0&&similar.length>0&&(
+          {mode==='international'&&similar.length>0&&(
             <div className="similar-products" style={{marginTop:12}}>
-              <div role="alert" style={{background:'#fdecea',border:'2px solid #c0392b',borderRadius:10,padding:'12px 14px',marginBottom:12}}>
+              {matches.length===0&&<div role="alert" style={{background:'#fdecea',border:'2px solid #c0392b',borderRadius:10,padding:'12px 14px',marginBottom:12}}>
                 <strong style={{display:'block',color:'#9b1c1c',fontSize:'1.05rem'}}>No exact equivalent found in {(()=>{const c=(targetCode||'').trim();try{return c?new Intl.DisplayNames([lang],{type:'region'}).of(c)||c:'the destination country';}catch{return c||'the destination country';}})()}</strong>
                 <span style={{fontSize:'0.92rem'}}>We found no medicine with exactly the same active ingredients, strength and form. Below are the closest products we found. They are <strong>not equivalents</strong>: each one differs from your medicine in the way shown. Do not swap yours for any of them without asking a pharmacist or doctor.</span>
-              </div>
-              <h3 style={{fontSize:'1.05rem',margin:'0 0 8px'}}>Closest matches found (not exact)</h3>
+              </div>}
+              {matches.length>0&&<p style={{fontSize:'0.92rem',margin:'0 0 8px'}}>These contain the same active ingredient but differ in the way shown. Ask a pharmacist before choosing.</p>}
+              <h3 style={{fontSize:'1.05rem',margin:'0 0 8px'}}>{matches.length>0?'Same active ingredient, but not identical':'Closest matches found (not exact)'}</h3>
               {similar.map((item:any,index:number)=>{
                 const medname=item?.medicine_name||`Medicine ${index+1}`;
                 const shortName=String(medname).split(' — ')[0];

@@ -88,9 +88,42 @@ function stdProfile(p:Product):Product{
  const s=cleanStd(p.std) as StdFields;
  return {...p,form:s.form,route:s.route,release:s.release,ingredients:s.ingredients.map(i=>({name:i.inn+(i.salt?' '+i.salt:''),strength:i.amount+' '+i.unit+(i.per==='unit'?'':' per '+i.per)}))};
 }
-function profilePair(a:Product,b:Product):[Product,Product]{
+function rawProfilePair(a:Product,b:Product):[Product,Product]{
  return cleanStd(a.std)&&cleanStd(b.std)?[stdProfile(a),stdProfile(b)]:[comparisonProfile(a),comparisonProfile(b)];
 }
+// Salt handling. A source may name only the active moiety ("codeine") while the register names the
+// salt ("codeine phosphate hemihydrate"). Only when ONE side states nothing beyond the moiety are the
+// names treated as the same ingredient (strength, form, route and release must still match exactly).
+// When BOTH sides state different salts (diclofenac sodium vs potassium, metoprolol tartrate vs
+// succinate) the products stay different and are reported as a salt difference. When both state the
+// same salt but different hydration wording, the previous strict rule applies: not a match.
+const hydrationWord=/^(?:hemihydrat|hydrat|anhydrou|monohydrat|dihydrat|trihydrat)/;
+function splitIngredient(name:string){
+ const words=ingredientKey(name).split(' ').filter(Boolean);
+ const isSalt=(w:string)=>saltWords.some(([,k])=>k===w)&&!hydrationWord.test(w);
+ const base=words.filter(w=>!isSalt(w)&&!hydrationWord.test(w)).join(' ');
+ return {base,salt:words.filter(isSalt).sort().join(' '),bare:words.join(' ')===base};
+}
+export type SaltDifference={name:string;yours:string;theirs:string};
+function alignSalts(pair:[Product,Product]):{pair:[Product,Product];differences:SaltDifference[]}{
+ const [left,right]=pair;
+ const l=left.ingredients.map(i=>splitIngredient(i.name)),r=right.ingredients.map(i=>splitIngredient(i.name));
+ const bases=(x:{base:string}[])=>x.map(i=>i.base);
+ const unique=(x:string[])=>new Set(x).size===x.length&&x.every(Boolean);
+ if(l.length!==r.length||!unique(bases(l))||!unique(bases(r))||JSON.stringify(bases(l).sort())!==JSON.stringify(bases(r).sort()))return {pair,differences:[]};
+ const leftOut=left.ingredients.map(i=>({...i})),rightOut=right.ingredients.map(i=>({...i}));
+ const differences:SaltDifference[]=[];
+ l.forEach((li,x)=>{
+  const y=r.findIndex(ri=>ri.base===li.base),ri=r[y];
+  if(li.salt&&ri.salt&&li.salt!==ri.salt){differences.push({name:left.ingredients[x].name,yours:left.ingredients[x].name,theirs:right.ingredients[y].name});return;}
+  if(!li.bare&&!ri.bare)return;
+  const name=ri.bare?left.ingredients[x].name:right.ingredients[y].name;
+  leftOut[x].name=name;rightOut[y].name=name;
+ });
+ return {pair:[{...left,ingredients:leftOut},{...right,ingredients:rightOut}],differences};
+}
+function profilePair(a:Product,b:Product):[Product,Product]{return alignSalts(rawProfilePair(a,b)).pair;}
+export function saltDifferencesFor(a:Product,b:Product):SaltDifference[]{return alignSalts(rawProfilePair(a,b)).differences;}
 // Unknown optional details are never invented or used as exclusion filters.
 function knownDetail(value:unknown){return typeof value==='string'&&plain(value,100)&&!/(?:unknown|unconfirmed|unspecified|unavailable|not (?:stated|confirmed|available|established|specified)|varies|various|^n\/?a$)/i.test(value)?norm(value):undefined;}
 function normaliseOptionalDetails(reply:any){
@@ -181,7 +214,8 @@ export function explainCandidateFor(origin:Product,p:any,country:string,query?:s
  if(knownDetail(left.route)&&knownDetail(right.route)&&left.route!==right.route)reasons.push('ROUTE_MISMATCH');
  if(knownDetail(left.release)&&knownDetail(right.release)&&left.release!==right.release)reasons.push('RELEASE_MISMATCH');
  const names=(profile:Product)=>profile.ingredients.map(i=>norm(i.name)).sort();
- if(JSON.stringify(names(left))!==JSON.stringify(names(right)))reasons.push('INGREDIENT_NAMES_MISMATCH');
+ const saltDiffs=saltDifferencesFor(origin,p);
+ if(JSON.stringify(names(left))!==JSON.stringify(names(right)))reasons.push(saltDiffs.length?'SALT_DIFFERS':'INGREDIENT_NAMES_MISMATCH');
  else {
   const strengths=(profile:Product)=>profile.ingredients.map(i=>norm(i.name)+'|'+norm(i.strength)).sort();
   if(JSON.stringify(strengths(left))!==JSON.stringify(strengths(right)))reasons.push('STRENGTH_OR_UNIT_TEXT_DIFFERS');
@@ -444,7 +478,7 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
   const similarSeen=new Set<string>();
   const similar=genericsOnly?[]:catalogueProducts.filter(p=>!sameProductComposition(origin,p)).flatMap(p=>{
    const reasons=explainCandidate(origin,p,targetCountry).reasons;
-   const allowed=['FORM_MISMATCH','STRENGTH_OR_UNIT_TEXT_DIFFERS','ROUTE_MISMATCH','RELEASE_MISMATCH'];
+   const allowed=['FORM_MISMATCH','STRENGTH_OR_UNIT_TEXT_DIFFERS','ROUTE_MISMATCH','RELEASE_MISMATCH','SALT_DIFFERS'];
    if(!reasons.length||reasons.some(r=>!allowed.includes(r)))return [];
    const detail:any[]=[];
    if(reasons.includes('STRENGTH_OR_UNIT_TEXT_DIFFERS'))for(const ing of p.ingredients){
@@ -452,6 +486,7 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
     const mine=origin.ingredients.find((_o,oi)=>sk(origin,oi)===sk(p,ingIdx));
     if(mine&&norm(canonStrength(cleanStrength(mine.strength)))!==norm(canonStrength(cleanStrength(ing.strength))))detail.push({kind:'strength',label:ing.name,yours:cleanStrength(mine.strength),theirs:cleanStrength(ing.strength)});
    }
+   if(reasons.includes('SALT_DIFFERS'))for(const d of saltDifferencesFor(origin,p))detail.push({kind:'salt',label:'Salt',yours:d.yours,theirs:d.theirs});
    if(reasons.includes('FORM_MISMATCH')&&formCore(origin.form)!==formCore(p.form))detail.push({kind:'form',label:'Form',yours:String(origin.form),theirs:String(p.form)});
    if(reasons.includes('ROUTE_MISMATCH'))detail.push({kind:'route',label:'Route',yours:String(origin.route),theirs:String(p.route)});
    if(reasons.includes('RELEASE_MISMATCH'))detail.push({kind:'release',label:'Release',yours:String(origin.release),theirs:String(p.release)});
