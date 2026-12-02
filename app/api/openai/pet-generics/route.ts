@@ -5,6 +5,7 @@ import { NextResponse } from "next/server";
 import { claudePreviewEnabled } from "@/app/lib/claude-preview";
 import { refreshAiConfig } from "@/app/lib/ai-config";
 import { productionStrengthSearch } from "@/app/lib/sonnet-research-matches";
+import { streamedSearch } from "@/app/lib/progress-stream";
 
 const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
 
@@ -108,7 +109,7 @@ function applyUserDosageOverride(
 
 async function generate(req: Request) {
   try {
-    const { originCountry, drugName, drugDosage, originSelection, species } = await req.json();
+    const { originCountry, drugName, drugDosage, originSelection, species, progress } = await req.json();
     const targetCountry = originCountry;
     if (typeof originCountry !== 'string' || !originCountry.trim() || originCountry.length > 200 ||
         typeof drugName !== 'string' || !drugName.trim() || drugName.length > 250 ||
@@ -121,7 +122,8 @@ async function generate(req: Request) {
     await refreshAiConfig();
     if (claudePreviewEnabled()) {
       if (typeof species !== "string" || !species.trim()) return NextResponse.json({ error: "SPECIES_REQUIRED" }, { status: 400 });
-      return productionStrengthSearch({ originCountry, drugName, drugDosage, targetCountry: originCountry, originSelection, species, genericsOnly: true });
+      const input = { originCountry, drugName, drugDosage, targetCountry: originCountry, originSelection, species, genericsOnly: true };
+      return progress === true ? streamedSearch(input) : productionStrengthSearch(input);
     }
 
     // ---------- STEP 1: get origin veterinary profile ----------

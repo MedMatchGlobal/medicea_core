@@ -5,6 +5,7 @@ import { NextResponse } from "next/server";
 import { claudePreviewEnabled } from "@/app/lib/claude-preview";
 import { refreshAiConfig } from "@/app/lib/ai-config";
 import { productionStrengthSearch } from "@/app/lib/sonnet-research-matches";
+import { streamedSearch } from "@/app/lib/progress-stream";
 
 const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
 
@@ -108,14 +109,15 @@ function applyUserDosageOverride(
 
 async function generate(req: Request) {
   try {
-    const { originCountry, drugName, drugDosage, targetCountry, originSelection, species } = await req.json();
+    const { originCountry, drugName, drugDosage, targetCountry, originSelection, species, progress } = await req.json();
 
     // Researched, source-linked veterinary search (preview provider only). The patient has chosen the
     // exact product and the animal species; every result must state that species on its own label.
     await refreshAiConfig();
     if (claudePreviewEnabled()) {
       if (typeof species !== "string" || !species.trim()) return NextResponse.json({ error: "SPECIES_REQUIRED" }, { status: 400 });
-      return productionStrengthSearch({ originCountry, drugName, drugDosage, targetCountry, originSelection, species });
+      const input = { originCountry, drugName, drugDosage, targetCountry, originSelection, species };
+      return progress === true ? streamedSearch(input) : productionStrengthSearch(input);
     }
 
     // ---------- STEP 1: get origin veterinary profile ----------

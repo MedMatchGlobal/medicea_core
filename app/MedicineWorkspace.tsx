@@ -1093,23 +1093,25 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
       const res2 = await membershipFetch(membershipEnabled?'/api/membership/search':endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(mode === 'international' && new URLSearchParams(window.location.search).get('debug-equivalents') === '1' ? {'x-medicea-equivalent-debug':'1'} : {}) },
-        body: JSON.stringify({ originCountry, targetCountry, drugName, drugDosage, lang, ...((mode==='pets'||mode==='pet-generic')&&species?{species}:{}), ...(selection?{originSelection:selection.token}:{}), ...(membershipEnabled?{mode}:{}),...(progressive?{stream:true}:{}),...(!membershipEnabled&&mode==='international'?{progress:true}:{}) }),
+        body: JSON.stringify({ originCountry, targetCountry, drugName, drugDosage, lang, ...((mode==='pets'||mode==='pet-generic')&&species?{species}:{}), ...(selection?{originSelection:selection.token}:{}), ...(membershipEnabled?{mode}:{}),...(progressive?{stream:true}:{}),...(!membershipEnabled&&(mode==='international'||mode==='generic'||mode==='pets'||mode==='pet-generic')?{progress:true}:{}) }),
       });
       if (!res2.ok) {
         const failure=await res2.json().catch(()=>null);
         if(failure?.equivalentDebug)console.info('[Equivalent preview diagnostics]',JSON.stringify({error:failure.diagnostic||failure.error,...failure.equivalentDebug}));
         throw new Error('Medicine service unavailable');
       }
-      if((progressive||(!membershipEnabled&&mode==='international'))&&res2.headers.get('content-type')?.includes('application/x-ndjson')){
+      if((progressive||(!membershipEnabled&&(mode==='international'||mode==='generic'||mode==='pets'||mode==='pet-generic')))&&res2.headers.get('content-type')?.includes('application/x-ndjson')){
         const final=await readSearchProgress(res2,event=>{
           if(version!==searchVersion.current)return;
           if(event.type==='progress'){
             const n=typeof event.count==='number'?event.count:0;
-            setSearchProgress(event.stage==='discovering'?'We are now looking for equivalent medicines…'
-              :event.stage==='found'?(n>0?`We found ${n} possible equivalent${n===1?'':'s'}. They still need to be checked.`:'We are checking the official sources for equivalents…')
+            {
+              const what=mode==='generic'?{one:'generic',many:'generics',look:'generics'}:mode==='pets'?{one:'pet medicine',many:'pet medicines',look:'equivalent pet medicines'}:mode==='pet-generic'?{one:'pet generic',many:'pet generics',look:'generics for your pet'}:{one:'equivalent',many:'equivalents',look:'equivalent medicines'};
+              setSearchProgress(event.stage==='discovering'?`We are now looking for ${what.look}…`
+              :event.stage==='found'?(n>0?`We found ${n} possible ${n===1?what.one:what.many}. They still need to be checked.`:`We are checking the official sources for ${what.many}…`)
               :event.stage==='verifying'?'We are now verifying each one against its official product information…'
               :event.stage==='rechecking'?`${n} product${n===1?' needs':'s need'} a closer look. We are checking ${n===1?'it':'them'} one by one…`
-              :'We will give you the result shortly…');
+              :'We will give you the result shortly…');}
             return;
           }
           if(event.type==='leaflet'){
@@ -1449,7 +1451,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
       {mode !== 'triage' && searched && (
         <section id="search-results" className="results-view" tabIndex={-1} aria-label={F(ui, 'searchResults', 'Search results')}>
           <div className="results-heading">
-            <div><h2>{F(ui, 'searchResults', 'Search results')}</h2><p role="status" aria-live="polite" style={loading&&searchProgress&&!originVariants.length?{fontWeight:600,color:'#0f5f4a'}:undefined}>{originVariants.length ? originChoiceCopy(lang).title : originIdentificationStopped ? 'Product identification needs review' : loading ? (mode==='international' && searchProgress ? '' : F(ui, 'searching', 'Searching…')) : searchFailed ? F(ui, 'medicineServiceError', 'Medicine information is temporarily unavailable. Please try again shortly.') : F(ui, 'searchComplete', 'Search complete')}</p></div>
+            <div><p className="results-kicker" style={{margin:'0 0 2px',fontWeight:700,color:'#0f5f4a',fontSize:'0.95rem'}}>{(mode==='generic'?F(ui,'genHeader','Generics'):mode==='leaflet'?F(ui,'btnLeaflet','Medicine Leaflet'):mode==='pets'?F(ui,'petEquivHeader','Equivalent pet medicines'):mode==='pet-generic'?petGenericsLabel(lang):mode==='international'?F(ui,'equivHeader','Equivalent medicines'):'')}{selectedDrug?' — '+selectedDrug+(selectedDosage?' '+selectedDosage:''):''}{mode==='pets'||mode==='pet-generic'?(species?' ('+species+')':''):''}{originCode?' · '+originCode+(mode==='international'||mode==='pets'?' → '+targetCode:''):''}</p><h2>{F(ui, 'searchResults', 'Search results')}</h2><p role="status" aria-live="polite" style={loading&&searchProgress&&!originVariants.length?{fontWeight:600,color:'#0f5f4a'}:undefined}>{originVariants.length ? originChoiceCopy(lang).title : originIdentificationStopped ? 'Product identification needs review' : loading ? ((mode==='international'||mode==='generic'||mode==='pets'||mode==='pet-generic') && searchProgress ? '' : F(ui, 'searching', 'Searching…')) : searchFailed ? F(ui, 'medicineServiceError', 'Medicine information is temporarily unavailable. Please try again shortly.') : F(ui, 'searchComplete', 'Search complete')}</p></div>
             <div className="results-actions">{isSavedMode(mode) && <button disabled={loading || searchFailed || originVariants.length>0} onClick={saveCurrentSearch}>{savedSearchCopy(lang).save}</button>}<button disabled={loading} onClick={() => showScreen('search')}>{F(ui, 'editSearch', 'Edit search')}</button><button disabled={loading} onClick={clearSearch}>{F(ui, 'newSearch', 'New search')}</button></div>
           </div>
           {restoredSearch && <p className="search-note">{savedSearchCopy(lang).historical} · {new Date(restoredSearch.savedAt).toLocaleString(lang)}</p>}
@@ -1498,6 +1500,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
               <h2 className="medicine-section-title"><BrandMark /> leaflet — {originProduct?.name||selectedDrug}</h2>
               <div className="leaflet-actions">
                 <button type="button" className="pill pill--blue pill-sm" aria-expanded={originLeafletVisible} onClick={() => setOriginLeafletVisible(!originLeafletVisible)}>{<BrandedText text={originLeafletVisible ? leafletActions(lang).hide : leafletActions(lang).view} />}</button>
+                <a className="pill pill--blue pill-sm" href={officialMedicineLeafletSearch(originProduct?.name||selectedDrug,originCode)} target="_blank" rel="noopener noreferrer">{leafletActions(lang).official}</a>
               </div>
               <p>Summary of the selected product information. Check the official leaflet and confirm suitability with a pharmacist.</p>
               {originLeafletVisible && renderLeafletPretty(extractLeafletText(leafletRaw), t, originProduct||undefined,officialMedicineLeafletSearch(originProduct?.name||selectedDrug,originCode))}
@@ -1575,7 +1578,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
                       <Link className="official-leaflet-link" href={`/?section=care&service=pharmacy&location=${encodeURIComponent(countryCode)}`}
                         onClick={event => {if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return; event.preventDefault(); openPharmacyTrip(countryCode);}}>{F(ui, 'btnPharmacy', 'Search pharmacy')}</Link>
                     </div>
-                    {loading&&searchProgress&&mode==='international'&&<p role="status" aria-live="polite" style={{fontSize:'0.95rem',fontWeight:600,marginTop:6,padding:'8px 12px',borderRadius:8,background:'#e6f4ef',color:'#0f5f4a',border:'1px solid #b7e0d3',display:'inline-block'}}>{searchProgress}</p>}
+                    {loading&&searchProgress&&(mode==='international'||mode==='generic'||mode==='pets'||mode==='pet-generic')&&<p role="status" aria-live="polite" style={{fontSize:'0.95rem',fontWeight:600,marginTop:6,padding:'8px 12px',borderRadius:8,background:'#e6f4ef',color:'#0f5f4a',border:'1px solid #b7e0d3',display:'inline-block'}}>{searchProgress}</p>}
                     {matches.length > 0 && <div style={{ fontSize: '0.85rem', marginTop: 4 }}>
                       {F(ui, introKey, introDefault, {
                         drugName: baseName,
@@ -1786,7 +1789,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
           })()}
 
           {/* Plain AI text (e.g., for condition mode) */}
-          {!!plainText && !(loading&&!!searchProgress&&mode==='international') && (!Array.isArray(matches) || matches.length === 0) && !(mode==='international'&&(similar.length>0||(!!originProduct&&!loading&&!searchFailed))) && (
+          {!!plainText && !(loading&&!!searchProgress) && (!Array.isArray(matches) || matches.length === 0) && !(mode==='international'&&(similar.length>0||(!!originProduct&&!loading&&!searchFailed))) && (
             <div className="ai-plain" dangerouslySetInnerHTML={{ __html: formattedHTML }} />
           )}
           {!loading&&originVariants.length===0&&(searchFailed||(mode==='international'&&!!originProduct&&Array.isArray(matches)&&matches.length===0&&similar.length===0))&&(

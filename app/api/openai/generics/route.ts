@@ -5,6 +5,7 @@ import { NextResponse } from "next/server";
 import { claudePreviewEnabled } from "@/app/lib/claude-preview";
 import { refreshAiConfig } from "@/app/lib/ai-config";
 import { productionStrengthSearch } from "@/app/lib/sonnet-research-matches";
+import { streamedSearch } from "@/app/lib/progress-stream";
 
 const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
 
@@ -108,14 +109,15 @@ function applyUserDosageOverride(
 
 async function generate(req: Request) {
   try {
-    const { originCountry, drugName, drugDosage, originSelection } = await req.json();
+    const { originCountry, drugName, drugDosage, originSelection, progress } = await req.json();
 
     // Researched, source-linked generics (preview provider only). The patient has already
     // chosen the exact product; the search stays inside the same country and keeps only
     // non-branded presentations that pass the same deterministic checks as equivalents.
     await refreshAiConfig();
     if (claudePreviewEnabled()) {
-      return productionStrengthSearch({ originCountry, drugName, drugDosage, targetCountry: originCountry, originSelection, genericsOnly: true });
+      const input = { originCountry, drugName, drugDosage, targetCountry: originCountry, originSelection, genericsOnly: true };
+      return progress === true ? streamedSearch(input) : productionStrengthSearch(input);
     }
 
     // ---------- STEP 1: get origin profile ----------

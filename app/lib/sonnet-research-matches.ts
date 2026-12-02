@@ -19,6 +19,7 @@ const speciesKey=(v:unknown)=>norm(String(v??'')).replace(/s$/,'');
 const hasSpecies=(p:any,species:string)=>Array.isArray(p?.species)&&p.species.some((s:unknown)=>typeof s==='string'&&speciesKey(s)===speciesKey(species));
 const bare=(v:string)=>v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/\s+/g,' ');
 const plain=(v:unknown,max=200):v is string=>typeof v==='string'&&!!v.trim()&&v.length<=max&&!/[<>]/.test(v);
+const vetAmount=/^\d+(?:\.\d+)?\s*(?:mg|mcg|µg|g|IU|units|mmol|%)(?:\s*(?:w\/w|w\/v|v\/v))?(?:\s*(?:per|\/)\s*(?:\d+(?:\.\d+)?\s*)?(?:tablet|capsule|sachet|patch|puff|dose|ml|mL|g|kg|collar|pipette|chew|chewable|spot-on|vial|applicator|injection|bottle|unit))?$/i;
 const amount=/^\d+(?:\.\d+)?\s*(?:mg|mcg|µg|g|IU|units|mmol|%)(?:\s*(?:per|\/)\s*(?:\d+(?:\.\d+)?\s*)?(?:tablet|capsule|sachet|patch|puff|dose|ml|mL|g))?$/i;
 // Formatting and explicit dosage-unit context only. Never convert salt amounts,
 // concentrations, tablet counts or release mechanisms to force a match.
@@ -125,13 +126,13 @@ function validFor(p:any,country:string,species?:string):p is Product {
   (!/\beffervescent\b/i.test(p.name)||/\beffervescent\b/i.test(p.form))&&(!/\benteric[- ]coated\b/i.test(p.name)||/\benteric[- ]coated\b/i.test(p.form))&&
   p.complete===true&&typeof p.generic==='boolean'&&Array.isArray(p.species)&&(species?hasSpecies(p,species):p.species.length===0)&&
   p.complete===true&&Array.isArray(p.ingredients)&&p.ingredients.length>0&&p.ingredients.length<=20&&
-  p.ingredients.every((i:any)=>i&&plain(i.name)&&plain(i.strength,100)&&amount.test(i.strength.trim()))&&exactComposition(p,p,!!species);
+  p.ingredients.every((i:any)=>i&&plain(i.name)&&plain(i.strength,100)&&(species?vetAmount:amount).test(i.strength.trim()))&&exactComposition(p,p,!!species);
 }
-function validOriginChoice(p:any,country:string,routeOptional=false):p is Product {
+function validOriginChoice(p:any,country:string,routeOptional=false,species?:string):p is Product {
  return !!p&&isMedicineName(p.name)&&p.name.length<=250&&plain(p.country)&&norm(p.country)===norm(country)&&
   p.complete===true&&plain(p.form,100)&&!/(?:unknown|unspecified|varies|various|inferred|not stated|unconfirmed)/i.test(p.form)&&plain(p.route,100)&&(routeOptional||!/(?:unknown|unspecified|varies|various|inferred|not stated|unconfirmed)/i.test(p.route))&&
   Array.isArray(p.ingredients)&&p.ingredients.length>0&&p.ingredients.length<=20&&
-  p.ingredients.every((i:any)=>i&&plain(i.name)&&plain(i.strength,100)&&amount.test(i.strength.trim()))&&
+  p.ingredients.every((i:any)=>i&&plain(i.name)&&plain(i.strength,100)&&(species?vetAmount:amount).test(i.strength.trim()))&&
   Array.isArray(p.sources)&&p.sources.length>0&&p.sources.every((s:any)=>typeof s==='string'&&/^https:\/\//i.test(s));
 }
 const composition=(p:Product)=>p.ingredients.map(i=>`${i.name}: ${i.strength}`).join(' + ');
@@ -171,7 +172,7 @@ export function explainCandidateFor(origin:Product,p:any,country:string,query?:s
  if(typeof p?.generic!=='boolean')reasons.push('MISSING_GENERIC_FLAG');
  if(!Array.isArray(p?.species)||(species?!hasSpecies(p,species):p.species.length!==0))reasons.push(species?'SPECIES_NOT_LISTED':'NON_HUMAN_OR_UNSPECIFIED_SPECIES');
  if(!plain(p?.form,100)||/(?:unknown|unspecified|varies|various)/i.test(String(p?.form)))reasons.push('INVALID_FORM');
- if(!Array.isArray(p?.ingredients)||!p.ingredients.length||p.ingredients.some((i:any)=>!plain(i?.name)||!plain(i?.strength,100)||!amount.test(i.strength.trim())))reasons.push('INVALID_INGREDIENT_OR_STRENGTH_FORMAT');
+ if(!Array.isArray(p?.ingredients)||!p.ingredients.length||p.ingredients.some((i:any)=>!plain(i?.name)||!plain(i?.strength,100)||!(species?vetAmount:amount).test(i.strength.trim())))reasons.push('INVALID_INGREDIENT_OR_STRENGTH_FORMAT');
  if(typeof p?.country!=='string'||norm(p.country)!==norm(country))reasons.push('COUNTRY_MISMATCH');
  if(!catalogueSupplierAgrees(p,supplier))reasons.push('SUPPLIER_IDENTITY_MISMATCH');
  if(!validFor(p,country,species))return {accepted:false,reasons,profile:debugProfile(p)};
@@ -202,7 +203,7 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
  const valid=(p:any,c:string):p is Product=>validFor(p,c,vetSpecies);
  const explainCandidate=(o:Product,p:any,c:string,q?:string,sup?:string)=>explainCandidateFor(o,p,c,q,sup,vetSpecies);
  const sameProductComposition=(a:Product,b:Product)=>sameProductCompositionFor(a,b,vetSpecies);
- const originOk=(p:any)=>validOriginChoice(p,originCountry as string)&&(!vetSpecies||hasSpecies(p,vetSpecies));
+ const originOk=(p:any)=>validOriginChoice(p,originCountry as string,false,vetSpecies)&&(!vetSpecies||hasSpecies(p,vetSpecies));
  if(!plain(drugName,250)||!plain(originCountry)||!plain(targetCountry)||(drugDosage!=null&&(typeof drugDosage!=='string'||drugDosage.length>100)))return Response.json({error:'INVALID_INPUT'},{status:400});
  async function ask(instruction:string,data:unknown,standaloneInstruction=false,fullDocuments=standaloneInstruction,documentBudget?:{maxFetches?:number;maxContentTokens?:number},researchOptions?:{maxTokens?:number;effort?:'low'|'medium'|'high';dropUnsupported?:boolean}){
   if(claude&&standaloneInstruction)return normaliseOptionalDetails(await claudeResearch(instruction,data,deadline,{standaloneInstruction:true,fullDocuments,...documentBudget,...researchOptions}));
