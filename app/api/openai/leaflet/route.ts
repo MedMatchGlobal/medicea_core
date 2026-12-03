@@ -1,5 +1,5 @@
 import {withMembership} from '@/lib/membership/meter';
-export const maxDuration = 60;
+export const maxDuration = 150;
 import { openaiFetch } from "@/app/lib/openaiClient";
 import { NextResponse } from "next/server";
 import {leafletIdentity,leafletIdentityMessages} from '@/app/lib/leaflet-identity';
@@ -32,7 +32,7 @@ Fetch the official medicine leaflet for ${drugName} sold in ${originCountry}.
     // Null means the saved information was deficient even after one targeted search: the original path below runs.
     let v3Text:string|null=null;
     if(v3Enabled()&&process.env.ANTHROPIC_API_KEY&&typeof drugName==='string'&&typeof originCountry==='string'){
-      try{v3Text=await leafletFromResearch({drugName,country:originCountry,identityMessages:leafletIdentityMessages(identity,drugDosage),deadline:Date.now()+40_000});}catch(e:any){console.error('[Leaflet v3 failed]',String(e?.message||'').slice(0,160));v3Text=null;}
+      try{v3Text=await leafletFromResearch({drugName,country:originCountry,identityMessages:leafletIdentityMessages(identity,drugDosage),deadline:Date.now()+85_000});}catch(e:any){console.error('[Leaflet v3 failed]',String(e?.message||'').slice(0,160));v3Text=null;}
     }
     // First pass: generate leaflet as you did before
     const response = v3Text?null:await openaiFetch(OPENAI_URL, {

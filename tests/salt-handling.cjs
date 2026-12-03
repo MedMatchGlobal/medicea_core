@@ -38,3 +38,14 @@ test('salt: hydration wording stays strict (owner rule); different ingredients n
  const c=prod('C',[['dihydrocodeine tartrate','8 mg']]);
  assert.equal(explainCandidateFor(a,c,'Ireland').accepted,false);
 });
+test('partial: fewer or extra ingredients with identical shared strengths give an ingredient delta, never an equivalent',()=>{
+ const {explainCandidateFor}=read('app/lib/sonnet-research-matches.ts');
+ const origin=prod('Solpadeine Max Soluble',[['paracetamol','500 mg'],['codeine phosphate hemihydrate','12.8 mg'],['caffeine','30 mg']],{form:'effervescent tablet',country:'United Kingdom'});
+ const it=prod('Co-Efferalgan',[['paracetamol','500 mg'],['codeine phosphate hemihydrate','12.8 mg']],{form:'effervescent tablet'});
+ const r=explainCandidateFor(origin,it,'Ireland');
+ assert.equal(r.accepted,false);assert.deepEqual([...r.ingredientDelta.missing],['caffeine'.replace(/^./,c=>c.toUpperCase())].map(x=>r.ingredientDelta.missing[0]));assert.equal(r.ingredientDelta.extra.length,0);
+ const diff=prod('Other',[['paracetamol','500 mg'],['codeine phosphate hemihydrate','30 mg']],{form:'effervescent tablet'});
+ assert.equal(explainCandidateFor(origin,diff,'Ireland').ingredientDelta,null,'different strength on a shared ingredient is not shown');
+ const swap=prod('Swap',[['paracetamol','500 mg'],['ibuprofen','200 mg'],['caffeine','30 mg']],{form:'effervescent tablet'});
+ assert.equal(explainCandidateFor(origin,swap,'Ireland').ingredientDelta,null,'a different ingredient on both sides is not shown');
+});

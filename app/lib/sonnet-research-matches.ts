@@ -224,7 +224,14 @@ export function explainCandidateFor(origin:Product,p:any,country:string,query?:s
  const accepted=sameProductCompositionFor(origin,p,species)&&!reasons.includes('SUPPLIER_IDENTITY_MISMATCH');
  if(accepted)reasons.length=0;
  else if(!sameProductCompositionFor(origin,p,species)&&!reasons.length)reasons.push('EXACT_COMPOSITION_CHECK_FAILED');
- return {accepted,reasons,profile:debugProfile(p),comparedOrigin:debugProfile(left),comparedCandidate:debugProfile(right)};
+ // Ingredient-set difference for the "same ingredients except ..." group: only a strict subset or superset
+ // that shares at least one ingredient, with identical strengths on every shared ingredient.
+ const lMap=new Map(left.ingredients.map(i=>[norm(i.name),i.strength])),rMap=new Map(right.ingredients.map(i=>[norm(i.name),i.strength]));
+ const shared=[...lMap.keys()].filter(k=>rMap.has(k));
+ const missing=left.ingredients.filter(i=>!rMap.has(norm(i.name))).map(i=>i.name),extra=right.ingredients.filter(i=>!lMap.has(norm(i.name))).map(i=>i.name);
+ const sameShared=shared.every(k=>norm(canonStrength(String(lMap.get(k)).replace(/\s*per\s+\w+\s*$/i,'').trim()))===norm(canonStrength(String(rMap.get(k)).replace(/\s*per\s+\w+\s*$/i,'').trim())));
+ const ingredientDelta=!accepted&&shared.length>0&&(missing.length===0||extra.length===0)&&(missing.length+extra.length>0)&&sameShared?{missing,extra}:null;
+ return {accepted,reasons,ingredientDelta,profile:debugProfile(p),comparedOrigin:debugProfile(left),comparedCandidate:debugProfile(right)};
 }
 export async function productionStrengthSearch(input:{drugName:unknown;originCountry:unknown;targetCountry:unknown;drugDosage?:unknown;originSelection?:unknown;genericsOnly?:boolean;species?:unknown},identifyOnly=false,diagnosticRequested=false,onProgress?:(stage:'discovering'|'found'|'verifying'|'rechecking'|'finishing',count?:number)=>void):Promise<Response>{
  if(!productionFrontendEnabled())return Response.json({error:'NOT_FOUND'},{status:404});
@@ -263,7 +270,7 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
    // v3 (human medicines): one Haiku research call (escalating only if deficient), saved and reused for verification and the leaflet.
    let reply:any;
    if(claude&&v3Enabled()&&!vetSpecies){
-    const found=await getMedicineResearch(drugName as string,originCountry as string,deadline);
+    const found=await getMedicineResearch(drugName as string,originCountry as string,deadline,'variants');
     reply=toOriginReply(found.profiles,found.record.structured);
    } else reply=await ask(vetSpecies?veterinaryOriginIdentificationInstruction(vetSpecies):originIdentificationInstruction,{drugName,originCountry},true,false,undefined,{maxTokens:6000,effort:'low',step:'origin'});
    // Adapt the requested profile-oriented JSON to the existing internal product
@@ -342,7 +349,7 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
   if(v3){
    if(debug)debug.stage='v3_research';
    onProgress?.('discovering');
-   const research=await claudeResearchText(v3EquivalenceResearchInstruction(targetCountry as string,genericsOnly,vetSpecies),{source_country:originCountry,target_country:targetCountry,source_product:{name:origin.name,country:origin.country,actives_and_strengths:origin.ingredients,form:origin.form,route:origin.route,release:origin.release}},deadline);
+   const research=await claudeResearchText(v3EquivalenceResearchInstruction(targetCountry as string,genericsOnly,vetSpecies),{source_country:originCountry,target_country:targetCountry,source_product:{name:origin.name,country:origin.country,actives_and_strengths:origin.ingredients,form:origin.form,route:origin.route,release:origin.release}},deadline,{maxFetches:4,maxContentTokens:12000});
    onProgress?.('verifying');
    const structured:any=normaliseOptionalDetails({products:(await claudeStructure(v3StructureInstruction,research.text,deadline) as any)?.products});
    const rows:any[]=Array.isArray(structured.products)?structured.products.slice(0,24):[];
@@ -503,13 +510,32 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
    similarSeen.add(key);
    return [{...toMatch(p),differences:[...new Set(detail.map(d=>d.kind))],differenceDetail:detail,controlled}];
   }).slice(0,6);
+  // "Same ingredients except ..." (owner-approved 2026-12-03): the candidate has only some of the origin's active
+  // ingredients, or has them plus others, with identical strengths on the shared ones. Never an equivalent.
+  const partialSeen=new Set<string>(similar.map((x:any)=>x.medicine_name));
+  const partial=genericsOnly?[]:catalogueProducts.filter(p=>!sameProductComposition(origin,p)).flatMap(p=>{
+   const ex=explainCandidate(origin,p,targetCountry);
+   const allowed=['INGREDIENT_NAMES_MISMATCH','FORM_MISMATCH','ROUTE_MISMATCH','RELEASE_MISMATCH'];
+   if(!ex.ingredientDelta||!ex.reasons.includes('INGREDIENT_NAMES_MISMATCH')||ex.reasons.some((r:string)=>!allowed.includes(r)))return [];
+   const detail:any[]=[];
+   if(ex.ingredientDelta.missing.length)detail.push({kind:'missing',label:'Not in this product',yours:ex.ingredientDelta.missing.join(', '),theirs:'—'});
+   if(ex.ingredientDelta.extra.length)detail.push({kind:'extra',label:'Extra in this product',yours:'—',theirs:ex.ingredientDelta.extra.join(', ')});
+   if(ex.reasons.includes('FORM_MISMATCH')&&formCore(origin.form)!==formCore(p.form))detail.push({kind:'form',label:'Form',yours:String(origin.form),theirs:String(p.form)});
+   if(ex.reasons.includes('ROUTE_MISMATCH'))detail.push({kind:'route',label:'Route',yours:String(origin.route),theirs:String(p.route)});
+   if(ex.reasons.includes('RELEASE_MISMATCH'))detail.push({kind:'release',label:'Release',yours:String(origin.release),theirs:String(p.release)});
+   const key=displayName(p)+'|'+p.ingredients.map(i=>i.name+i.strength).join(',');
+   if(partialSeen.has(key)||partialSeen.has(displayName(p)))return [];
+   partialSeen.add(key);
+   const controlled=origin.ingredients.some(i=>controlledIngredient.test(norm(i.name)));
+   return [{...toMatch(p),differences:[...new Set(detail.map(d=>d.kind))],differenceDetail:detail,controlled}];
+  }).slice(0,6);
   const exclusions=[...new Set(excludedReasons)].map(reason=>({reason,count:excludedReasons.filter(value=>value===reason).length}));
   // Preserve discovery order after acceptance. Excipients cannot rescue a missing or
   // extra API, wrong strength/form, or a known conflicting route/release.
   const matches=unique.map(toMatch);
   if(claude&&resultCacheEnabled())await writeResultCache(cacheKey,String(targetCountry),freshVerified.filter(p=>sameProductComposition(origin,p)));
   if(debug){debug.stage='complete';debug.acceptedCount=matches.length;}
-  return Response.json({matches,similar,exclusions,...debugResponse(),comparisonEvidence:comparisonEvidence(origin,unique),originProfile:{medicine_name:displayName(origin),origin_country:originCountry,active_ingredients:origin.ingredients,form:origin.form,route:origin.route,release:origin.release,selection_token:issueOriginSelection(origin,drugName)},equivalentResults:{target_country:targetCountry,search_composition:composition(origin),raw_text:matches.map(p=>'- '+p.medicine_name).join('\n')||'No matches.',verification:claude?'source_cited_full_composition':'model_generated_full_composition',origin_sources:claude?[...new Set([...origin.sources,...unique.flatMap(p=>p.sources)])]:[]}});
+  return Response.json({matches,similar,partial,exclusions,...debugResponse(),comparisonEvidence:comparisonEvidence(origin,unique),originProfile:{medicine_name:displayName(origin),origin_country:originCountry,active_ingredients:origin.ingredients,form:origin.form,route:origin.route,release:origin.release,selection_token:issueOriginSelection(origin,drugName)},equivalentResults:{target_country:targetCountry,search_composition:composition(origin),raw_text:matches.map(p=>'- '+p.medicine_name).join('\n')||'No matches.',verification:claude?'source_cited_full_composition':'model_generated_full_composition',origin_sources:claude?[...new Set([...origin.sources,...unique.flatMap(p=>p.sources)])]:[]}});
  } catch(error) {
   // Fixed operational codes only: never upstream text, input or credentials.
   const code=error instanceof Error?error.message:'';

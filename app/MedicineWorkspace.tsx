@@ -669,6 +669,7 @@ function Home({ petMode = false, originVariantSelectionEnabled=false }: { petMod
   const [originLeafletVisible, setOriginLeafletVisible] = useState(true);
   const [matches, setMatches] = useState<any[]>([]);
   const [similar, setSimilar] = useState<any[]>([]);
+  const [partial, setPartial] = useState<any[]>([]);
   const [pharmacistCardOpen,setPharmacistCardOpen]=useState(false);
   const [pharmacistTranslation,setPharmacistTranslation]=useState<{key:string;status:'loading'|'ready'|'failed';cards:{code:string;language:string;intro:string;form:string;usual:string;ask:string}[]}|null>(null);
   useEffect(()=>{
@@ -770,7 +771,7 @@ function Home({ petMode = false, originVariantSelectionEnabled=false }: { petMod
     setSelectedCondition('');
     setConditionDetails('');
     setUserNotes('');
-    setMatches([]); setSimilar([]); setPharmacistCardOpen(false); setSelectedMedicine(null);
+    setMatches([]); setSimilar([]); setPartial([]); setPharmacistCardOpen(false); setSelectedMedicine(null);
     setPetOriginIngredients([]);
     setLeafletRaw('');
     setOriginLeafletPending(false);setOriginLeafletError(false);
@@ -950,7 +951,7 @@ if (!membershipEnabled && !BETA_TESTING && isPremiumMode(mode)) {
     setLoading(true);
     setResult(F(ui, 'searching', 'Searching…'));
     setSearchProgress((mode==='international'||mode==='generic'||mode==='pets'||mode==='pet-generic')&&selection?'We are checking the official sources for your medicine…':'');
-    setMatches([]); setSimilar([]); setPharmacistCardOpen(false); setSelectedMedicine(null);
+    setMatches([]); setSimilar([]); setPartial([]); setPharmacistCardOpen(false); setSelectedMedicine(null);
     setOriginVariants([]);setOriginProduct(selection||null);
     setPetOriginIngredients([]);
     setSearchAccess(undefined);
@@ -1071,6 +1072,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
       const applyMatches=(payload2:any)=>{
       setSearchAccess(payload2.searchAccess);
       setSimilar(mode==='international'&&Array.isArray(payload2?.similar)?payload2.similar:[]);
+      setPartial(mode==='international'&&Array.isArray(payload2?.partial)?payload2.partial:[]);
       if(membershipEnabled&&payload2.originLeaflet)setLeafletRaw(pickText(payload2.originLeaflet));
       if (mode === 'pets' || mode === 'pet-generic') setPetOriginIngredients(veterinaryIngredients(payload2.originProfile));
 
@@ -1078,7 +1080,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
         setMatches(payload2.matches);
         if (!payload2.matches.length && (mode === 'pets' || mode === 'pet-generic')) setResult('We could not confirm a veterinary medicine for this species with exactly the same active ingredients, strength and form. This does not establish that none exists. Please ask a veterinarian or local pharmacist to check.');
         else if (!payload2.matches.length && mode === 'generic') setResult('We could not confirm a non-branded generic with exactly the same active ingredients, strength and form in this country. This does not establish that none exists. Please ask a local pharmacist to check.');
-        else if (!payload2.matches.length) setResult(Array.isArray(payload2?.similar)&&payload2.similar.length?'No medicine with exactly the same active ingredients, strength and form was found in the destination country. Similar products are listed below; they are NOT equivalents. Show your medicine or its leaflet to a local pharmacist.':'We could not confirm a matching medicine. This does not establish that no equivalent exists. Please ask a local pharmacist to check the ingredients and strength.');
+        else if (!payload2.matches.length) setResult((Array.isArray(payload2?.similar)&&payload2.similar.length)||(Array.isArray(payload2?.partial)&&payload2.partial.length)?'No medicine with exactly the same active ingredients, strength and form was found in the destination country. Similar products are listed below; they are NOT equivalents. Show your medicine or its leaflet to a local pharmacist.':'We could not confirm a matching medicine. This does not establish that no equivalent exists. Please ask a local pharmacist to check the ingredients and strength.');
       } else if (payload2?.equivalentResults?.raw_text) {
         const parsed = parseMatchesFromRawText(payload2.equivalentResults.raw_text);
         setMatches(parsed);
@@ -1549,7 +1551,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
                     ? F(ui, 'genHeader', 'Generics')
                     : mode === 'pets'
                     ? F(ui, 'petEquivHeader', 'Equivalent pet medicines')
-                    : (mode==='international'&&matches.length===0&&(similar.length>0||(!!originProduct&&!loading&&!searchFailed)))?'No exact equivalent found':F(ui, 'equivHeader', 'Equivalent medicines');
+                    : (mode==='international'&&matches.length===0&&(similar.length>0||partial.length>0||(!!originProduct&&!loading&&!searchFailed)))?'No exact equivalent found':F(ui, 'equivHeader', 'Equivalent medicines');
 
                 // Build default intro text with graceful country handling
                 const baseName = bannerDrug || F(ui, 'thisMedicine', 'this medicine');
@@ -1736,6 +1738,35 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
             </div>
           )}
 
+          {mode==='international'&&partial.length>0&&(
+            <div className="partial-products" style={{marginTop:12}}>
+              <h3 style={{fontSize:'1.05rem',margin:'0 0 8px'}}>Same active ingredients, except those shown</h3>
+              <p style={{fontSize:'0.92rem',margin:'0 0 8px'}}>These products share some of your medicine's active ingredients at the same strength but are missing one or have an extra one. They are <strong>not equivalents</strong>. Ask a pharmacist before choosing.</p>
+              {partial.map((item:any,index:number)=>{
+                const medname=item?.medicine_name||`Medicine ${index+1}`;
+                const shortName=String(medname).split(' — ')[0];
+                const diffs:any[]=Array.isArray(item.differenceDetail)?item.differenceDetail:[];
+                return (
+                  <div key={'partial-'+medname+index} style={{border:'2px solid #d9a21b',background:'#fff8e1',borderRadius:10,padding:'12px 14px',marginBottom:10}}>
+                    <span style={{display:'inline-block',background:'#9b1c1c',color:'#fff',fontSize:'0.72rem',fontWeight:700,borderRadius:4,padding:'2px 6px',marginBottom:6}}>NOT AN EXACT MATCH</span>
+                    <div style={{fontWeight:700}}>{shortName}</div>
+                    <div style={{fontSize:'0.88rem',marginTop:4}}>{item.form}</div>
+                    <ul style={{margin:'4px 0',paddingLeft:18,fontSize:'0.9rem'}}>
+                      {(item.ingredients||[]).map((i:any,k:number)=><li key={k}>{i.name}: {String(i.strength).replace(/\s*per\s+\w+\s*$/i,'')}</li>)}
+                    </ul>
+                    <div style={{fontSize:'0.88rem',background:'#fff',border:'1px solid #e0c36a',borderRadius:6,padding:'6px 8px'}}>
+                      <strong>How it differs from your medicine</strong>
+                      <ul style={{margin:'4px 0 0',paddingLeft:18}}>
+                        {diffs.map((d,k)=>d.kind==='missing'?<li key={k}>Not in this product: <strong style={{color:'#9b1c1c'}}>{d.yours}</strong></li>:d.kind==='extra'?<li key={k}>Extra in this product: <strong style={{color:'#9b1c1c'}}>{d.theirs}</strong></li>:<li key={k}>{d.label}: yours <strong>{d.yours}</strong>, this one <strong style={{color:'#9b1c1c'}}>{d.theirs}</strong></li>)}
+                      </ul>
+                    </div>
+                    {item.controlled&&<div style={{fontSize:'0.85rem',marginTop:6}}>This product contains a controlled medicine. Do not swap it for yours without a prescriber's or pharmacist's advice.</div>}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
           {mode==='international'&&originProduct&&!loading&&!searchFailed&&matches.length===0&&(()=>{
             const countryLabel=(()=>{const c=(targetCode||'').trim();try{return c?new Intl.DisplayNames([lang],{type:'region'}).of(c)||c:'the destination country';}catch{return c||'the destination country';}})();
             const names=originProduct.ingredients.map(i=>i.name);
@@ -1746,7 +1777,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
             const dbQuery=encodeURIComponent(`${originProduct.ingredients.map(i=>i.name+' '+i.strength).join(' ')} ${originProduct.form} ${countryLabel} official medicines database`);
             return (
               <div className="no-match-help" style={{marginTop:16}}>
-                {similar.length===0&&<div role="alert" style={{background:'#fdecea',border:'2px solid #c0392b',borderRadius:10,padding:'12px 14px',marginBottom:12}}>
+                {similar.length===0&&partial.length===0&&<div role="alert" style={{background:'#fdecea',border:'2px solid #c0392b',borderRadius:10,padding:'12px 14px',marginBottom:12}}>
                   <strong style={{display:'block',color:'#9b1c1c',fontSize:'1.05rem'}}>We didn't find a product in {countryLabel} with all {names.length} of your medicine's active ingredients</strong>
                   <span style={{fontSize:'0.92rem'}}>({names.join(', ')}). This only means we couldn't confirm one in the sources we checked; it doesn't prove that none exists. Here is what you can do next.</span>
                 </div>}
@@ -1791,10 +1822,10 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
           })()}
 
           {/* Plain AI text (e.g., for condition mode) */}
-          {!!plainText && !(loading&&!!searchProgress) && (!Array.isArray(matches) || matches.length === 0) && !(mode==='international'&&(similar.length>0||(!!originProduct&&!loading&&!searchFailed))) && (
+          {!!plainText && !(loading&&!!searchProgress) && (!Array.isArray(matches) || matches.length === 0) && !(mode==='international'&&(similar.length>0||partial.length>0||(!!originProduct&&!loading&&!searchFailed))) && (
             <div className="ai-plain" dangerouslySetInnerHTML={{ __html: formattedHTML }} />
           )}
-          {!loading&&originVariants.length===0&&(searchFailed||(mode==='international'&&!!originProduct&&Array.isArray(matches)&&matches.length===0&&similar.length===0))&&(
+          {!loading&&originVariants.length===0&&(searchFailed||(mode==='international'&&!!originProduct&&Array.isArray(matches)&&matches.length===0&&similar.length===0&&partial.length===0))&&(
             <div role="status" style={{marginTop:18,padding:'14px 16px',borderRadius:12,background:'#e6f4ef',border:'1px solid #b7e0d3',color:'#0f5f4a'}}>
               <strong style={{display:'block',marginBottom:4}}>{F(ui,'retryTitle',"Let's try that once more")}</strong>
               <span>{F(ui,'retryBody','Sometimes official sources are slow to answer, and a second attempt often finds more. Your search is still here, so you can try again in one tap.')}</span>
