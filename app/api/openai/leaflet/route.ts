@@ -3,7 +3,8 @@ export const maxDuration = 150;
 import { openaiFetch } from "@/app/lib/openaiClient";
 import { NextResponse } from "next/server";
 import {leafletIdentity,leafletIdentityMessages} from '@/app/lib/leaflet-identity';
-import {v3Enabled,leafletFromResearch,leafletFromDocument} from '@/app/lib/medicine-research';
+import {v3Enabled,leafletFromResearch,leafletFromDocument,getMedicineResearch,usableProfile} from '@/app/lib/medicine-research';
+import {strengthKey} from '@/app/lib/variant-identity';
 import {refreshAiConfig} from '@/app/lib/ai-config';
 import {claudePreviewEnabled} from '@/app/lib/claude-preview';
 
@@ -38,11 +39,24 @@ Fetch the official medicine leaflet for ${drugName} sold in ${originCountry}.
     // writtenInLanguage: the summary was written directly in the patient's language from the product's own official document, so no translation call follows.
     let writtenInLanguage=false;const started=Date.now();
     if(v3Enabled()&&process.env.ANTHROPIC_API_KEY&&typeof drugName==='string'&&typeof originCountry==='string'){
-      if(identity){
-        try{v3Text=await leafletFromDocument({identity,lang:language,deadline:started+55_000});writtenInLanguage=!!v3Text;}catch(e:any){console.error('[Leaflet document failed]',String(e?.message||'').slice(0,160));v3Text=null;}
+      // The Leaflet function sends a name (and perhaps a strength) but no chosen product. When that points to exactly
+      // one variant in the variant list, the same document method is used; nothing is guessed when it does not.
+      let documentIdentity:any=identity;
+      if(!documentIdentity){
+        try{
+          const listed=await getMedicineResearch(drugName,originCountry,started+45_000,'variants');
+          const typed=(String(drugDosage||'').match(/\d+(?:[.,]\d+)?\s*[a-zµμ%]+/gi)||[]).map(strengthKey);
+          const usable=listed.profiles.filter(usableProfile);
+          const fits=typed.length?usable.filter((p:any)=>p.apis.length===typed.length&&typed.every(t=>p.apis.some((a:any)=>strengthKey(a.strength)===t))):usable;
+          console.info('[Leaflet variant]',{listed:usable.length,typedStrengths:typed.length,fits:fits.length});
+          if(fits.length===1){const p:any=fits[0];documentIdentity={productName:p.product_name,country:originCountry,ingredients:p.apis.map((a:any)=>({name:a.name,strength:a.strength})),form:p.form,sources:p.sources};}
+        }catch(e:any){console.error('[Leaflet variant failed]',String(e?.message||'').slice(0,160));}
+      }
+      if(documentIdentity){
+        try{v3Text=await leafletFromDocument({identity:documentIdentity,lang:language,deadline:started+100_000});writtenInLanguage=!!v3Text;}catch(e:any){console.error('[Leaflet document failed]',String(e?.message||'').slice(0,160));v3Text=null;}
       }
       if(!v3Text){
-        try{v3Text=await leafletFromResearch({drugName,country:originCountry,identityMessages:leafletIdentityMessages(identity,drugDosage),deadline:started+90_000});}catch(e:any){console.error('[Leaflet v3 failed]',String(e?.message||'').slice(0,160));v3Text=null;}
+        try{v3Text=await leafletFromResearch({drugName,country:originCountry,identityMessages:leafletIdentityMessages(identity,drugDosage),deadline:started+140_000});}catch(e:any){console.error('[Leaflet v3 failed]',String(e?.message||'').slice(0,160));v3Text=null;}
       }
     }
     // Haiku only (owner decision 2026-12-04): when the summary cannot be prepared from official sources there is

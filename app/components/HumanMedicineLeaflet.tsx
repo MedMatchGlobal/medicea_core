@@ -7,14 +7,16 @@ function Body({text}:{text:string}) {
   return <div key={index}>{lines.map((line,i)=>/^[-•*]\s+|^\d+[.)]\s+/.test(line)?<ul key={i}><li>{line.replace(/^(?:[-•*]|\d+[.)])\s+/,'')}</li></ul>:<p key={i}>{line}</p>)}</div>;
  })}</>;
 }
-export default function HumanMedicineLeaflet({text,profile,headings={},officialSearchUrl}:{text:string;profile?:LeafletProfile;headings?:Record<string,string>;officialSearchUrl?:string}) {
+export default function HumanMedicineLeaflet({text,profile,headings={},officialSearchUrl,notConfirmedNote}:{text:string;profile?:LeafletProfile;headings?:Record<string,string>;officialSearchUrl?:string;notConfirmedNote?:string}) {
  const leaflet=parseReadableLeaflet(text,profile);
+ // A value that official sources did not confirm is never shown as the word "unknown".
+ const known=(v:unknown)=>!!v&&!['unknown','not confirmed','unspecified','not stated'].includes(String(v).trim().toLowerCase());
  const label=(key:string)=>headings[key]||key;
  return <div className="human-leaflet-content readable-leaflet">
   {leaflet.profile&&<section className="leaflet-product-facts" aria-label="Selected medicine composition">
    <h3>{label('Active Ingredients')} · {label('Strength')}</h3>
    <ul>{leaflet.profile.ingredients!.map(i=><li key={i.name}><strong>{i.name}:</strong> {i.strength}</li>)}</ul>
-   <p>{[leaflet.profile.form,leaflet.profile.route,leaflet.profile.release].filter(Boolean).join(' · ')}</p>
+   <p>{[leaflet.profile.form,leaflet.profile.route,leaflet.profile.release].filter(known).join(' · ')}{!known(leaflet.profile.route)&&!known(leaflet.profile.release)&&notConfirmedNote?` (${notConfirmedNote})`:''}</p>
   </section>}
   {leaflet.sections.map((s,i)=><section key={i}><h3>{label(s.key)}</h3><Body text={s.text}/></section>)}
   <section className="leaflet-price"><h3>Indicative retail price</h3><p>{leaflet.price}</p></section>

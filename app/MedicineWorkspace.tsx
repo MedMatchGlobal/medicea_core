@@ -26,6 +26,7 @@ import {parseEquivalentCandidates} from './lib/equivalent-results';
 import type {OriginVariant} from './lib/origin-variants';
 import {originChoiceCopy} from './i18n/origin-choice';
 import {originVerifyCopy} from './i18n/origin-verify';
+import {nearMatchCopy} from './i18n/near-match';
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -308,10 +309,12 @@ function bulletifyBlock(text: string) {
   return <p style={styles.p}>{capitalized}</p>;
 }
 
+// Language of the current page, kept for helpers outside the component (set on every render).
+let pageLang='en';
 function renderLeafletPretty(leafletText: string, t: UIStrings, profile?:LeafletProfile, officialSearchUrl?:string) {
   if (!leafletText) return null;
 
-  return <HumanMedicineLeaflet text={leafletText} profile={profile} officialSearchUrl={officialSearchUrl} headings={t.leafletHeadings as Record<string,string>||{}} />;
+  return <HumanMedicineLeaflet text={leafletText} profile={profile} officialSearchUrl={officialSearchUrl} headings={t.leafletHeadings as Record<string,string>||{}} notConfirmedNote={nearMatchCopy(pageLang).routeNotConfirmed} />;
 }
 
 const parseMatchesFromRawText = parseEquivalentCandidates;
@@ -362,6 +365,7 @@ function Home({ petMode = false, originVariantSelectionEnabled=false }: { petMod
   const [conditionGroups, setConditionGroups] = useState<Array<{ id: string; label: string; items: string[] }> | undefined>(undefined);
 
   const { lang, setLang } = useLanguage();
+  pageLang=lang;
   const router = useRouter();
   const pendingSavedSearch = useRef<SavedSearch | null>(null);
 
@@ -1174,7 +1178,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
       setViewLeaflet((p) => ({ ...p, [medicineName]: true }));
     } catch (error) {
       if(error instanceof MembershipAccessError)return;
-      setLeaflets((p) => ({ ...p, [medicineName]: F(ui, 'leafletFail', 'Failed to fetch leaflet.') }));
+      setLeaflets((p) => ({ ...p, [medicineName]: nearMatchCopy(lang).summaryUnavailable }));
       setViewLeaflet((p) => ({ ...p, [medicineName]: true }));
     } finally {
       setLeafletLoading((p) => ({ ...p, [medicineName]: false }));
@@ -1655,16 +1659,16 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
                           </span>
                         </button>
                         <a className="pill pill--blue pill-sm" href={officialMedicineLeafletSearch(medname,mode==='international'?targetCode||originCode:originCode)} target="_blank" rel="noopener noreferrer">{leafletActions(lang).official}</a>
-                      <button type="button" className="pill pill-sm" style={{background:'#fff',color:'#0f172a',border:'1px solid #94a3b8'}} aria-expanded={selectedMedicine === medname} onClick={() => setSelectedMedicine(selectedMedicine === medname ? null : medname)}>{selectedMedicine === medname ? 'Hide pharmacist helper' : 'Ask a pharmacist about this medicine'}</button>
+                      <button type="button" className="pill pill-sm" style={{background:'#fff',color:'#0f172a',border:'1px solid #94a3b8'}} aria-expanded={selectedMedicine === medname} onClick={() => setSelectedMedicine(selectedMedicine === medname ? null : medname)}>{selectedMedicine === medname ? nearMatchCopy(lang).hide : nearMatchCopy(lang).ask}</button>
                       </div>
                     {Array.isArray(m.otherPacks)&&m.otherPacks.length>0&&<div style={{fontSize:'.88rem',color:'#334155',margin:'8px 0 0'}}>
-                      <span style={{fontWeight:600}}>Other packs found for this brand:</span>
+                      <span style={{fontWeight:600}}>{nearMatchCopy(lang).otherPacks}:</span>
                       <ul style={{margin:'4px 0 0 18px',padding:0}}>{m.otherPacks.map((o:any,k:number)=><li key={k}>{String(o.name)}{o.product_identifier?.value?` (${String(o.product_identifier.value)})`:''}</li>)}</ul>
                     </div>}
                     {(mode==='international'||mode==='generic')&&m.marketStatus&&<p style={{fontSize:'.85rem',color:'#475569',margin:'8px 0 4px'}}>
-                      Listing: {m.marketStatus==='listed_as_marketed'?'Listed as marketed':m.marketStatus==='discontinued'?'Discontinued':'Unverified'} · Supply status: {m.legalStatus==='prescription-only'?'Prescription-only':m.legalStatus==='pharmacy-only'?'Pharmacy-only':m.legalStatus==='general-sale'?'General sale':'Unverified'}. Listing status does not confirm pharmacy stock.
+                      {nearMatchCopy(lang).listing}: {m.marketStatus==='listed_as_marketed'?nearMatchCopy(lang).marketed:m.marketStatus==='discontinued'?nearMatchCopy(lang).discontinued:nearMatchCopy(lang).unverified} · {nearMatchCopy(lang).supply}: {m.legalStatus==='prescription-only'?nearMatchCopy(lang).rx:m.legalStatus==='pharmacy-only'?nearMatchCopy(lang).pharmacy:m.legalStatus==='general-sale'?nearMatchCopy(lang).gsl:nearMatchCopy(lang).unverified}. {nearMatchCopy(lang).stockNote}
                     </p>}
-                    {mode==='international'&&<details style={{marginTop:6,fontSize:'.9rem'}}><summary style={{cursor:'pointer'}}>More details</summary>
+                    {mode==='international'&&<details style={{marginTop:6,fontSize:'.9rem'}}><summary style={{cursor:'pointer'}}>{nearMatchCopy(lang).more}</summary>
                     {mode==='international'&&Array.isArray(m.labellingDifferences)&&m.labellingDifferences.length>0&&<details><summary>Labelling differences reported by sources</summary><ul>{m.labellingDifferences.map((text:string,index:number)=><li key={index}>{text}</li>)}</ul></details>}
                     {mode==='international'&&<ExcipientComparison comparison={m.excipientComparison} />}
                     </details>}
@@ -1695,11 +1699,11 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
           {mode==='international'&&similar.length>0&&(
             <div className="similar-products" style={{marginTop:12}}>
               {matches.length===0&&<div role="alert" style={{background:'#fdecea',border:'2px solid #c0392b',borderRadius:10,padding:'12px 14px',marginBottom:12}}>
-                <strong style={{display:'block',color:'#9b1c1c',fontSize:'1.05rem'}}>No exact equivalent found in {(()=>{const c=(targetCode||'').trim();try{return c?new Intl.DisplayNames([lang],{type:'region'}).of(c)||c:'the destination country';}catch{return c||'the destination country';}})()}</strong>
-                <span style={{fontSize:'0.92rem'}}>We found no medicine with exactly the same active ingredients, strength and form. Below are the closest products we found. They are <strong>not equivalents</strong>: each one differs from your medicine in the way shown. Do not swap yours for any of them without asking a pharmacist or doctor.</span>
+                <strong style={{display:'block',color:'#9b1c1c',fontSize:'1.05rem'}}>{nearMatchCopy(lang).noExactIn.replace('{country}',(()=>{const c=(targetCode||'').trim();try{return c?new Intl.DisplayNames([lang],{type:'region'}).of(c)||c:c;}catch{return c;}})())}</strong>
+                <span style={{fontSize:'0.92rem'}}>{nearMatchCopy(lang).noExactBody}</span>
               </div>}
-              {matches.length>0&&<p style={{fontSize:'0.92rem',margin:'0 0 8px'}}>These contain the same active ingredient but differ in the way shown. Ask a pharmacist before choosing.</p>}
-              <h3 style={{fontSize:'1.05rem',margin:'0 0 8px'}}>{matches.length>0?'Same active ingredient, but not identical':'Closest matches found (not exact)'}</h3>
+              {matches.length>0&&<p style={{fontSize:'0.92rem',margin:'0 0 8px'}}>{nearMatchCopy(lang).differHint}</p>}
+              <h3 style={{fontSize:'1.05rem',margin:'0 0 8px'}}>{matches.length>0?nearMatchCopy(lang).sameNotIdentical:nearMatchCopy(lang).closest}</h3>
               {similar.map((item:any,index:number)=>{
                 const medname=item?.medicine_name||`Medicine ${index+1}`;
                 const shortName=String(medname).split(' — ')[0];
@@ -1709,7 +1713,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
                 const leafletText=leaflets[medname];const showLF=!!viewLeaflet[medname];const isLeafletLoading=!!leafletLoading[medname];
                 return (
                   <div key={medname+index} style={{border:'2px solid #d9a21b',background:'#fff8e1',borderRadius:10,padding:'12px 14px',marginBottom:10}}>
-                    <span style={{display:'inline-block',background:'#9b1c1c',color:'#fff',fontSize:'0.72rem',fontWeight:700,borderRadius:4,padding:'2px 6px',marginBottom:6}}>NOT AN EXACT MATCH</span>
+                    <span style={{display:'inline-block',background:'#9b1c1c',color:'#fff',fontSize:'0.72rem',fontWeight:700,borderRadius:4,padding:'2px 6px',marginBottom:6}}>{nearMatchCopy(lang).tag}</span>
                     <div style={{fontWeight:700}}>{shortName}</div>
                     <div style={{fontSize:'0.88rem',marginTop:4}}>{item.form}</div>
                     <ul style={{margin:'4px 0',paddingLeft:18,fontSize:'0.9rem'}}>
@@ -1719,12 +1723,12 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
                       })}
                     </ul>
                     <div style={{fontSize:'0.88rem',background:'#fff',border:'1px solid #e0c36a',borderRadius:6,padding:'6px 8px'}}>
-                      <strong>How it differs from your medicine</strong>
+                      <strong>{nearMatchCopy(lang).howDiffers}</strong>
                       <ul style={{margin:'4px 0 0',paddingLeft:18}}>
-                        {diffs.map((d,k)=><li key={k}>{d.label}: yours <strong>{d.yours}</strong>, this one <strong style={{color:'#9b1c1c'}}>{d.theirs}</strong></li>)}
+                        {diffs.map((d,k)=><li key={k}>{d.label}: {nearMatchCopy(lang).yours} <strong>{d.yours}</strong>, {nearMatchCopy(lang).thisOne} <strong style={{color:'#9b1c1c'}}>{d.theirs}</strong></li>)}
                       </ul>
                     </div>
-                    {strengthOnlyControlled&&<div style={{fontSize:'0.85rem',marginTop:6}}>This medicine needs a prescriber's advice before any change of strength. Do not swap it yourself.</div>}
+                    {strengthOnlyControlled&&<div style={{fontSize:'0.85rem',marginTop:6}}>{nearMatchCopy(lang).strengthControlled}</div>}
                     <div className="leaflet-actions" style={{marginTop:8}}>
                       <button type="button" aria-expanded={showLF} disabled={isLeafletLoading} className={`pill pill--blue pill-sm${isLeafletLoading?' pill--disabled':''}`}
                         onClick={()=>{if(!leafletText)handleFetchLeafletForMatch(medname,item);else setViewLeaflet(p=>({...p,[medname]:!p[medname]}));}}>
@@ -1744,7 +1748,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
 
           {mode==='international'&&partial.length>0&&(
             <div className="partial-products" style={{marginTop:12}}>
-              <h3 style={{fontSize:'1.05rem',margin:'0 0 8px'}}>Same active ingredients, except those shown</h3>
+              <h3 style={{fontSize:'1.05rem',margin:'0 0 8px'}}>{nearMatchCopy(lang).sameExcept}</h3>
               <p style={{fontSize:'0.92rem',margin:'0 0 8px'}}>These products share some of your medicine's active ingredients at the same strength but are missing one or have an extra one. They are <strong>not equivalents</strong>. Ask a pharmacist before choosing.</p>
               {partial.map((item:any,index:number)=>{
                 const medname=item?.medicine_name||`Medicine ${index+1}`;
@@ -1752,19 +1756,19 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
                 const diffs:any[]=Array.isArray(item.differenceDetail)?item.differenceDetail:[];
                 return (
                   <div key={'partial-'+medname+index} style={{border:'2px solid #d9a21b',background:'#fff8e1',borderRadius:10,padding:'12px 14px',marginBottom:10}}>
-                    <span style={{display:'inline-block',background:'#9b1c1c',color:'#fff',fontSize:'0.72rem',fontWeight:700,borderRadius:4,padding:'2px 6px',marginBottom:6}}>NOT AN EXACT MATCH</span>
+                    <span style={{display:'inline-block',background:'#9b1c1c',color:'#fff',fontSize:'0.72rem',fontWeight:700,borderRadius:4,padding:'2px 6px',marginBottom:6}}>{nearMatchCopy(lang).tag}</span>
                     <div style={{fontWeight:700}}>{shortName}</div>
                     <div style={{fontSize:'0.88rem',marginTop:4}}>{item.form}</div>
                     <ul style={{margin:'4px 0',paddingLeft:18,fontSize:'0.9rem'}}>
                       {(item.ingredients||[]).map((i:any,k:number)=><li key={k}>{i.name}: {String(i.strength).replace(/\s*per\s+\w+\s*$/i,'')}</li>)}
                     </ul>
                     <div style={{fontSize:'0.88rem',background:'#fff',border:'1px solid #e0c36a',borderRadius:6,padding:'6px 8px'}}>
-                      <strong>How it differs from your medicine</strong>
+                      <strong>{nearMatchCopy(lang).howDiffers}</strong>
                       <ul style={{margin:'4px 0 0',paddingLeft:18}}>
-                        {diffs.map((d,k)=>d.kind==='missing'?<li key={k}>Not in this product: <strong style={{color:'#9b1c1c'}}>{d.yours}</strong></li>:d.kind==='extra'?<li key={k}>Extra in this product: <strong style={{color:'#9b1c1c'}}>{d.theirs}</strong></li>:<li key={k}>{d.label}: yours <strong>{d.yours}</strong>, this one <strong style={{color:'#9b1c1c'}}>{d.theirs}</strong></li>)}
+                        {diffs.map((d,k)=>d.kind==='missing'?<li key={k}>{nearMatchCopy(lang).notIn}: <strong style={{color:'#9b1c1c'}}>{d.yours}</strong></li>:d.kind==='extra'?<li key={k}>{nearMatchCopy(lang).extraIn}: <strong style={{color:'#9b1c1c'}}>{d.theirs}</strong></li>:<li key={k}>{d.label}: {nearMatchCopy(lang).yours} <strong>{d.yours}</strong>, {nearMatchCopy(lang).thisOne} <strong style={{color:'#9b1c1c'}}>{d.theirs}</strong></li>)}
                       </ul>
                     </div>
-                    {item.controlled&&<div style={{fontSize:'0.85rem',marginTop:6}}>This product contains a controlled medicine. Do not swap it for yours without a prescriber's or pharmacist's advice.</div>}
+                    {item.controlled&&<div style={{fontSize:'0.85rem',marginTop:6}}>{nearMatchCopy(lang).controlled}</div>}
                   </div>
                 );
               })}

@@ -57,4 +57,11 @@ t('leaflet text is recovered when the JSON wrapper is broken',()=>{
  assert.ok(broken.split('\n').length>=10,'escapes not undone');assert.deepStrictEqual(m.leafletGaps(broken),[]);});
 t('bold or markdown headings are still recognised',()=>{
  assert.deepStrictEqual(m.leafletGaps('**Indications:**\n- a\n## Warnings\n- b\n**Contraindications**:\n- c\nSide Effects:\n- d\n__How to Use:__\n- e'),[]);});
+t('near-match wording exists in every app language',()=>{
+ const {execSync}=require('child_process');execSync("npx esbuild app/i18n/near-match.ts app/i18n/origin-verify.ts --format=cjs --outdir=/tmp/i18n-test",{stdio:'pipe'});
+ const nm=require('/tmp/i18n-test/near-match.js'),ov=require('/tmp/i18n-test/origin-verify.js');
+ assert.deepStrictEqual([...nm.NEAR_MATCH_LANGUAGES].sort(),[...ov.ORIGIN_VERIFY_LANGUAGES].sort());assert.strictEqual(nm.NEAR_MATCH_LANGUAGES.length,25);
+ for(const l of nm.NEAR_MATCH_LANGUAGES){const c=nm.nearMatchCopy(l);for(const k of nm.NEAR_MATCH_KEYS)assert.ok(typeof c[k]==='string'&&c[k].trim().length>1,l+' '+k);
+  assert.ok(c.noExactIn.includes('{country}'),l+' country placeholder');
+  if(l!=='en')assert.notStrictEqual(c.noExactBody,nm.nearMatchCopy('en').noExactBody,l+' not translated');}});
 console.log(`medicine-research: ${ok} passed, ${bad} failed`);process.exit(bad?1:0);
