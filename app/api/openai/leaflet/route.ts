@@ -4,6 +4,7 @@ import { openaiFetch } from "@/app/lib/openaiClient";
 import { NextResponse } from "next/server";
 import {leafletIdentity,leafletIdentityMessages} from '@/app/lib/leaflet-identity';
 import {v3Enabled,leafletFromResearch} from '@/app/lib/medicine-research';
+import {refreshAiConfig} from '@/app/lib/ai-config';
 
 const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
 
@@ -31,6 +32,8 @@ Fetch the official medicine leaflet for ${drugName} sold in ${originCountry}.
     // v3: write the leaflet from the research already saved for this medicine (Haiku, no web search).
     // Null means the saved information was deficient even after one targeted search: the original path below runs.
     let v3Text:string|null=null;
+    // Load the per-step model settings before the v3 path; without this the leaflet step silently used the main model.
+    await refreshAiConfig();
     if(v3Enabled()&&process.env.ANTHROPIC_API_KEY&&typeof drugName==='string'&&typeof originCountry==='string'){
       try{v3Text=await leafletFromResearch({drugName,country:originCountry,identityMessages:leafletIdentityMessages(identity,drugDosage),deadline:Date.now()+85_000});}catch(e:any){console.error('[Leaflet v3 failed]',String(e?.message||'').slice(0,160));v3Text=null;}
     }
