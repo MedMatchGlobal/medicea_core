@@ -1,0 +1,102 @@
+// READ-ONLY inspection of the medicea-catalogue database for the search-layer design.
+// Preview deployments only. Fixed, named SELECT queries: no SQL is accepted from the request.
+// Every query runs inside a READ ONLY transaction with a time limit. Nothing is written.
+import {NextResponse} from 'next/server';
+export const dynamic='force-dynamic';
+export const maxDuration=60;
+
+type Db={$transaction:(fn:(tx:any)=>Promise<any>,opts?:any)=>Promise<any>};
+let client:Db|undefined;
+async function db():Promise<Db>{
+ if(client)return client;
+ const raw=(process.env.MEDICEA_CATALOGUE_DATABASE_URL||'').trim().replace(/^['"]|['"]$/g,'');
+ let connection=raw;
+ try{const u=new URL(raw);
+  if(/^verify-/.test(u.searchParams.get('sslmode')||''))u.searchParams.set('sslmode','require');
+  for(const p of ['sslnegotiation','sslrootcert'])u.searchParams.delete(p);
+  if(u.port==='6432')u.searchParams.set('pgbouncer','true');
+  if(!u.searchParams.has('connection_limit'))u.searchParams.set('connection_limit','1');
+  connection=u.toString();}catch{}
+ const {PrismaClient}=await import('@prisma/client');
+ return client=new PrismaClient({datasources:{db:{url:connection}},log:['error']}) as unknown as Db;
+}
+
+const IT=`(SELECT snapshot_id FROM medicine_catalogue.source_snapshot WHERE market_code='IT' AND import_verified ORDER BY retrieved_at DESC LIMIT 1)`;
+const HEAD=`(SELECT release_sha256 FROM medicine_catalogue.dmd_feed_head LIMIT 1)`;
+const D=`upper(raw_fields->>'DESCRIZIONE')`;
+const UNIT=`(MG|G|MCG|MICROGRAMMI|NANOGRAMMI|ML|L|UI|U\\.I\\.|U|MUI|MEQ|MMOL|%|KBQ|MBQ|GBQ)`;
+const NUM=`[0-9]+([.,][0-9]+)*`;
+const START=`'^\\s*${NUM}\\s*${UNIT}([^A-Z]|$)'`;
+const ANY=`'(^|[^0-9A-Z])${NUM}\\s*${UNIT}([^A-Z]|$)'`;
+
+const CHECKS:Record<string,string[]>={
+ role:[`SELECT current_user AS role, current_database() AS database,
+   has_schema_privilege(current_user,'medicine_catalogue','CREATE') AS can_create_in_catalogue,
+   has_table_privilege(current_user,'medicine_catalogue.product','INSERT') AS can_insert,
+   has_table_privilege(current_user,'medicine_catalogue.product','UPDATE') AS can_update,
+   has_table_privilege(current_user,'medicine_catalogue.product','DELETE') AS can_delete,
+   has_database_privilege(current_user,current_database(),'CREATE') AS can_create_schema`],
+ snapshots:[`SELECT snapshot_id,market_code,dataset,source_effective_date::text,retrieved_at::text,import_verified FROM medicine_catalogue.source_snapshot WHERE market_code IN ('IT','GB') ORDER BY market_code,retrieved_at`,
+  `SELECT h.feed_name,r.release_id,r.release_version,r.publication_date::text,r.verified_at::text,r.record_counts FROM medicine_catalogue.dmd_feed_head h JOIN medicine_catalogue.dmd_release r USING(release_sha256)`],
+ it_counts:[`SELECT count(*)::int AS packs, count(DISTINCT product_key)::int AS product_groups,
+   count(DISTINCT raw_fields->>'PA_ASSOCIATI')::int AS distinct_substance_texts,
+   count(DISTINCT raw_fields->>'FORMA')::int AS distinct_forms,
+   count(*) FILTER (WHERE coalesce(raw_fields->>'PA_ASSOCIATI','')='')::int AS no_substance,
+   count(*) FILTER (WHERE coalesce(raw_fields->>'FORMA','')='')::int AS no_form,
+   count(*) FILTER (WHERE coalesce(raw_fields->>'LINK_FI','')='')::int AS no_leaflet_link,
+   count(*) FILTER (WHERE coalesce(raw_fields->>'LINK_RCP','')='')::int AS no_smpc_link,
+   count(*) FILTER (WHERE coalesce(raw_fields->>'CODICE_ATC','')='')::int AS no_atc,
+   count(*) FILTER (WHERE pack_key !~ '^[0-9]{9}$')::int AS aic_not_9_digits
+   FROM medicine_catalogue.pack WHERE snapshot_id=${IT}`,
+  `SELECT raw_fields->>'STATO_AMMINISTRATIVO' AS state, count(*)::int AS packs FROM medicine_catalogue.pack WHERE snapshot_id=${IT} GROUP BY 1 ORDER BY 2 DESC`],
+ it_separators:[`SELECT
+   count(*) FILTER (WHERE s LIKE '%/%')::int AS with_slash, count(*) FILTER (WHERE s LIKE '%;%')::int AS with_semicolon,
+   count(*) FILTER (WHERE s LIKE '%,%')::int AS with_comma, count(*) FILTER (WHERE s LIKE '%+%')::int AS with_plus,
+   count(*) FILTER (WHERE s LIKE '%|%')::int AS with_pipe, count(*) FILTER (WHERE s ~ ' E ')::int AS with_e,
+   count(*)::int AS distinct_texts
+   FROM (SELECT DISTINCT raw_fields->>'PA_ASSOCIATI' AS s FROM medicine_catalogue.pack WHERE snapshot_id=${IT}) t`,
+  `SELECT s, n FROM (SELECT raw_fields->>'PA_ASSOCIATI' AS s, count(*)::int AS n FROM medicine_catalogue.pack WHERE snapshot_id=${IT} GROUP BY 1) t WHERE s ~ '[/;,+|]' ORDER BY n DESC LIMIT 25`],
+ it_strength:[`SELECT count(*)::int AS packs,
+   count(*) FILTER (WHERE ${D} ~ ${START})::int AS strength_at_start,
+   count(*) FILTER (WHERE ${D} !~ ${START} AND ${D} ~ ${ANY})::int AS amount_elsewhere_only,
+   count(*) FILTER (WHERE ${D} !~ ${ANY})::int AS no_amount_with_unit
+   FROM medicine_catalogue.pack WHERE snapshot_id=${IT}`,
+  `SELECT (raw_fields->>'PA_ASSOCIATI' ~ '[/;,+|]') AS several_substances, count(*)::int AS packs,
+   count(*) FILTER (WHERE ${D} ~ ${START})::int AS strength_at_start
+   FROM medicine_catalogue.pack WHERE snapshot_id=${IT} GROUP BY 1`],
+ it_samples:[`SELECT pack_key, raw_fields->>'PA_ASSOCIATI' AS pa, raw_fields->>'FORMA' AS forma, raw_fields->>'DESCRIZIONE' AS descr FROM medicine_catalogue.pack WHERE snapshot_id=${IT} AND ${D} !~ ${START} ORDER BY md5(pack_key) LIMIT 30`,
+  `SELECT pack_key, raw_fields->>'PA_ASSOCIATI' AS pa, raw_fields->>'FORMA' AS forma, raw_fields->>'DESCRIZIONE' AS descr FROM medicine_catalogue.pack WHERE snapshot_id=${IT} AND raw_fields->>'PA_ASSOCIATI' ~ '[/;,+|]' ORDER BY md5(pack_key) LIMIT 25`,
+  `SELECT pack_key, raw_fields->>'DENOMINAZIONE' AS name, raw_fields->>'PA_ASSOCIATI' AS pa, raw_fields->>'FORMA' AS forma, raw_fields->>'DESCRIZIONE' AS descr FROM medicine_catalogue.pack WHERE snapshot_id=${IT} AND raw_fields->>'PA_ASSOCIATI' ILIKE 'ROSUVASTATINA%' AND raw_fields->>'PA_ASSOCIATI' !~ '[/;,+|]' ORDER BY pack_key LIMIT 20`],
+ it_forms:[`SELECT raw_fields->>'FORMA' AS forma, count(*)::int AS packs FROM medicine_catalogue.pack WHERE snapshot_id=${IT} GROUP BY 1 ORDER BY 2 DESC LIMIT 40`],
+ uk_kinds:[`SELECT record_kind, count(*)::int AS records FROM medicine_catalogue.dmd_versioned_record WHERE release_sha256=${HEAD} GROUP BY 1 ORDER BY 2 DESC`],
+ uk_shapes:[`SELECT DISTINCT ON (v.record_kind) v.record_kind, v.record_key, o.payload FROM medicine_catalogue.dmd_versioned_record v JOIN medicine_catalogue.dmd_record_object o USING(object_sha256)
+   WHERE v.release_sha256=${HEAD} AND v.record_kind IN ('actual_product','actual_pack','virtual_product','composition','product_form','product_route','substance','terminology','virtual_pack','therapeutic_moiety') ORDER BY v.record_kind, v.record_key`],
+ uk_coverage:[`WITH amp AS (SELECT o.payload->>'virtual_product_id' AS vp FROM medicine_catalogue.dmd_versioned_record v JOIN medicine_catalogue.dmd_record_object o USING(object_sha256) WHERE v.release_sha256=${HEAD} AND v.record_kind='actual_product'),
+   k AS (SELECT o.payload->>'virtual_product_id' AS vp, v.record_kind FROM medicine_catalogue.dmd_versioned_record v JOIN medicine_catalogue.dmd_record_object o USING(object_sha256) WHERE v.release_sha256=${HEAD} AND v.record_kind IN ('composition','product_form','product_route'))
+   SELECT count(*)::int AS actual_products,
+    count(*) FILTER (WHERE vp IN (SELECT vp FROM k WHERE record_kind='composition'))::int AS with_ingredient_rows,
+    count(*) FILTER (WHERE vp IN (SELECT vp FROM k WHERE record_kind='product_form'))::int AS with_form,
+    count(*) FILTER (WHERE vp IN (SELECT vp FROM k WHERE record_kind='product_route'))::int AS with_route FROM amp`],
+ size:[`SELECT pg_size_pretty(pg_database_size(current_database())) AS database_size`],
+};
+
+export async function GET(req:Request){
+ if(process.env.VERCEL_ENV!=='preview'||!process.env.MEDICEA_CATALOGUE_DATABASE_URL)return new NextResponse('Not found',{status:404});
+ const name=new URL(req.url).searchParams.get('check')||'';
+ const sqls=CHECKS[name];
+ if(!sqls)return NextResponse.json({checks:Object.keys(CHECKS)});
+ const started=Date.now();
+ try{
+  const d=await db();
+  const results=await d.$transaction(async(tx:any)=>{
+   await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY');
+   await tx.$executeRawUnsafe(`SET LOCAL statement_timeout='50s'`);
+   const out:any[]=[];
+   for(const sql of sqls)out.push(await tx.$queryRawUnsafe(sql));
+   return out;
+  },{timeout:55000,maxWait:8000});
+  return new NextResponse(JSON.stringify({check:name,ms:Date.now()-started,results},(_k,v)=>typeof v==='bigint'?v.toString():v),{headers:{'content-type':'application/json'}});
+ }catch(error:any){
+  return NextResponse.json({check:name,ms:Date.now()-started,error:String(error?.message||error).replace(/\S*:\/\/\S+/g,'<url>').slice(0,600)},{status:500});
+ }
+}
