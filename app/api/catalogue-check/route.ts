@@ -87,6 +87,27 @@ const CHECKS:Record<string,string[]>={
     count(*) FILTER (WHERE vp IN (SELECT vp FROM k WHERE record_kind='composition'))::int AS with_ingredient_rows,
     count(*) FILTER (WHERE vp IN (SELECT vp FROM k WHERE record_kind='product_form'))::int AS with_form,
     count(*) FILTER (WHERE vp IN (SELECT vp FROM k WHERE record_kind='product_route'))::int AS with_route FROM amp`],
+
+ // Round 2: Italian strength share once homeopathic products are separated, plus database size.
+ it_round2:[`WITH p AS (SELECT upper(regexp_replace(raw_fields->>'DESCRIZIONE','^[^0-9A-Za-z]+','')) AS d, raw_fields->>'CODICE_ATC' AS atc, raw_fields->>'TIPO_PROCEDURA' AS proc, raw_fields->>'PA_ASSOCIATI' AS pa FROM medicine_catalogue.pack WHERE snapshot_id=${IT}),
+   q AS (SELECT *, (d ~ '^([0-9]+ ?)?(CH|DH|LM|K|MK|CMK|XMK|DMK|LMK|CDMK|MMK|TM)([^A-Z]|$)' OR d ~ '^[0-9]+(CH|DH|LM|K|MK)([^A-Z]|$)') AS dilution,
+     (d ~ '^${NUM}\\s*${UNIT}([^A-Z]|$)') AS s_start,
+     (d ~ '^${NUM}\\s*(/\\s*${NUM}\\s*)+${UNIT}([^A-Z]|$)') AS s_shared_unit,
+     (d ~ '(^|[^0-9A-Z])${NUM}\\s*${UNIT}([^A-Z]|$)') AS s_any FROM p)
+   SELECT count(*)::int AS packs,
+    count(*) FILTER (WHERE dilution)::int AS homeopathic_dilution,
+    count(*) FILTER (WHERE NOT dilution)::int AS other,
+    count(*) FILTER (WHERE NOT dilution AND (s_start OR s_shared_unit))::int AS other_strength_at_start,
+    count(*) FILTER (WHERE NOT dilution AND NOT (s_start OR s_shared_unit) AND s_any)::int AS other_amount_elsewhere,
+    count(*) FILTER (WHERE NOT dilution AND NOT s_any)::int AS other_no_amount,
+    count(*) FILTER (WHERE pa='N.D.')::int AS substance_not_declared FROM q`,
+  `SELECT raw_fields->>'TIPO_PROCEDURA' AS procedure, count(*)::int AS packs FROM medicine_catalogue.pack WHERE snapshot_id=${IT} GROUP BY 1 ORDER BY 2 DESC`,
+  `SELECT left(raw_fields->>'CODICE_ATC',1) AS atc_first, count(*)::int AS packs FROM medicine_catalogue.pack WHERE snapshot_id=${IT} GROUP BY 1 ORDER BY 2 DESC LIMIT 20`,
+  `SELECT pack_key, raw_fields->>'PA_ASSOCIATI' AS pa, raw_fields->>'CODICE_ATC' AS atc, raw_fields->>'DESCRIZIONE' AS descr FROM medicine_catalogue.pack p WHERE snapshot_id=${IT}
+    AND upper(regexp_replace(raw_fields->>'DESCRIZIONE','^[^0-9A-Za-z]+','')) !~ '^([0-9]+ ?)?(CH|DH|LM|K|MK|CMK|XMK|DMK|LMK|CDMK|MMK|TM)([^A-Z]|$)'
+    AND upper(regexp_replace(raw_fields->>'DESCRIZIONE','^[^0-9A-Za-z]+','')) !~ '^${NUM}\\s*(/\\s*${NUM}\\s*)*${UNIT}([^A-Z]|$)' ORDER BY md5(pack_key) LIMIT 40`,
+  `SELECT pg_size_pretty(pg_database_size(current_database())) AS database_size,
+    (SELECT pg_size_pretty(sum(pg_total_relation_size(c.oid))) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='medicine_catalogue' AND c.relname='pack') AS pack_table_size`],
  size:[`SELECT pg_size_pretty(pg_database_size(current_database())) AS database_size`],
 };
 
