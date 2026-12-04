@@ -168,21 +168,26 @@ const keySections=['Indications','Warnings','Contraindications','Side Effects','
 export function leafletGaps(text:string):string[]{
  const lines=String(text||'').split('\n');const found:Record<string,string[]>={};let current='';
  for(const line of lines){
-  const heading=keySections.find(h=>new RegExp('^\\s*(?:#+\\s*)?\\**'+h+'\\**\\s*:?\\s*$','i').test(line));
+  const bare=line.replace(/[#*_:]/g,'').trim().toLowerCase();
+  const heading=keySections.find(h=>h.toLowerCase()===bare);
   if(heading){current=heading;found[current]=[];continue;}
-  if(/^\s*(?:#+\s*)?\**[A-Z][A-Za-z ]+\**\s*:?\s*$/.test(line)&&!/^\s*[-*•]/.test(line)){current='';continue;}
+  if(/^[A-Z][A-Za-z ]+$/.test(line.replace(/[#*_:]/g,'').trim())&&!/^\s*[-•]|^\s*\*\s/.test(line)){current='';continue;}
   if(current&&line.trim())found[current].push(line);
  }
  const empty=(body:string[])=>!body.length||body.every(l=>/(?:unavailable|not (?:found|available|stated|specified|confirmed)|no information)/i.test(l));
  return keySections.filter(h=>empty(found[h]||[]));
 }
 const fromTextPreamble=`You have no web access in this task. Write the summary ONLY from the research text and source list in the user message instead of searching or fetching. Where the text does not state something, mark it unavailable; never add facts from memory. For Indicative Retail Price use only a price stated in the research text, otherwise write Price unavailable. List under Sources only URLs from the source list.\n`;
-function parseLeaflet(text:string):string{
+export function parseLeaflet(text:string):string{
  const candidate=text.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');
  try{const v=JSON.parse(candidate);if(v&&typeof v.leaflet_text==='string')return v.leaflet_text.trim();}catch{}
  const m=candidate.match(/"leaflet_text"\s*:\s*"([\s\S]*)"\s*}\s*$/);
  if(m)try{return JSON.parse('"'+m[1]+'"').trim();}catch{}
- return candidate;
+ // Not valid JSON (an unescaped quote or a cut-off ending): take the text after the key and undo the escapes by hand,
+ // so the headings are on their own lines again.
+ const k=candidate.search(/"leaflet_text"\s*:\s*"/);
+ const body=k>=0?candidate.slice(k).replace(/^"leaflet_text"\s*:\s*"/,'').replace(/"\s*}?\s*$/,''):candidate;
+ return body.replace(/\\n/g,'\n').replace(/\\t/g,' ').replace(/\\"/g,'"').replace(/\\\\/g,'\\').trim();
 }
 export async function leafletFromResearch(opts:{drugName:string;country:string;identityMessages:any[];deadline:number}):Promise<string|null>{
  const write=async(record:ResearchRecord)=>{
@@ -268,7 +273,7 @@ export async function leafletFromDocument(opts:{identity:LeafletIdentity;lang:st
  ],opts.deadline,8000,'leaflet');
  const text=parseLeaflet(raw);
  const gaps=leafletGaps(text);
- console.info('[Leaflet document]',{written:true,lang,gaps});
+ console.info('[Leaflet document]',{written:true,lang,gaps,lines:text.split('\n').length,jsonOk:(()=>{try{JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));return true;}catch{return false;}})()});
  if(!text||gaps.length>=3)return null;
  await writeMedicineResearch('leaflet '+lang+': '+key,id.country,[],{text,retrieved:record.retrieved,opened:record.opened,structured:null,tier:'haiku',updated:new Date().toISOString()});
  return text;

@@ -51,4 +51,10 @@ t('same variant gives the same document key whatever the wording',()=>{
  const b={...a,form:'film coated tablet',ingredients:[{name:'rosuvastatin',strength:'20mg'}]};
  assert.strictEqual(m.leafletDocumentKey(a),m.leafletDocumentKey(b));
  assert.notStrictEqual(m.leafletDocumentKey(a),m.leafletDocumentKey({...a,ingredients:[{name:'Rosuvastatin',strength:'10 mg'}]}));});
+t('leaflet text is recovered when the JSON wrapper is broken',()=>{
+ const good=m.parseLeaflet('{"leaflet_text":"Indications:\\n- pain\\nWarnings:\\n- x"}');assert.strictEqual(good.split('\n').length,4);
+ const broken=m.parseLeaflet('{"leaflet_text":"Indications:\\n- the "20" tablet\\nWarnings:\\n- x\\nContraindications:\\n- y\\nSide Effects:\\n- z\\nHow to Use:\\n- take');
+ assert.ok(broken.split('\n').length>=10,'escapes not undone');assert.deepStrictEqual(m.leafletGaps(broken),[]);});
+t('bold or markdown headings are still recognised',()=>{
+ assert.deepStrictEqual(m.leafletGaps('**Indications:**\n- a\n## Warnings\n- b\n**Contraindications**:\n- c\nSide Effects:\n- d\n__How to Use:__\n- e'),[]);});
 console.log(`medicine-research: ${ok} passed, ${bad} failed`);process.exit(bad?1:0);
