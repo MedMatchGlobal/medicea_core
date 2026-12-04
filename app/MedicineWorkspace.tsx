@@ -1516,7 +1516,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
                 <a className="pill pill--blue pill-sm" href={officialMedicineLeafletSearch(originProduct?.name||selectedDrug,originCode)} target="_blank" rel="noopener noreferrer">{leafletActions(lang).official}</a>
               </div>
               <p>Summary of the selected product information. Check the official leaflet and confirm suitability with a pharmacist.</p>
-              {leafletChecked&&<p className="search-note">{nearMatchCopy(lang).checkedOn.replace('{date}',new Date(leafletChecked).toLocaleDateString(lang))}</p>}
+              {leafletChecked&&<p className="search-note">{nearMatchCopy(lang).checkedOn.replace('{date}',new Date(leafletChecked).toLocaleDateString(lang,{day:'numeric',month:'long',year:'numeric'}))}</p>}
               {originLeafletVisible && renderLeafletPretty(extractLeafletText(leafletRaw), t, originProduct||undefined,officialMedicineLeafletSearch(originProduct?.name||selectedDrug,originCode))}
             </div>
           )}

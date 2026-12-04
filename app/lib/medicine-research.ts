@@ -285,11 +285,11 @@ export async function leafletFromDocument(opts:{identity:LeafletIdentity;lang:st
 
 
 // ---- Freshness check (owner-approved 2026-12-04) ----
-// Saved documents do not expire. When one is used and its last check is more than two days old, the saved link is
+// Saved documents do not expire. When one is used and its last check is more than 30 days old (owner decision), the saved link is
 // opened again in the background. Code compares the text: unchanged -> new check date; changed and still stating the
 // exact variant -> the document is replaced, the previous text is kept, and the leaflets written from it are removed
 // so they are rewritten; unreachable -> nothing changes and the entry keeps its last check date.
-const KEEP_DAYS=3650,CHECK_AFTER_MS=2*24*3600_000,RETRY_AFTER_MS=6*3600_000;
+const KEEP_DAYS=3650,CHECK_AFTER_MS=30*24*3600_000,RETRY_AFTER_MS=24*3600_000;
 const sameText=(a:string,b:string)=>a.replace(/\s+/g,' ').trim()===b.replace(/\s+/g,' ').trim();
 // Check prompt wording approved by the owner on 2026-12-04.
 export const freshnessCheckInstruction=(name:string,country:string)=>

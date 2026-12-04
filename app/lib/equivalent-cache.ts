@@ -9,7 +9,7 @@ type Db={$queryRawUnsafe:(sql:string,...values:unknown[])=>Promise<any>;$execute
 let client:Db|undefined,schemaReady=false,override:Db|undefined;
 export function setResultCacheClientForTests(db:Db|undefined){override=db;schemaReady=false;}
 export const resultCacheEnabled=()=>!!override||!!process.env.MEDICEA_RESULT_CACHE_DATABASE_URL;
-const days=()=>{const n=Number(process.env.MEDICEA_RESULT_CACHE_DAYS);return Number.isFinite(n)&&n>0?n:30;};
+const days=()=>{const n=Number(process.env.MEDICEA_RESULT_CACHE_DAYS);return Number.isFinite(n)&&n>0?n:180;};
 async function db():Promise<Db>{
  if(override)return override;
  const url=process.env.MEDICEA_RESULT_CACHE_DATABASE_URL;

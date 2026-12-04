@@ -553,7 +553,9 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
   for(const p of unique){const k=identityName(p.name)||norm(p.name);brandRows.set(k,[...(brandRows.get(k)||[]),p]);}
   const matches=[...brandRows.values()].map(group=>{
    const lead=group.find(p=>productIdentifierOf(p)&&supplierOf(p))||group.find(p=>supplierOf(p))||group[0];
-   const others=group.filter(p=>p!==lead);
+   // A second record of the same pack (same identifier or same name as the row itself) is not listed again.
+   const leadId=productIdentifierOf(lead)?.value;
+   const others=group.filter(p=>p!==lead&&norm(p.name)!==norm(lead.name)&&!(leadId&&productIdentifierOf(p)?.value===leadId));
    return {...toMatch(lead),...(others.length?{otherPacks:others.slice(0,12).map(o=>({name:String(o.name).slice(0,250),...(productIdentifierOf(o)?{product_identifier:productIdentifierOf(o)}:{})}))}:{})};
   });
   if(claude&&resultCacheEnabled())await writeResultCache(cacheKey,String(targetCountry),freshVerified.filter(p=>sameProductComposition(origin,p)));
