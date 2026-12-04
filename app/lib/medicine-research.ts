@@ -5,6 +5,7 @@
 //   Haiku research  ->  Haiku research aimed at the gaps  ->  Sonnet research aimed at the gaps.
 // Nothing is inferred: every profile field must be stated in text that came from a retrieved source.
 import {claudeResearchText,claudeStructure,claudeWriteFromText} from './claude-preview';
+import {sameVariant,ingredientKey} from './variant-identity';
 import {aiConfig} from './ai-config';
 import {readMedicineResearch,writeMedicineResearch} from './equivalent-cache';
 import {standardFieldsInstruction} from './equivalence-research-prompt';
@@ -115,18 +116,12 @@ export function toOriginReply(profiles:any[],structured:any){
 // Verification of the variant the patient chose, from data already retrieved. Returns a document-style
 // profile for the existing verification code (which still checks it against the selection), or null.
 export function matchProfile(profiles:any[],selection:any){
- const key=(v:unknown)=>norm(v).replace(/[^\p{L}\p{N}]/gu,'');
- const amount=(v:unknown)=>norm(v).replace(/\s+/g,'').replace(/(?:per|\/)(?:tablet|capsule|unit)$/,'');
- const sel=Array.isArray(selection?.ingredients)?selection.ingredients:[];
- const selNames=sel.map((i:any)=>key(i.name)).sort().join(',');
- // Strengths decide: a 5 mg and a 20 mg tablet of the same name are different variants.
- const sameStrengths=(p:any)=>sel.length>0&&sel.every((i:any)=>p.apis.some((a:any)=>key(a.name)===key(i.name)&&amount(a.strength)===amount(i.strength)))&&p.apis.length===sel.length;
- const sameForm=(p:any)=>key(p.form)===key(selection?.form);
- const sameName=(p:any)=>key(p.product_name)===key(selection?.name);
- return profiles.find(p=>sameName(p)&&sameStrengths(p)&&sameForm(p))
-  ||profiles.find(p=>sameStrengths(p)&&sameForm(p))
-  ||profiles.find(p=>sameStrengths(p)&&p.apis.map((a:any)=>key(a.name)).sort().join(',')===selNames)
-  ||(sel.length===0?profiles.find(p=>sameName(p)):undefined);
+ // Identity comes from the shared variant rule (strengths + form + compatible route); never the "nearest".
+ const sel={name:selection?.name,form:selection?.form,route:selection?.route,ingredients:Array.isArray(selection?.ingredients)?selection.ingredients:[]};
+ const asVariant=(p:any)=>({name:p.product_name,form:p.form,route:p.route,ingredients:p.apis});
+ if(sel.ingredients.length===0)return profiles.find(p=>ingredientKey(p.product_name)===ingredientKey(sel.name));
+ const same=profiles.filter(p=>sameVariant(asVariant(p),sel));
+ return same.find(p=>ingredientKey(p.product_name)===ingredientKey(sel.name))||same[0];
 }
 export function documentProfile(p:any,leaflets:string[]){
  const stated=(ok:boolean)=>ok?'stated':'not_stated';

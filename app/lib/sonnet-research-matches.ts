@@ -1,4 +1,5 @@
 import {resultCacheEnabled,resultCacheKey,productCacheKey,readResultCache,writeResultCache} from './equivalent-cache';
+import {variantKey,formKey as identityFormKey} from './variant-identity';
 import {claudePreviewEnabled,claudeResearch,claudeResearchText,claudeStructure} from './claude-preview';
 import {reviewedComparisonProfile,reviewedCompositionEvidence} from './reviewed-composition';
 import {supplierOf,productIdentifierOf,presentationQuery,catalogueSupplierAgrees,deduplicatePresentations} from './product-presentations';
@@ -308,8 +309,8 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
    }));
    if(unconfirmed.length)console.info('[Medicine origin rejected]',{count:unconfirmed.length,reasons:['INCOMPLETE_SELECTION_PROFILE'],profiles:unconfirmed.map((u:any)=>({name:String(u.name).slice(0,80),form:u.form,route:u.route,ingredients:Array.isArray(u.ingredients)?u.ingredients.length:0,missing:u.missingFields,sources:Array.isArray(u.sources)?u.sources.length:0}))});
    // One selectable option represents each distinct API, strength, form and route profile.
-   const originFormKey=(value:string)=>{const form=norm(value).replace(/-/g,' ').replace(/\btablets\b/g,'tablet').replace(/\bcapsules\b/g,'capsule');return /^(?:soluble|effervescent) tablet$/.test(form)?'effervescent/soluble tablet':form;};
-   const profileKey=(p:Product)=>p.ingredients.map(i=>norm(i.name).replace(/\b(?:hemi|mono|di|tri|tetra)?hydrate\b/g,'').trim()+'|'+norm(i.strength).replace(/\s+(?:per|\/)\s*(?:effervescent\s+)?tablet$/i,'').replace(/\s+/g,'')).sort().join(';')+'|'+originFormKey(p.form)+'|'+norm(p.route);
+   const originFormKey=(value:string)=>identityFormKey(value);
+   const profileKey=(p:Product)=>variantKey(p);
    const grouped=new Map<string,Product>();
    for(const product of all){
     const key=(brandQuery?norm(product.name)+'|':'')+profileKey(product),prior=grouped.get(key);
@@ -322,7 +323,7 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
    // missing fields is selectable but PENDING. It never launches a leaflet or equivalence;
    // the selected one is verified from its official documents first. Nothing is inferred.
    // Strength-aware: a confirmed 5 mg tablet must not hide the 10, 20 and 40 mg tablets of the same name.
-   const pendingKey=(x:any)=>norm(x.name)+'|'+(Array.isArray(x.ingredients)?x.ingredients.map((i:any)=>norm(i.name)+'|'+norm(i.strength).replace(/\s+/g,'')).sort().join(';'):'')+'|'+originFormKey(String(x.form));
+   const pendingKey=(x:any)=>variantKey(x,{brand:true});
    const confirmedKeys=new Set(products.map(p=>pendingKey(p)));
    const pendingSeen=new Set<string>();
    const pending=identifyOnly&&claude&&!vetSpecies?unconfirmed.filter((u:any)=>plain(u.name,250)&&u.name!=='Unconfirmed medicine profile'&&Array.isArray(u.sources)&&u.sources.length&&!confirmedKeys.has(pendingKey(u))&&(pendingSeen.has(pendingKey(u))?false:(pendingSeen.add(pendingKey(u)),true))).slice(0,12).map((u:any)=>({name:u.name,country:originCountry,form:u.form,route:u.route,release:'unknown',ingredients:u.ingredients,sources:u.sources,pending:true,missingFields:u.missingFields,token:issueOriginSelection({name:u.name,country:originCountry,form:u.form,route:u.route,release:'unknown',species:[],complete:false,generic:!brandQuery,ingredients:u.ingredients,sources:u.sources,lookup:'original',pending:true} as any,drugName)})):[];

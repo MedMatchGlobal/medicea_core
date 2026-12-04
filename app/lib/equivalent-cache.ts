@@ -101,7 +101,7 @@ export async function writeMedicineResearch(name:string,country:string,aliases:s
    const main=medicineResearchKey(name,country);
    await d.$executeRawUnsafe(`INSERT INTO medicea_cache.medicine_research(research_key,alias_of,payload) VALUES($1,NULL,$2::jsonb) ON CONFLICT(research_key) DO UPDATE SET alias_of=NULL,payload=EXCLUDED.payload,updated=now()`,main,JSON.stringify(payload));
    for(const alias of [...new Set(aliases.filter(Boolean))].slice(0,12)){const key=medicineResearchKey(alias,country);if(key===main)continue;
-    await d.$executeRawUnsafe(`INSERT INTO medicea_cache.medicine_research(research_key,alias_of,payload) VALUES($1,$2,NULL) ON CONFLICT(research_key) DO UPDATE SET alias_of=EXCLUDED.alias_of,payload=NULL,updated=now()`,key,main);}
+    await d.$executeRawUnsafe(`INSERT INTO medicea_cache.medicine_research(research_key,alias_of,payload) VALUES($1,$2,NULL) ON CONFLICT(research_key) DO UPDATE SET alias_of=EXCLUDED.alias_of,updated=now() WHERE medicea_cache.medicine_research.payload IS NULL`,key,main);}
    return true;
   })(),8000,false).then(done=>console.info('[Research cache] write',{saved:done,aliases:aliases.length}));
  }catch(error:any){console.warn('[Research cache write failed]',String(error?.message||'').replace(/\S*:\/\/\S+/g,'<url>').slice(0,120));}
