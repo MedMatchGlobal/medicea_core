@@ -1,0 +1,153 @@
+// One-off vocabulary mapping for the medicea search layer (schema medicea_search).
+// Maps each DISTINCT source term (substance name, form, route, legal-status wording) to the app's standard
+// English lists, once, on Haiku, in two independent passes. Terms where the passes disagree are left for review.
+// AI is never called per product or per search. Preview deployments only; no SQL or prompt text is accepted from the request.
+import {NextResponse} from 'next/server';
+export const dynamic='force-dynamic';
+export const maxDuration=300;
+
+const MODEL='claude-haiku-5-5';
+const S='medicea_search';
+const FORMS=['tablet','effervescent tablet','dispersible tablet','orodispersible tablet','chewable tablet','sublingual tablet','buccal tablet','capsule','chewable capsule','powder','effervescent powder','granules','oral solution','oral suspension','oral drops','syrup','oral spray','solution for injection','powder for injection','concentrate for infusion','cream','ointment','gel','lotion','eye drops','ear drops','nasal spray','inhaler','suppository','transdermal patch','lozenge','other'];
+const ROUTES=['oral','sublingual','buccal','topical','transdermal','ophthalmic','otic','nasal','inhalation','rectal','vaginal','intravenous','intramuscular','subcutaneous','other'];
+const RELEASES=['immediate','prolonged','delayed','modified','unknown'];
+const LEGAL=['over-the-counter','pharmacy-only','prescription-only','not stated'];
+
+type Db={$transaction:(fn:(tx:any)=>Promise<any>,opts?:any)=>Promise<any>;$queryRawUnsafe:(sql:string,...v:unknown[])=>Promise<any>;$executeRawUnsafe:(sql:string,...v:unknown[])=>Promise<any>};
+let client:Db|undefined;
+function tidy(v:string):string{const m=v.match(/postgres(?:ql)?:\/\/[^\s'"]+/);if(m)return m[0];return /^[^\s:@\/]+:[^\s@]+@[^\s\/]+/.test(v)?'postgresql://'+v:v;}
+async function db():Promise<Db>{
+ if(client)return client;
+ let connection=tidy((process.env.MEDICEA_SEARCH_LAYER_DATABASE_URL||'').trim().replace(/^['"]|['"]$/g,''));
+ try{const u=new URL(connection);
+  if(/^verify-/.test(u.searchParams.get('sslmode')||''))u.searchParams.set('sslmode','require');
+  for(const p of ['sslnegotiation','sslrootcert'])u.searchParams.delete(p);
+  if(u.port==='6432')u.searchParams.set('pgbouncer','true');
+  if(!u.searchParams.has('connection_limit'))u.searchParams.set('connection_limit','1');
+  connection=u.toString();}catch{}
+ const {PrismaClient}=await import('@prisma/client');
+ return client=new PrismaClient({datasources:{db:{url:connection}},log:['error']}) as unknown as Db;
+}
+
+// ---- The instructions given to Haiku. Two differently worded versions per kind (pass a and pass b). ----
+const COMMON=`You receive a JSON list of numbered terms copied from an official medicines register. Reply with ONLY a JSON array, one object per term, in the same order, each with the term's number as "n". Do not add commentary. If you are not sure about a term, set "sure" to false; never guess.`;
+const PROMPTS:Record<string,{a:string;b:string}>={
+ substance:{
+  a:`${COMMON}\nEach term is the name of an active substance as written in the register (it may be in Italian or English, in capitals, and may include a salt, ester or hydrate).\nFor each term return: "inn" = the English international non-proprietary name of the active moiety, lowercase, WITHOUT any salt, ester or hydrate (for example "codeine" for "CODEINA FOSFATO", "amoxicillin" for "Amoxicillin trihydrate"); "salt" = the English name of the salt, ester or counter-ion part without hydration (for example "phosphate", "hydrochloride", "sodium", "propionate"), or null when the term names none; "kind" = "chemical", "biological", "herbal", "vaccine", "mixture" or "other"; "sure" = true or false.\nIf the term is not a single identifiable substance, give its plain English name in "inn", set "salt" to null and "kind" accordingly. If you do not recognise the term, set "inn" to null and "sure" to false.`,
+  b:`${COMMON}\nYou are standardising pharmaceutical substance names. First translate the term into its full English pharmacopoeial name, then separate the base active substance from any salt/ester.\nReturn for each: "english" = the full English name including any salt or ester; "inn" = the base active substance only, as an English INN in lowercase, with no salt, ester or water of hydration; "salt" = only the salt/ester/counter-ion word(s) in English, lowercase, no hydration, or null if there is none; "kind" = "chemical", "biological", "herbal", "vaccine", "mixture" or "other"; "sure" = true/false.\nUnrecognised term: "inn" null, "sure" false. Never invent a substance.`},
+ form:{
+  a:`${COMMON}\nEach term is a pharmaceutical form as written in the register (Italian or English).\nReturn: "form" = exactly one of ${JSON.stringify(FORMS)}. Ignore coating (film-coated, sugar-coated and gastro-resistant tablets are "tablet"; hard and soft capsules are "capsule"). Effervescent or soluble tablets are "effervescent tablet". Use "other" when none fits.\n"release" = one of ${JSON.stringify(RELEASES)}: use "prolonged", "delayed" (gastro-resistant / enteric) or "modified" ONLY when the term itself says so; use "immediate" only if the term itself says so; otherwise "unknown".\n"route" = one of ${JSON.stringify(ROUTES)} ONLY when the term itself names the route or site of use (for example "nasal spray" -> "nasal", "eye drops" -> "ophthalmic", "oral solution" -> "oral", "solution for intravenous infusion" -> "intravenous"); otherwise null. A plain tablet, capsule, cream or "solution for injection" names no route: null.\n"sure" = true/false.`,
+  b:`${COMMON}\nClassify each dose-form term. Translate it to English in "english". Then choose "form" from this closed list only: ${JSON.stringify(FORMS)} (coatings are ignored: any coated or gastro-resistant tablet is "tablet"; any hard/soft capsule is "capsule"; soluble/effervescent tablets are "effervescent tablet"; nothing suitable -> "other").\n"release": one of ${JSON.stringify(RELEASES)}. Only what the wording states: prolonged/extended/sustained -> "prolonged"; gastro-resistant/enteric/delayed -> "delayed"; modified -> "modified"; explicitly immediate -> "immediate"; no statement -> "unknown".\n"route": one of ${JSON.stringify(ROUTES)} only if the wording itself names where or how it is given (oral, nasal, eye, ear, rectal, vaginal, cutaneous -> "topical", intravenous, intramuscular, subcutaneous, inhalation, sublingual, buccal, transdermal); if the wording names no route, null. Do not deduce a route from the type of form.\n"sure": true/false.`},
+ route:{
+  a:`${COMMON}\nEach term is a route of administration as written in the register. Return "route" = exactly one of ${JSON.stringify(ROUTES)} ("cutaneous" is "topical"; "ocular" is "ophthalmic"; "auricular" is "otic"; anything not in the list is "other"), and "sure" = true/false.`,
+  b:`${COMMON}\nMap each administration-route term to the closest entry of this closed list and nothing else: ${JSON.stringify(ROUTES)}. Skin application -> "topical"; eye -> "ophthalmic"; ear -> "otic"; by mouth -> "oral"; inhaled -> "inhalation". If no entry is the same route, use "other". Return "route" and "sure" (true/false).`},
+ legal:{
+  a:`${COMMON}\nEach term is the supply (legal) status of a medicine as written in an official register (Italian or English).\nReturn "legal" = exactly one of ${JSON.stringify(LEGAL)}: "over-the-counter" = no prescription needed and may be sold on open sale / self-selection (UK "GSL"; Italian "da banco", OTC); "pharmacy-only" = no prescription needed but supplied only by or under a pharmacist (UK "P"; Italian "non soggetti a prescrizione medica ma non da banco", SOP); "prescription-only" = any kind of medical prescription is required, including restricted, hospital-only or specialist prescriptions (UK "POM"); "not stated" = the term does not say. Return "sure" = true/false.`,
+  b:`${COMMON}\nDecide, from the wording alone, how each medicine supply class may be obtained. "legal" must be one of ${JSON.stringify(LEGAL)}. A class needing any medical prescription (ordinary, repeatable, non-repeatable, restricted, special, hospital or specialist use) is "prescription-only". A class needing no prescription and allowed on general/open sale is "over-the-counter". A class needing no prescription but available only through a pharmacist is "pharmacy-only". Wording that gives no supply class is "not stated". Also return "sure" (true/false).`},
+};
+const BATCH:Record<string,{a:number;b:number}>={substance:{a:60,b:45},form:{a:50,b:35},route:{a:40,b:30},legal:{a:20,b:15}};
+
+function clean(kind:string,o:any):any|null{
+ const low=(v:any)=>typeof v==='string'&&v.trim()?v.trim().toLowerCase().replace(/\s+/g,' '):null;
+ if(!o||typeof o!=='object')return null;
+ const sure=o.sure!==false;
+ if(kind==='substance'){const inn=low(o.inn);return {inn,salt:low(o.salt),kind:low(o.kind),english:low(o.english),sure:sure&&!!inn};}
+ if(kind==='form'){const form=low(o.form),release=low(o.release)||'unknown',route=low(o.route);
+  if(!form||!FORMS.includes(form)||!RELEASES.includes(release)||(route&&!ROUTES.includes(route)))return null;
+  return {form,release,route,english:low(o.english),sure};}
+ if(kind==='route'){const route=low(o.route);return route&&ROUTES.includes(route)?{route,sure}:null;}
+ if(kind==='legal'){const legal=low(o.legal);return legal&&LEGAL.includes(legal)?{legal,sure}:null;}
+ return null;
+}
+const KEY:Record<string,(x:any)=>string>={substance:x=>`${x.inn}|${x.salt||''}`,form:x=>`${x.form}|${x.release}|${x.route||''}`,route:x=>x.route,legal:x=>x.legal};
+
+async function askHaiku(kind:string,pass:'a'|'b',terms:string[]):Promise<{results:(any|null)[];input:number;output:number}>{
+ const key=process.env.ANTHROPIC_API_KEY?.trim();if(!key)throw Error('ANTHROPIC_API_KEY missing');
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),90_000);
+ try{
+  const response=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',cache:'no-store',signal:controller.signal,
+   headers:{'Content-Type':'application/json','Authorization':'Bearer '+key,'anthropic-version':'2023-06-01'},
+   body:JSON.stringify({model:MODEL,max_tokens:8000,system:PROMPTS[kind][pass],messages:[{role:'user',content:JSON.stringify(terms.map((t,i)=>({n:i+1,term:t})))}]})});
+  const payload:any=await response.json();
+  if(!response.ok)throw Error('HAIKU_HTTP_'+response.status+' '+String(payload?.error?.type||''));
+  const text=(payload.content||[]).filter((c:any)=>c.type==='text').map((c:any)=>c.text).join('');
+  const start=text.indexOf('['),end=text.lastIndexOf(']');
+  let arr:any[]=[];try{arr=JSON.parse(text.slice(start,end+1));}catch{arr=[];}
+  const byN=new Map<number,any>();for(const o of Array.isArray(arr)?arr:[])if(o&&Number.isInteger(o.n))byN.set(o.n,o);
+  return {results:terms.map((_t,i)=>clean(kind,byN.get(i+1))),input:payload.usage?.input_tokens||0,output:payload.usage?.output_tokens||0};
+ }finally{clearTimeout(timer);}
+}
+
+export async function GET(req:Request){
+ if(process.env.VERCEL_ENV!=='preview'||!process.env.MEDICEA_SEARCH_LAYER_DATABASE_URL)return new NextResponse('Not found',{status:404});
+ const q=new URL(req.url).searchParams,step=q.get('step')||'',b=q.get('build')||'';
+ const json=(o:any,status=200)=>new NextResponse(JSON.stringify(o,(_k,v)=>typeof v==='bigint'?v.toString():v),{status,headers:{'content-type':'application/json'}});
+ const started=Date.now();
+ try{
+  const d=await db();
+  const V=`${S}.vocabulary`,U=`${S}.vocabulary_usage`;
+  if(step==='init'){
+   if(!/^[a-z0-9]{3,12}$/.test(b))return json({error:'build id needed'},400);
+   const P=`${S}.presentation_${b}`,I=`${S}.ingredient_${b}`;
+   const sqls=[
+    `CREATE TABLE IF NOT EXISTS ${V}(kind text NOT NULL, source_system text NOT NULL, source_term text NOT NULL, pass_a jsonb, pass_b jsonb, tries_a int NOT NULL DEFAULT 0, tries_b int NOT NULL DEFAULT 0, std jsonb, state text NOT NULL DEFAULT 'pending', reviewed_by text, updated_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(kind,source_system,source_term))`,
+    `CREATE TABLE IF NOT EXISTS ${U}(id bigserial PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(), model text NOT NULL, kind text NOT NULL, pass text NOT NULL, terms int NOT NULL, input_tokens bigint NOT NULL, output_tokens bigint NOT NULL)`,
+    `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'substance','IT-AIFA',trim(x) FROM ${P} p, unnest(string_to_array(p.substance_text,'/')) x WHERE p.country='IT' AND p.category='medicine' AND trim(x) NOT IN ('','N.D.') ON CONFLICT DO NOTHING`,
+    `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'substance','GB-dmd',s FROM (SELECT substance_source s FROM ${I} WHERE country='GB' UNION SELECT basis_substance_source FROM ${I} WHERE country='GB' AND basis_substance_source IS NOT NULL) t WHERE s IS NOT NULL AND s NOT LIKE '[code %' ON CONFLICT DO NOTHING`,
+    `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'form','IT-AIFA',p.forms->0->>'text' FROM ${P} p WHERE p.country='IT' AND p.category='medicine' AND coalesce(p.forms->0->>'text','') NOT IN ('','Non nota') ON CONFLICT DO NOTHING`,
+    `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'form','GB-dmd',f->>'text' FROM ${P} p, jsonb_array_elements(p.forms) f WHERE p.country='GB' AND f->>'text' IS NOT NULL ON CONFLICT DO NOTHING`,
+    `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'route','GB-dmd',r->>'text' FROM ${P} p, jsonb_array_elements(p.routes) r WHERE p.country='GB' AND r->>'text' IS NOT NULL ON CONFLICT DO NOTHING`,
+    `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'legal','IT-AIFA',p.status->>'FORNITURA' FROM ${P} p WHERE p.country='IT' AND coalesce(p.status->>'FORNITURA','')<>'' ON CONFLICT DO NOTHING`,
+    `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'legal','GB-dmd',l FROM ${P} p, jsonb_array_elements_text(p.status->'legal_categories') l WHERE p.country='GB' ON CONFLICT DO NOTHING`,
+   ];
+   const out:number[]=[];for(const sql of sqls)out.push(await d.$executeRawUnsafe(sql));
+   return json({step,ms:Date.now()-started,rows_affected:out});
+  }
+  if(step==='run'){
+   // Work through terms that still lack a pass, until about 3.5 minutes have gone; call again to continue.
+   const totals={calls:0,terms:0,input:0,output:0,failed_batches:0};
+   const todo:{kind:string;pass:'a'|'b';terms:string[];system:string}[]=[];
+   for(const pass of ['a','b'] as const){
+    const rows:any[]=await d.$queryRawUnsafe(`SELECT kind,source_system,source_term FROM ${V} WHERE pass_${pass} IS NULL AND tries_${pass}<3 ORDER BY kind,source_system,${pass==='a'?'source_term':'md5(source_term)'}`);
+    const groups=new Map<string,string[]>();for(const r of rows){const k=r.kind+'\u0001'+r.source_system;(groups.get(k)||groups.set(k,[]).get(k)!).push(r.source_term);}
+    for(const [k,terms] of groups){const [kind,system]=k.split('\u0001');const size=BATCH[kind][pass];for(let i=0;i<terms.length;i+=size)todo.push({kind,pass,terms:terms.slice(i,i+size),system});}
+   }
+   let next=0;
+   const worker=async()=>{while(next<todo.length&&Date.now()-started<205_000){const job=todo[next++];
+    try{const r=await askHaiku(job.kind,job.pass,job.terms);totals.calls++;totals.terms+=job.terms.length;totals.input+=r.input;totals.output+=r.output;
+     const payload=job.terms.map((t,i)=>({t,r:r.results[i]}));
+     await d.$executeRawUnsafe(`UPDATE ${V} v SET pass_${job.pass}=x.r, tries_${job.pass}=v.tries_${job.pass}+1, updated_at=now() FROM jsonb_to_recordset($1::jsonb) AS x(t text, r jsonb) WHERE v.kind=$2 AND v.source_system=$3 AND v.source_term=x.t`,JSON.stringify(payload),job.kind,job.system);
+     await d.$executeRawUnsafe(`INSERT INTO ${U}(model,kind,pass,terms,input_tokens,output_tokens) VALUES($1,$2,$3,$4,$5,$6)`,MODEL,job.kind,job.pass,job.terms.length,r.input,r.output);
+    }catch(e:any){totals.failed_batches++;console.warn('[Vocabulary]',String(e?.message||e).slice(0,120));
+     await d.$executeRawUnsafe(`UPDATE ${V} v SET tries_${job.pass}=v.tries_${job.pass}+1 FROM jsonb_to_recordset($1::jsonb) AS x(t text) WHERE v.kind=$2 AND v.source_system=$3 AND v.source_term=x.t`,JSON.stringify(job.terms.map(t=>({t}))),job.kind,job.system).catch(()=>{});}
+   }};
+   await Promise.all(Array.from({length:4},worker));
+   const left:any[]=await d.$queryRawUnsafe(`SELECT count(*) FILTER (WHERE pass_a IS NULL AND tries_a<3)::int AS pass_a_left, count(*) FILTER (WHERE pass_b IS NULL AND tries_b<3)::int AS pass_b_left FROM ${V}`);
+   return json({step,ms:Date.now()-started,batches_planned:todo.length,...totals,left:left[0]});
+  }
+  if(step==='settle'){
+   // Compare the two passes in code. Agreement and both "sure" -> confirmed. Anything else -> review. No AI here.
+   const rows:any[]=await d.$queryRawUnsafe(`SELECT kind,source_system,source_term,pass_a,pass_b FROM ${V} WHERE state<>'reviewed'`);
+   const out=rows.map(r=>{const a=typeof r.pass_a==='string'?JSON.parse(r.pass_a):r.pass_a,bb=typeof r.pass_b==='string'?JSON.parse(r.pass_b):r.pass_b;
+    const ok=a&&bb&&a.sure!==false&&bb.sure!==false&&KEY[r.kind](a)===KEY[r.kind](bb);
+    const std=ok?(r.kind==='substance'?{inn:a.inn,salt:a.salt,kind:a.kind}:r.kind==='form'?{form:a.form,release:a.release,route:a.route}:r.kind==='route'?{route:a.route}:{legal:a.legal}):null;
+    return {k:r.kind,s:r.source_system,t:r.source_term,std,state:ok?'confirmed':(!a||!bb?'review: no usable answer':(a.sure===false||bb.sure===false?'review: model unsure':'review: passes disagree'))};});
+   for(let i=0;i<out.length;i+=3000)await d.$executeRawUnsafe(`UPDATE ${V} v SET std=x.std, state=x.state, updated_at=now() FROM jsonb_to_recordset($1::jsonb) AS x(k text,s text,t text,std jsonb,state text) WHERE v.kind=x.k AND v.source_system=x.s AND v.source_term=x.t`,JSON.stringify(out.slice(i,i+3000)));
+   return json({step,ms:Date.now()-started,settled:out.length});
+  }
+  if(step==='status'){
+   const by=await d.$queryRawUnsafe(`SELECT kind,source_system,state,count(*)::int AS terms FROM ${V} GROUP BY 1,2,3 ORDER BY 1,2,3`);
+   const usage=await d.$queryRawUnsafe(`SELECT model,count(*)::int AS calls,sum(terms)::int AS terms,sum(input_tokens)::bigint AS input_tokens,sum(output_tokens)::bigint AS output_tokens FROM ${U} GROUP BY 1`);
+   return json({step,by,usage});
+  }
+  if(step==='sample'){
+   const kind=q.get('kind')||'substance',system=q.get('system')||'IT-AIFA',state=q.get('state')||'confirmed';
+   const n=Math.min(200,Math.max(1,Number(q.get('n'))||50));
+   const rows=await d.$queryRawUnsafe(`SELECT source_term,std,pass_a,pass_b,state FROM ${V} WHERE kind=$1 AND source_system=$2 AND state LIKE $3 ORDER BY md5(source_term) LIMIT ${n}`,kind,system,state+'%');
+   return json({step,kind,system,rows});
+  }
+  return json({steps:['init','run','settle','status','sample']});
+ }catch(error:any){
+  return json({step,ms:Date.now()-started,error:String(error?.message||error).replace(/\S*:\/\/\S+/g,'<url>').slice(-600)},500);
+ }
+}
