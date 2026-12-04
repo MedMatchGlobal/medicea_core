@@ -887,7 +887,7 @@ if (!membershipEnabled && !BETA_TESTING && isPremiumMode(mode)) {
     }
 
     // Identify the origin before any destination search, leaflet or usage charge.
-    if(originVariantSelectionEnabled&&(mode==='international'||mode==='generic'||mode==='pets'||mode==='pet-generic')&&!selection){
+    if(originVariantSelectionEnabled&&(mode==='international'||mode==='generic'||mode==='leaflet'||mode==='pets'||mode==='pet-generic')&&!selection){
       if((mode==='pets'||mode==='pet-generic')&&!species){setResult('Please select the animal species before searching.');setSearched(true);showScreen('results');return;}
       setCheckingAccess(true);setSearchProgress(mode==='pets'||mode==='pet-generic'?'We are identifying your pet medicine in the official veterinary sources…':'We are identifying your medicine in the official sources…');
       try {
@@ -987,8 +987,11 @@ if (!membershipEnabled && !BETA_TESTING && isPremiumMode(mode)) {
         const res = await membershipFetch('/api/openai/leaflet', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ originCountry, drugName, drugDosage, lang }),
+          // The patient's chosen and confirmed variant goes with the request, so the leaflet is written from that
+          // product's own official document (the same method as in the equivalents search).
+          body: JSON.stringify({ originCountry, drugName:selection?.name||drugName, drugDosage:selection?selection.ingredients.map(i=>i.strength).join(' + '):drugDosage, lang, ...(selection?{selectedProduct:leafletIdentity(selection,selection.name,originCountry)}:{}) }),
         });
+        if (res.status===503) { if (version !== searchVersion.current) return; setResult(nearMatchCopy(lang).summaryUnavailable); setLoading(false); return; }
         if (!res.ok) throw new Error('Medicine service unavailable');
         const payload = await res.json();
       if (version !== searchVersion.current) return;
@@ -1493,7 +1496,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
               ingredients={petOriginIngredients} ingredientLabel={(t as any).leafletHeadings?.['Active Ingredients'] || 'Active ingredients'}
               loadingLabel={F(ui, 'searching', 'Searching…')} errorLabel={F(ui, 'medicineServiceError', 'Medicine information is temporarily unavailable. Please try again shortly.')} />
           </div>}
-          {mode==='international'&&originProduct&&<section className="medicine-result-card" aria-label="Confirmed source product">
+          {(mode==='international'||mode==='leaflet')&&originProduct&&<section className="medicine-result-card" aria-label="Confirmed source product">
             <h3>Confirmed source product</h3><p><strong>{originProduct.name}</strong></p>
             <p>{[originProduct.form,originProduct.route,originProduct.release].filter(v=>v&&!['unknown','not confirmed','unspecified'].includes(String(v).trim().toLowerCase())).join(' · ')}</p>
             {originProduct.supplier&&<p>Manufacturer / supplier: {originProduct.supplier}</p>}

@@ -6,7 +6,7 @@ import {supplierOf,productIdentifierOf,presentationQuery,catalogueSupplierAgrees
 import {openaiFetch} from './openaiClient';
 import {compareExcipients} from './excipient-comparison';
 import {leafletIdentity} from './leaflet-identity';
-import {v3Enabled,getMedicineResearch,toOriginReply,v3VerifyProfile} from './medicine-research';
+import {v3Enabled,getMedicineResearch,toOriginReply,v3VerifyProfile,documentStatesVariant} from './medicine-research';
 import {originIdentificationInstruction,originVerificationInstruction,equivalenceDiscoveryInstruction,equivalenceRegisterSweepInstruction,equivalenceCatalogueInstruction,equivalentResearchMetadata,v3EquivalenceResearchInstruction,v3StructureInstruction,veterinaryOriginIdentificationInstruction,veterinaryCatalogueInstruction} from './equivalence-research-prompt';
 const productionFrontendEnabled=claudePreviewEnabled;
 import {exactComposition,exactMedicineCore,issueOriginSelection,readOriginSelection,type OriginProduct,isMedicineName} from './sonnet-research-support';
@@ -358,6 +358,7 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
    const structured:any=normaliseOptionalDetails({products:(await claudeStructure(v3StructureInstruction,research.text,deadline) as any)?.products});
    const rows:any[]=Array.isArray(structured.products)?structured.products.slice(0,24):[];
    const href=(u:unknown)=>{try{const x=new URL(String(u));return x.protocol==='https:'&&!x.username&&!x.password&&!x.port?x.href:null;}catch{return null;}};
+   const pageText=new Map<string,string>(research.documents.map(d=>[d.url,d.text] as [string,string]));let notOnPage=0;
    for(const p of rows)if(p&&typeof p==='object'){
     if(!plain(p.country))p.country=targetCountry;
     if(!Array.isArray(p.species))p.species=[];
@@ -365,11 +366,19 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
     p.sources=(Array.isArray(p.sources)?p.sources:[]).map(href).filter((u:string|null):u is string=>!!u&&research.retrieved.has(u));
     // Accurate even if incomplete (owner-approved 2026-12-04): a product is kept only when one of its own sources was actually opened.
     if(!p.sources.some((u:string)=>research.opened.has(u)))p.sources=[];
+    // Owner-approved 2026-12-04: the strength and ingredient copied for a product must literally be on one of its
+    // own opened pages. The English standard name is tried as well, because the page may be in another language.
+    if(p.sources.length){
+     const ingredients=Array.isArray(p.ingredients)?p.ingredients:[];
+     const standard=Array.isArray(p.std?.actives)&&p.std.actives.length===ingredients.length?ingredients.map((i:any,k:number)=>({name:String(p.std.actives[k]?.inn||i?.name||''),strength:i?.strength})):null;
+     const onPage=p.sources.filter((u:string)=>{const text=pageText.get(u);return !!text&&(documentStatesVariant(text,{ingredients})||(!!standard&&documentStatesVariant(text,{ingredients:standard})));});
+     if(!onPage.length){p.sources=[];notOnPage++;}else p.sources=onPage;
+    }
    }
    onProgress?.('found',rows.length);
    catalogueProducts=rows.filter((p:any)=>p&&p.sources.length>0&&valid(p,targetCountry));
    queries=['v3'];
-   console.info('[V3 research]',{products:rows.length,kept:catalogueProducts.length,noSource:rows.filter((p:any)=>p&&!p.sources.length).length,textChars:research.text.length});
+   console.info('[V3 research]',{products:rows.length,kept:catalogueProducts.length,noSource:rows.filter((p:any)=>p&&!p.sources.length).length,notOnPage,pagesWithText:pageText.size,textChars:research.text.length});
    onProgress?.('finishing');
   }else{
   onProgress?.('discovering');
