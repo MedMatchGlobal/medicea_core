@@ -321,8 +321,11 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
    // Two-tier origin (owner-approved 2026-11-27): a named, source-linked candidate with
    // missing fields is selectable but PENDING. It never launches a leaflet or equivalence;
    // the selected one is verified from its official documents first. Nothing is inferred.
-   const confirmedKeys=new Set(products.map(p=>norm(p.name)+'|'+originFormKey(p.form)));
-   const pending=identifyOnly&&claude&&!vetSpecies?unconfirmed.filter((u:any)=>plain(u.name,250)&&u.name!=='Unconfirmed medicine profile'&&Array.isArray(u.sources)&&u.sources.length&&!confirmedKeys.has(norm(u.name)+'|'+originFormKey(u.form))).slice(0,12).map((u:any)=>({name:u.name,country:originCountry,form:u.form,route:u.route,release:'unknown',ingredients:u.ingredients,sources:u.sources,pending:true,missingFields:u.missingFields,token:issueOriginSelection({name:u.name,country:originCountry,form:u.form,route:u.route,release:'unknown',species:[],complete:false,generic:!brandQuery,ingredients:u.ingredients,sources:u.sources,lookup:'original',pending:true} as any,drugName)})):[];
+   // Strength-aware: a confirmed 5 mg tablet must not hide the 10, 20 and 40 mg tablets of the same name.
+   const pendingKey=(x:any)=>norm(x.name)+'|'+(Array.isArray(x.ingredients)?x.ingredients.map((i:any)=>norm(i.name)+'|'+norm(i.strength).replace(/\s+/g,'')).sort().join(';'):'')+'|'+originFormKey(String(x.form));
+   const confirmedKeys=new Set(products.map(p=>pendingKey(p)));
+   const pendingSeen=new Set<string>();
+   const pending=identifyOnly&&claude&&!vetSpecies?unconfirmed.filter((u:any)=>plain(u.name,250)&&u.name!=='Unconfirmed medicine profile'&&Array.isArray(u.sources)&&u.sources.length&&!confirmedKeys.has(pendingKey(u))&&(pendingSeen.has(pendingKey(u))?false:(pendingSeen.add(pendingKey(u)),true))).slice(0,12).map((u:any)=>({name:u.name,country:originCountry,form:u.form,route:u.route,release:'unknown',ingredients:u.ingredients,sources:u.sources,pending:true,missingFields:u.missingFields,token:issueOriginSelection({name:u.name,country:originCountry,form:u.form,route:u.route,release:'unknown',species:[],complete:false,generic:!brandQuery,ingredients:u.ingredients,sources:u.sources,lookup:'original',pending:true} as any,drugName)})):[];
    const pendingNames=new Set(pending.map((u:any)=>u.name));
    const remainingUnconfirmed=unconfirmed.filter((u:any)=>!pendingNames.has(u.name));
    if(!products.length&&!pending.length&&unconfirmed.length)return Response.json({error:'ORIGIN_DETAILS_UNCONFIRMED',unconfirmedVariants:unconfirmed},{status:422});

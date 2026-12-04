@@ -1464,12 +1464,6 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
             {originUnchecked.length>0&&<details className="search-note"><summary>{originVerifyCopy(lang).details}</summary><ul>{originUnchecked.map((item,index)=><li key={index}>{item}</li>)}</ul></details>}
 
             {originUnconfirmedCount>0&&<p>Some source-backed profiles are shown below as unconfirmed because one or more of the four selection details are missing.</p>}
-            {originPartialProfiles.map((profile,index)=><article className="medicine-result-card" key={profile.sources?.[0]||index}>
-              <h4>{profile.name}</h4>
-              <p>{[profile.form,['not confirmed','unknown'].includes(profile.route?.toLowerCase())?'':profile.route].filter(Boolean).join(' · ')}</p>
-              {profile.ingredients?.length>0&&<ul>{profile.ingredients.map((ingredient:any,i:number)=><li key={ingredient.name+i}>{ingredient.name}: <strong>{ingredient.strength}</strong></li>)}</ul>}
-              {profile.missingFields?.length>0&&<p>Not confirmed: {profile.missingFields.join(', ')}</p>}
-            </article>)}
             {originVariants.map(variant=><article className="medicine-result-card" key={variant.token}>
               <h4>{variant.name}</h4><p>{[variant.form,variant.route?.toLowerCase()==='unknown'?'':variant.route].filter(Boolean).join(' · ')}</p>
               <ul>{variant.ingredients.map(i=><li key={i.name}>{i.name}: <strong>{i.strength}</strong></li>)}</ul>
@@ -1477,6 +1471,12 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
               {originVerifying&&originVerifyToken===variant.token&&<p role="status" aria-live="polite"><strong>{originVerifyCopy(lang).checking}</strong></p>}
               {originVerifyError&&originVerifyToken===variant.token&&<p role="alert"><strong>{originVerifyError}</strong></p>}
               <button className="pill pill--blue" disabled={checkingAccess} onClick={()=>handleSearch(variant)}>{variant.pending?originVerifyCopy(lang).choose:originChoiceCopy(lang).choose}</button>
+            </article>)}
+            {originPartialProfiles.map((profile,index)=><article className="medicine-result-card" key={profile.sources?.[0]||index}>
+              <h4>{profile.name}</h4>
+              <p>{[profile.form,['not confirmed','unknown'].includes(profile.route?.toLowerCase())?'':profile.route].filter(Boolean).join(' · ')}</p>
+              {profile.ingredients?.length>0&&<ul>{profile.ingredients.map((ingredient:any,i:number)=><li key={ingredient.name+i}>{ingredient.name}: <strong>{ingredient.strength}</strong></li>)}</ul>}
+              {profile.missingFields?.length>0&&<p>Not confirmed: {profile.missingFields.join(', ')}</p>}
             </article>)}
           </section>}
           {!originVariants.length&&<>

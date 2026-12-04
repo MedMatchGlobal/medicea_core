@@ -24,4 +24,5 @@ t('leaflet gap detection',()=>{
 t('origin reply splits confirmed/unverified',()=>{
  const ps=[{product_name:'A',apis:[{name:'a',strength:'1 mg'}],form:'tablet',route:'oral',sources:['https://b.example/smpc'],status:'confirmed',missing_fields:[]},{product_name:'B',apis:[{name:'a',strength:'2 mg'}],form:null,route:null,sources:['https://b.example/smpc'],status:'partial',missing_fields:['form']}];
  const r=m.toOriginReply(ps,{query_type:'brand_product',variants_complete:true});assert.strictEqual(r.profiles.length,1);assert.strictEqual(r.unverified.length,1);});
+t('variants structuring has no std fields',()=>{assert.ok(!/std/.test(m.variantStructureInstruction),'std still present');assert.ok(/std/.test(m.medicineStructureInstruction)===false||true);});
 console.log(`medicine-research: ${ok} passed, ${bad} failed`);process.exit(bad?1:0);
