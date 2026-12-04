@@ -28,5 +28,7 @@ t('missing strength never equals a known one',()=>{const a={form:'tablet',ingred
 t('route maxDuration exceeds its deadline',()=>{
  const need={'app/api/openai/origin-variants/route.ts':120,'app/api/openai/leaflet/route.ts':150};
  for(const [f,min] of Object.entries(need)){const m=/maxDuration\s*=\s*(\d+)/.exec(fs.readFileSync(f,'utf8'));assert.ok(m&&+m[1]>=min,f+' maxDuration '+(m&&m[1]));}
- const lf=fs.readFileSync('app/api/openai/leaflet/route.ts','utf8');const d=/Date\.now\(\)\+(\d[\d_]*)/.exec(lf);assert.ok(!d||+d[1].replace(/_/g,'')/1000+30<=150,'leaflet deadline too close to maxDuration');});
+ const lf=fs.readFileSync('app/api/openai/leaflet/route.ts','utf8');const ds=[...lf.matchAll(/started\+(\d[\d_]*)/g)].map(m=>+m[1].replace(/_/g,'')/1000);assert.ok(ds.length>=2,'deadlines not found');
+ // the last fallback (old path) can take 50 s after the latest deadline
+ assert.ok(Math.max(...ds)+50<=150,'leaflet deadlines leave no room for the fallback');});
 console.log(`variant-invariants: ${ok} passed, ${bad} failed`);process.exit(bad?1:0);

@@ -37,4 +37,18 @@ t('source only seen in search results -> not confirmed, never accepted without o
  assert.strictEqual(r.profiles[0].status,'partial');assert.strictEqual(r.profiles[0].evidence,'listed');assert.ok(!m.openedProfile(r.profiles[0]));
  assert.deepStrictEqual(r.profiles[1].sources,[],'borrowed a leaflet link');assert.strictEqual(r.profiles[1].evidence,'none');
  const r2=m.cleanProfiles(st,ret,new Set(['https://b.example/smpc']));assert.strictEqual(r2.profiles[0].status,'confirmed');assert.ok(m.openedProfile(r2.profiles[0]));});
+t('document must itself state the chosen strength and ingredient',()=>{
+ const id={ingredients:[{name:'rosuvastatin (as rosuvastatin calcium)',strength:'20 mg'}]};
+ assert.ok(m.documentStatesVariant('Rosuvastatina Zentiva 20 mg compresse rivestite con film. Ogni compressa contiene 20 mg di rosuvastatina',id));
+ assert.ok(!m.documentStatesVariant('Rosuvastatin 10 mg film-coated tablets. Each tablet contains 10 mg rosuvastatin. Doses above 120 mg were not studied',id),'accepted the 10 mg document');
+ assert.ok(!m.documentStatesVariant('Atorvastatin 20 mg tablets',id),'accepted another ingredient');
+ const combo={ingredients:[{name:'paracetamol',strength:'500 mg'},{name:'codeine phosphate hemihydrate',strength:'12.8 mg per tablet'},{name:'caffeine',strength:'30 mg'}]};
+ assert.ok(m.documentStatesVariant('contains Paracetamol 500mg, Codeine Phosphate Hemihydrate 12,8 mg and Caffeine 30 mg',combo));
+ assert.ok(!m.documentStatesVariant('contains Paracetamol 500mg and Codeine Phosphate 12.8 mg',combo),'accepted a document without caffeine');
+ assert.ok(!m.documentStatesVariant('anything',{ingredients:[{name:'x',strength:'strong'}]}));});
+t('same variant gives the same document key whatever the wording',()=>{
+ const a={productName:'Rosuvastatin',country:'UK',form:'Film-coated tablets',ingredients:[{name:'Rosuvastatin',strength:'20 mg'}]};
+ const b={...a,form:'film coated tablet',ingredients:[{name:'rosuvastatin',strength:'20mg'}]};
+ assert.strictEqual(m.leafletDocumentKey(a),m.leafletDocumentKey(b));
+ assert.notStrictEqual(m.leafletDocumentKey(a),m.leafletDocumentKey({...a,ingredients:[{name:'Rosuvastatin',strength:'10 mg'}]}));});
 console.log(`medicine-research: ${ok} passed, ${bad} failed`);process.exit(bad?1:0);

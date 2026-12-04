@@ -183,7 +183,11 @@ export async function claudeResearchText(instruction:string,data:unknown,deadlin
  const text=answerText(payload);
  if(!retrieved.size)throw Error('CLAUDE_NO_RESEARCH');
  if(!text)throw Error('CLAUDE_EMPTY_RESPONSE');
- return {text,retrieved,opened};
+ // Text of the pages actually opened (HTML/text documents only; a PDF returned as bytes has no text here).
+ const documents:{url:string;text:string}[]=[];
+ for(const b of payload.content)if(b?.type==='web_fetch_tool_result'){const r=b.content,d=r?.content,url=sourceUrl(r?.url);
+  if(r?.type==='web_fetch_result'&&d?.type==='document'&&url&&d.source?.type==='text'&&typeof d.source?.data==='string'&&d.source.data.trim())documents.push({url,text:d.source.data});}
+ return {text,retrieved,opened,documents};
 }
 // v3: convert text to JSON with no web access. Nothing can be added that is not in the text.
 export async function claudeStructure(instruction:string,text:string,deadline:number,maxTokens=12000){

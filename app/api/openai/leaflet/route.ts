@@ -3,7 +3,7 @@ export const maxDuration = 150;
 import { openaiFetch } from "@/app/lib/openaiClient";
 import { NextResponse } from "next/server";
 import {leafletIdentity,leafletIdentityMessages} from '@/app/lib/leaflet-identity';
-import {v3Enabled,leafletFromResearch} from '@/app/lib/medicine-research';
+import {v3Enabled,leafletFromResearch,leafletFromDocument} from '@/app/lib/medicine-research';
 import {refreshAiConfig} from '@/app/lib/ai-config';
 
 const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
@@ -34,8 +34,15 @@ Fetch the official medicine leaflet for ${drugName} sold in ${originCountry}.
     let v3Text:string|null=null;
     // Load the per-step model settings before the v3 path; without this the leaflet step silently used the main model.
     await refreshAiConfig();
+    // writtenInLanguage: the summary was written directly in the patient's language from the product's own official document, so no translation call follows.
+    let writtenInLanguage=false;const started=Date.now();
     if(v3Enabled()&&process.env.ANTHROPIC_API_KEY&&typeof drugName==='string'&&typeof originCountry==='string'){
-      try{v3Text=await leafletFromResearch({drugName,country:originCountry,identityMessages:leafletIdentityMessages(identity,drugDosage),deadline:Date.now()+85_000});}catch(e:any){console.error('[Leaflet v3 failed]',String(e?.message||'').slice(0,160));v3Text=null;}
+      if(identity){
+        try{v3Text=await leafletFromDocument({identity,lang:language,deadline:started+55_000});writtenInLanguage=!!v3Text;}catch(e:any){console.error('[Leaflet document failed]',String(e?.message||'').slice(0,160));v3Text=null;}
+      }
+      if(!v3Text){
+        try{v3Text=await leafletFromResearch({drugName,country:originCountry,identityMessages:leafletIdentityMessages(identity,drugDosage),deadline:started+90_000});}catch(e:any){console.error('[Leaflet v3 failed]',String(e?.message||'').slice(0,160));v3Text=null;}
+      }
     }
     // First pass: generate leaflet as you did before
     const response = v3Text?null:await openaiFetch(OPENAI_URL, {
@@ -71,7 +78,7 @@ Fetch the official medicine leaflet for ${drugName} sold in ${originCountry}.
     // Only translate when a non-English UI language is requested.
     // We keep section headings in ENGLISH so your frontend formatter can parse
     // sections and replace headings with localized labels.
-    if (language !== "en" && leafletText && leafletText.trim().length > 0) {
+    if (language !== "en" && !writtenInLanguage && leafletText && leafletText.trim().length > 0) {
       const translatorSystem = `
 You are a precise medical translator. Translate the leaflet content into the target language while preserving structure and bullet points.
 Do NOT change section headings — keep them in English so they remain detectable by the client formatter.
