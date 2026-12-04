@@ -55,7 +55,9 @@ Fetch the official medicine leaflet for ${drugName} sold in ${originCountry}.
       if(documentIdentity){
         try{v3Text=await leafletFromDocument({identity:documentIdentity,lang:language,deadline:started+100_000});writtenInLanguage=!!v3Text;if(v3Text)freshnessIdentity=documentIdentity;}catch(e:any){console.error('[Leaflet document failed]',String(e?.message||'').slice(0,160));v3Text=null;}
       }
-      if(!v3Text){
+      // Only official documents (owner decision 2026-12-04): once the exact product is known, a summary is written
+      // from its own official document or not at all. The search by name remains only when no exact product is known.
+      if(!v3Text&&!documentIdentity){
         try{v3Text=await leafletFromResearch({drugName,country:originCountry,identityMessages:leafletIdentityMessages(identity,drugDosage),deadline:started+140_000});}catch(e:any){console.error('[Leaflet v3 failed]',String(e?.message||'').slice(0,160));v3Text=null;}
       }
     }

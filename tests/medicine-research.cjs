@@ -62,7 +62,7 @@ t('near-match wording exists in every app language',()=>{
  const nm=require('/tmp/i18n-test/near-match.js'),ov=require('/tmp/i18n-test/origin-verify.js');
  assert.deepStrictEqual([...nm.NEAR_MATCH_LANGUAGES].sort(),[...ov.ORIGIN_VERIFY_LANGUAGES].sort());assert.strictEqual(nm.NEAR_MATCH_LANGUAGES.length,25);
  for(const l of nm.NEAR_MATCH_LANGUAGES){const c=nm.nearMatchCopy(l);for(const k of nm.NEAR_MATCH_KEYS)assert.ok(typeof c[k]==='string'&&c[k].trim().length>1,l+' '+k);
-  assert.ok(c.noExactIn.includes('{country}'),l+' country placeholder');assert.ok(c.checkedOn.includes('{date}'),l+' date placeholder');
+  assert.ok(c.noExactIn.includes('{country}'),l+' country placeholder');assert.ok(c.checkedOn.includes('{date}'),l+' date placeholder');assert.ok(c.notStated.length>3,l+' notStated');
   if(l!=='en')assert.notStrictEqual(c.noExactBody,nm.nearMatchCopy('en').noExactBody,l+' not translated');}});
 t('freshness: code decides unchanged / changed / unreachable, and a changed page must still state the variant',()=>{
  assert.strictEqual(m.freshnessOutcome('Rosuvastatin  20 mg\n tablets','Rosuvastatin 20 mg tablets',true),'unchanged');
@@ -70,4 +70,19 @@ t('freshness: code decides unchanged / changed / unreachable, and a changed page
  assert.strictEqual(m.freshnessOutcome('Rosuvastatin 20 mg tablets','Page moved',false),'rejected');
  assert.strictEqual(m.freshnessOutcome('Rosuvastatin 20 mg tablets',null,false),'unreachable');
  assert.ok(/Open only those URLs and nothing else/.test(m.freshnessCheckInstruction('X','UK')));});
+t('only official documents: page type decides, patient leaflet first, unlabelled or shop pages never used',()=>{
+ const id={ingredients:[{name:'melatonin',strength:'5 mg'}]};
+ const docs=[{url:'https://shop.example/noxarem',text:'Noxarem melatonin 5 mg tablets EUR 33.63'},{url:'https://reg.example/smpc',text:'Melatonin 5 mg tablets. Information for professionals.'},{url:'https://reg.example/pil/',text:'Package leaflet: melatonin 5 mg tablets'}];
+ const kinds=m.documentKinds('https://shop.example/noxarem | OTHER | Noxarem\nhttps://reg.example/smpc | PROFESSIONAL_INFORMATION | Melatonin 5 mg\nhttps://reg.example/pil | PATIENT_LEAFLET | Melatonin 5 mg tablets');
+ assert.strictEqual(m.chooseOfficialDocument(docs,kinds,id).kind,'PATIENT_LEAFLET');
+ assert.strictEqual(m.chooseOfficialDocument(docs.slice(0,2),kinds,id).kind,'PROFESSIONAL_INFORMATION');
+ assert.strictEqual(m.chooseOfficialDocument(docs.slice(0,1),kinds,id),null,'used a shop page');
+ assert.strictEqual(m.chooseOfficialDocument(docs,new Map(),id),null,'used an unlabelled page');
+ assert.strictEqual(m.chooseOfficialDocument([{url:'https://reg.example/pil',text:'Package leaflet: melatonin 3 mg'}],kinds,id),null,'used another strength');});
+t('known official sites: the patient-leaflet address is offered first',()=>{
+ assert.deepStrictEqual(m.leafletCandidates(['https://www.medicines.org.uk/emc/product/8863/smpc']),['https://www.medicines.org.uk/emc/product/8863/pil','https://www.medicines.org.uk/emc/product/8863/smpc']);
+ assert.deepStrictEqual(m.leafletCandidates(['https://example.org/x','not a url']),['https://example.org/x']);});
+t('a summary whose key sections are not stated is rejected in any language',()=>{
+ const body=['Indications','Warnings','Contraindications','Side Effects','How to Use'].map((h,i)=>h+':\n- '+(i<3?m.NOT_STATED:'testo in italiano')).join('\n');
+ assert.strictEqual(m.leafletGaps(body).length,3);});
 console.log(`medicine-research: ${ok} passed, ${bad} failed`);process.exit(bad?1:0);
