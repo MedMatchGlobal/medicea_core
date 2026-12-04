@@ -87,6 +87,10 @@ const CHECKS:Record<string,string[]>={
 export async function GET(req:Request){
  if(process.env.VERCEL_ENV!=='preview'||!process.env.MEDICEA_CATALOGUE_DATABASE_URL)return new NextResponse('Not found',{status:404});
  const name=new URL(req.url).searchParams.get('check')||'';
+ if(name==='shape'){ // describes the two settings without revealing them
+  const shape=(v?:string)=>{const t=(v||'').trim().replace(/^['"]|['"]$/g,'');return {present:!!t,starts_with_postgres_url:/^postgres(ql)?:\/\//.test(t),looks_like_password_only:/^pscale_pw_/.test(t),contains_at_sign:t.includes('@'),has_spaces_or_line_breaks:/\s/.test(t)};};
+  return NextResponse.json({catalogue:shape(process.env.MEDICEA_CATALOGUE_DATABASE_URL),search:shape(process.env.MEDICEA_SEARCH_LAYER_DATABASE_URL)});
+ }
  const sqls=CHECKS[name];
  if(!sqls)return NextResponse.json({checks:Object.keys(CHECKS)});
  const started=Date.now();
