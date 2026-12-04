@@ -6,10 +6,11 @@ export const dynamic='force-dynamic';
 export const maxDuration=60;
 
 type Db={$transaction:(fn:(tx:any)=>Promise<any>,opts?:any)=>Promise<any>};
-let client:Db|undefined;
-async function db():Promise<Db>{
- if(client)return client;
- const raw=(process.env.MEDICEA_CATALOGUE_DATABASE_URL||'').trim().replace(/^['"]|['"]$/g,'');
+const clients:Record<string,Db>={};
+// which='search' uses the build login; it is used here ONLY to read back its own name and privileges.
+async function db(which='catalogue'):Promise<Db>{
+ if(clients[which])return clients[which];
+ const raw=((which==='search'?process.env.MEDICEA_SEARCH_LAYER_DATABASE_URL:process.env.MEDICEA_CATALOGUE_DATABASE_URL)||'').trim().replace(/^['"]|['"]$/g,'');
  let connection=raw;
  try{const u=new URL(raw);
   if(/^verify-/.test(u.searchParams.get('sslmode')||''))u.searchParams.set('sslmode','require');
@@ -18,7 +19,7 @@ async function db():Promise<Db>{
   if(!u.searchParams.has('connection_limit'))u.searchParams.set('connection_limit','1');
   connection=u.toString();}catch{}
  const {PrismaClient}=await import('@prisma/client');
- return client=new PrismaClient({datasources:{db:{url:connection}},log:['error']}) as unknown as Db;
+ return clients[which]=new PrismaClient({datasources:{db:{url:connection}},log:['error']}) as unknown as Db;
 }
 
 const IT=`(SELECT snapshot_id FROM medicine_catalogue.source_snapshot WHERE market_code='IT' AND import_verified ORDER BY retrieved_at DESC LIMIT 1)`;
@@ -31,6 +32,9 @@ const ANY=`'(^|[^0-9A-Z])${NUM}\\s*${UNIT}([^A-Z]|$)'`;
 
 const CHECKS:Record<string,string[]>={
  role:[`SELECT current_user AS role, current_database() AS database,
+   EXISTS(SELECT 1 FROM pg_namespace WHERE nspname='medicea_search') AS search_schema_exists,
+   CASE WHEN EXISTS(SELECT 1 FROM pg_namespace WHERE nspname='medicea_search') THEN has_schema_privilege(current_user,'medicea_search','CREATE') END AS can_create_in_search_schema,
+   has_table_privilege(current_user,'medicine_catalogue.product','SELECT') AS can_read_catalogue,
    has_schema_privilege(current_user,'medicine_catalogue','CREATE') AS can_create_in_catalogue,
    has_table_privilege(current_user,'medicine_catalogue.product','INSERT') AS can_insert,
    has_table_privilege(current_user,'medicine_catalogue.product','UPDATE') AS can_update,
@@ -87,7 +91,9 @@ export async function GET(req:Request){
  if(!sqls)return NextResponse.json({checks:Object.keys(CHECKS)});
  const started=Date.now();
  try{
-  const d=await db();
+  const which=new URL(req.url).searchParams.get('db')==='search'?'search':'catalogue';
+  if(which==='search'&&name!=='role')return NextResponse.json({error:'the build login may only run the role check here'},{status:400});
+  const d=await db(which);
   const results=await d.$transaction(async(tx:any)=>{
    await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY');
    await tx.$executeRawUnsafe(`SET LOCAL statement_timeout='50s'`);
