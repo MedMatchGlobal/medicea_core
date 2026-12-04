@@ -1657,6 +1657,10 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
                         <a className="pill pill--blue pill-sm" href={officialMedicineLeafletSearch(medname,mode==='international'?targetCode||originCode:originCode)} target="_blank" rel="noopener noreferrer">{leafletActions(lang).official}</a>
                       <button type="button" className="pill pill-sm" style={{background:'#fff',color:'#0f172a',border:'1px solid #94a3b8'}} aria-expanded={selectedMedicine === medname} onClick={() => setSelectedMedicine(selectedMedicine === medname ? null : medname)}>{selectedMedicine === medname ? 'Hide pharmacist helper' : 'Ask a pharmacist about this medicine'}</button>
                       </div>
+                    {Array.isArray(m.otherPacks)&&m.otherPacks.length>0&&<div style={{fontSize:'.88rem',color:'#334155',margin:'8px 0 0'}}>
+                      <span style={{fontWeight:600}}>Other packs found for this brand:</span>
+                      <ul style={{margin:'4px 0 0 18px',padding:0}}>{m.otherPacks.map((o:any,k:number)=><li key={k}>{String(o.name)}{o.product_identifier?.value?` (${String(o.product_identifier.value)})`:''}</li>)}</ul>
+                    </div>}
                     {(mode==='international'||mode==='generic')&&m.marketStatus&&<p style={{fontSize:'.85rem',color:'#475569',margin:'8px 0 4px'}}>
                       Listing: {m.marketStatus==='listed_as_marketed'?'Listed as marketed':m.marketStatus==='discontinued'?'Discontinued':'Unverified'} · Supply status: {m.legalStatus==='prescription-only'?'Prescription-only':m.legalStatus==='pharmacy-only'?'Pharmacy-only':m.legalStatus==='general-sale'?'General sale':'Unverified'}. Listing status does not confirm pharmacy stock.
                     </p>}

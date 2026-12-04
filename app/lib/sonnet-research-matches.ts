@@ -538,7 +538,15 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
   const exclusions=[...new Set(excludedReasons)].map(reason=>({reason,count:excludedReasons.filter(value=>value===reason).length}));
   // Preserve discovery order after acceptance. Excipients cannot rescue a missing or
   // extra API, wrong strength/form, or a known conflicting route/release.
-  const matches=unique.map(toMatch);
+  // One row per brand (owner-approved 2026-12-04): packs of the same brand that passed the same composition
+  // check are listed inside one row. Names are shown as found; no pack size is derived or inferred.
+  const brandRows=new Map<string,Product[]>();
+  for(const p of unique){const k=identityName(p.name)||norm(p.name);brandRows.set(k,[...(brandRows.get(k)||[]),p]);}
+  const matches=[...brandRows.values()].map(group=>{
+   const lead=group.find(p=>productIdentifierOf(p)&&supplierOf(p))||group.find(p=>supplierOf(p))||group[0];
+   const others=group.filter(p=>p!==lead);
+   return {...toMatch(lead),...(others.length?{otherPacks:others.slice(0,12).map(o=>({name:String(o.name).slice(0,250),...(productIdentifierOf(o)?{product_identifier:productIdentifierOf(o)}:{})}))}:{})};
+  });
   if(claude&&resultCacheEnabled())await writeResultCache(cacheKey,String(targetCountry),freshVerified.filter(p=>sameProductComposition(origin,p)));
   if(debug){debug.stage='complete';debug.acceptedCount=matches.length;}
   return Response.json({matches,similar,partial,exclusions,...debugResponse(),comparisonEvidence:comparisonEvidence(origin,unique),originProfile:{medicine_name:displayName(origin),origin_country:originCountry,active_ingredients:origin.ingredients,form:origin.form,route:origin.route,release:origin.release,selection_token:issueOriginSelection(origin,drugName)},equivalentResults:{target_country:targetCountry,search_composition:composition(origin),raw_text:matches.map(p=>'- '+p.medicine_name).join('\n')||'No matches.',verification:claude?'source_cited_full_composition':'model_generated_full_composition',origin_sources:claude?[...new Set([...origin.sources,...unique.flatMap(p=>p.sources)])]:[]}});
