@@ -24,7 +24,7 @@ function sourceUrl(value:unknown){
 // Fetch errors and empty documents never become evidence; text before the last
 // tool result is research narration, not the final structured answer.
 function researchEvidence(payload:any){
- const retrieved=new Set<string>();let lastResult=-1;
+ const retrieved=new Set<string>(),opened=new Set<string>();let lastResult=-1;
  for(let i=0;i<payload.content.length;i++){
   const block=payload.content[i];
   if(block.type==='web_search_tool_result'){
@@ -36,10 +36,10 @@ function researchEvidence(payload:any){
    lastResult=i;
    const result=block.content,document=result?.content,url=sourceUrl(result?.url);
    if(result?.type==='web_fetch_result'&&document?.type==='document'&&url&&
-      ['text','base64'].includes(document.source?.type)&&typeof document.source?.data==='string'&&document.source.data.trim())retrieved.add(url);
+      ['text','base64'].includes(document.source?.type)&&typeof document.source?.data==='string'&&document.source.data.trim()){retrieved.add(url);opened.add(url);}
   }
  }
- return {retrieved,lastResult};
+ return {retrieved,opened,lastResult};
 }
 function parseResearchJson(text:string){
  const candidate=text.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');
@@ -99,7 +99,7 @@ export function readClaudeResearch(payload:any,dropUnsupported=false){
 }
 // Per-document read cap (tokens). Default unchanged; MEDICEA_DOC_MAX_TOKENS lowers it to keep prompts small.
 function docTokenCap(){const n=Number(process.env.MEDICEA_DOC_MAX_TOKENS);return Number.isFinite(n)&&n>=4000&&n<=24000?Math.floor(n):24000;}
-export async function claudeMessage(system:string,messages:any[],research:boolean,deadline:number,maxTokens=8000,parentSignal?:AbortSignal|null,fullDocuments=false,documentBudget?:{maxFetches?:number;maxContentTokens?:number},effort:'low'|'medium'|'high'='medium',continuation=0,step?:AiStep,modelOverride?:string):Promise<any>{
+export async function claudeMessage(system:string,messages:any[],research:boolean,deadline:number,maxTokens=8000,parentSignal?:AbortSignal|null,fullDocuments=false,documentBudget?:{maxFetches?:number;maxContentTokens?:number;maxSearches?:number},effort:'low'|'medium'|'high'='medium',continuation=0,step?:AiStep,modelOverride?:string):Promise<any>{
  if(!claudePreviewEnabled()||typeof window!=='undefined')throw Error('CLAUDE_PREVIEW_DISABLED');
  const key=process.env.ANTHROPIC_API_KEY?.trim();if(!key)throw Error('CLAUDE_KEY_MISSING');
  const remaining=Math.min(85_000,deadline-Date.now());if(remaining<=0)throw Error('CLAUDE_TIMEOUT');
@@ -107,7 +107,7 @@ export async function claudeMessage(system:string,messages:any[],research:boolea
  parentSignal?.addEventListener('abort',cancel,{once:true});if(parentSignal?.aborted)cancel();
  const started=Date.now();try{
   const response=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key,'anthropic-version':'2023-06-01'},cache:'no-store',signal:controller.signal,body:JSON.stringify({model:modelOverride||claudeModel(step),max_tokens:Math.max(2048,maxTokens),output_config:{effort},
-   ...(system?{system:[{type:'text',text:system,cache_control:{type:'ephemeral'}}]}:{}),messages,...(research?{tools:[{type:'web_search_20250305',name:'web_search'},...(fullDocuments?[{type:'web_fetch_20250910',name:'web_fetch',max_uses:documentBudget?.maxFetches??4,max_content_tokens:documentBudget?.maxContentTokens??docTokenCap()}]:[])]}:{})})}).catch(()=>{throw Error(controller.signal.aborted?'CLAUDE_TIMEOUT':'CLAUDE_NETWORK_ERROR');});
+   ...(system?{system:[{type:'text',text:system,cache_control:{type:'ephemeral'}}]}:{}),messages,...(research?{tools:[{type:'web_search_20250305',name:'web_search',...(documentBudget?.maxSearches?{max_uses:documentBudget.maxSearches}:{})},...(fullDocuments?[{type:'web_fetch_20250910',name:'web_fetch',max_uses:documentBudget?.maxFetches??4,max_content_tokens:documentBudget?.maxContentTokens??docTokenCap()}]:[])]}:{})})}).catch(()=>{throw Error(controller.signal.aborted?'CLAUDE_TIMEOUT':'CLAUDE_NETWORK_ERROR');});
   const payload=await response.json().catch(()=>{throw Error(controller.signal.aborted?'CLAUDE_TIMEOUT':'CLAUDE_PROVIDER_JSON_INVALID');});
   if(!response.ok){
    // Enumerated diagnostics only; upstream messages may echo private input.
@@ -136,7 +136,7 @@ export async function claudeMessage(system:string,messages:any[],research:boolea
    const failures=documents.filter((b:any)=>b.content?.type==='web_fetch_tool_result_error').map((b:any)=>({host:host(urls.get(b.tool_use_id)||''),code:String(b.content?.error_code||'unknown')}));
    if(failures.length)console.info('[Medicine document failures]',failures);
   }
-  const u:any=payload.usage||{};const prompt=promptTokens(u);console.info('[Claude usage]',{step:step||'other',model:payload.model,input:u.input_tokens,cache_read:u.cache_read_input_tokens,cache_write:u.cache_creation_input_tokens,output:u.output_tokens,prompt,over100k:prompt>LONG_PROMPT_TOKENS,usd:estimateCostUsd(String(payload.model||''),u)});
+  const u:any=payload.usage||{};const prompt=promptTokens(u);console.info('[Claude usage]',{step:step||'other',model:payload.model,input:u.input_tokens,cache_read:u.cache_read_input_tokens,cache_write:u.cache_creation_input_tokens,output:u.output_tokens,prompt,over100k:prompt>LONG_PROMPT_TOKENS,searches:u.server_tool_use?.web_search_requests,fetches:u.server_tool_use?.web_fetch_requests,usd:estimateCostUsd(String(payload.model||''),u)});
   evaluation.getStore()?.push({model:payload.model,ms:Date.now()-started,usage:payload.usage,text:answerText(payload)});
   return payload;
  }finally{clearTimeout(timer);parentSignal?.removeEventListener('abort',cancel);}
@@ -177,13 +177,13 @@ export async function claudeCompletion(endpoint:string,init:RequestInit){
 
 
 // v3: one plain-language research call. Returns the final text and the URLs actually retrieved.
-export async function claudeResearchText(instruction:string,data:unknown,deadline:number,options?:{maxTokens?:number;effort?:'low'|'medium'|'high';maxFetches?:number;maxContentTokens?:number;model?:string}){
- const payload=await claudeMessage(instruction,[{role:'user',content:typeof data==='string'?data:JSON.stringify(data)}],true,deadline,options?.maxTokens??12000,undefined,true,{maxFetches:options?.maxFetches??6,maxContentTokens:options?.maxContentTokens},options?.effort??'medium',0,'research',options?.model);
- const {retrieved}=researchEvidence(payload);
+export async function claudeResearchText(instruction:string,data:unknown,deadline:number,options?:{maxTokens?:number;effort?:'low'|'medium'|'high';maxFetches?:number;maxContentTokens?:number;maxSearches?:number;model?:string}){
+ const payload=await claudeMessage(instruction,[{role:'user',content:typeof data==='string'?data:JSON.stringify(data)}],true,deadline,options?.maxTokens??12000,undefined,true,{maxFetches:options?.maxFetches??6,maxContentTokens:options?.maxContentTokens,maxSearches:options?.maxSearches},options?.effort??'medium',0,'research',options?.model);
+ const {retrieved,opened}=researchEvidence(payload);
  const text=answerText(payload);
  if(!retrieved.size)throw Error('CLAUDE_NO_RESEARCH');
  if(!text)throw Error('CLAUDE_EMPTY_RESPONSE');
- return {text,retrieved};
+ return {text,retrieved,opened};
 }
 // v3: convert text to JSON with no web access. Nothing can be added that is not in the text.
 export async function claudeStructure(instruction:string,text:string,deadline:number,maxTokens=12000){

@@ -37,34 +37,39 @@ List every variation separately (each strength, form and route). If ${name} is a
 export const variantStructureInstruction=medicineStructureInstruction.replace(',"std"?:object','').replace(standardFieldsInstruction,'');
 export const stdOnlyInstruction=`From the research text below, find the ONE product described in the first line and return only {"profiles":[{"product_name":string,"std":object}]}. Copy only what the text states; use no std if it cannot be stated.\n${standardFieldsInstruction}`;
 
-export type ResearchRecord={text:string;retrieved:string[];structured:any;tier:'haiku'|'haiku-retry'|'sonnet';updated:string};
+export type ResearchRecord={text:string;retrieved:string[];opened:string[];structured:any;tier:'haiku'|'haiku-retry'|'sonnet';updated:string};
 const unknownWord=/(?:unknown|unspecified|varies|various|inferred|not stated|not found|unconfirmed|unavailable)/i;
 const plain=(v:unknown,max=250):v is string=>typeof v==='string'&&!!v.trim()&&v.length<=max&&!/[<>]/.test(v);
 const href=(u:unknown)=>{try{const x=new URL(String(u));return x.protocol==='https:'&&!x.username&&!x.password&&!x.port?x.href:null;}catch{return null;}};
 const norm=(v:unknown)=>String(v??'').normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' ');
 
-// Provenance gate: a source URL survives only if it was actually retrieved. Status is recomputed by code.
-export function cleanProfiles(structured:any,retrieved:Set<string>){
+// Provenance gate (owner-approved 2026-12-04: accurate even if incomplete). A source URL survives only if it
+// was retrieved, a profile keeps only its OWN sources (no borrowed leaflet links), and it is "confirmed" only
+// when at least one of its sources is a page that was actually opened. Status is recomputed by code.
+export function cleanProfiles(structured:any,retrieved:Set<string>,opened:Set<string>=retrieved){
  const leaflets=(Array.isArray(structured?.leaflet_urls)?structured.leaflet_urls:[]).map(href).filter((u:string|null):u is string=>!!u&&retrieved.has(u));
  const profiles=(Array.isArray(structured?.profiles)?structured.profiles:[]).slice(0,30).filter((p:any)=>p&&typeof p==='object'&&Array.isArray(p.apis)&&p.apis.length).map((p:any)=>{
-  const own=(Array.isArray(p.sources)?p.sources:[]).map(href).filter((u:string|null):u is string=>!!u&&retrieved.has(u));
-  const sources=own.length?own:leaflets.slice(0,2);
+  const sources=(Array.isArray(p.sources)?p.sources:[]).map(href).filter((u:string|null):u is string=>!!u&&retrieved.has(u));
+  const evidence=sources.some((u:string)=>opened.has(u))?'opened':sources.length?'listed':'none';
   const apis=p.apis.filter((a:any)=>a&&plain(a.name)&&plain(a.strength,100));
   const missing:string[]=[];
   if(!apis.length||apis.length!==p.apis.length)missing.push('ingredients');
   if(!plain(p.form,100)||unknownWord.test(p.form))missing.push('form');
   if(!plain(p.route,100)||unknownWord.test(p.route))missing.push('route');
-  if(!sources.length)missing.push('sources');
-  return {...p,apis,sources,status:missing.length?'partial':'confirmed',missing_fields:missing};
+  if(evidence==='none')missing.push('sources');
+  else if(evidence==='listed')missing.push('source document not opened');
+  return {...p,apis,sources,evidence,status:missing.length?'partial':'confirmed',missing_fields:missing};
  });
  return {profiles,leaflets};
 }
+// A profile may be accepted without another search only when one of its own sources was opened.
+export const openedProfile=(p:any)=>usableProfile(p)&&p.evidence==='opened';
 // The patient can pick a variant when ingredients, strengths and form are stated (route is optional evidence).
 export const usableProfile=(p:any)=>p&&Array.isArray(p.apis)&&p.apis.length>0&&plain(p.form,100)&&!unknownWord.test(p.form)&&Array.isArray(p.sources)&&p.sources.length>0;
 
-async function structureAll(texts:string[],deadline:number,retrieved:Set<string>,withStd=true){
+async function structureAll(texts:string[],deadline:number,retrieved:Set<string>,opened:Set<string>,withStd=true){
  const structured:any=await claudeStructure(withStd?medicineStructureInstruction:variantStructureInstruction,texts.join('\n\n--- additional research ---\n\n'),deadline);
- return {structured,...cleanProfiles(structured,retrieved)};
+ return {structured,...cleanProfiles(structured,retrieved,opened)};
 }
 const gapText=(profiles:any[])=>profiles.filter(p=>p.status!=='confirmed').slice(0,8).map(p=>`${p.product_name||'a variation'}: ${(p.missing_fields||[]).join(', ')||'details'}`).join('; ')||'ingredients, strengths, form, route and official leaflet links';
 
@@ -72,17 +77,18 @@ const gapText=(profiles:any[])=>profiles.filter(p=>p.status!=='confirmed').slice
 export async function getMedicineResearch(name:string,country:string,deadline:number,mode:'full'|'variants'='full'):Promise<{record:ResearchRecord;cached:boolean;profiles:any[];leaflets:string[]}> {
  const cacheName=mode==='variants'?'variants: '+name:name;
  const cached=await readMedicineResearch(cacheName,country);
- if(cached){
+ // Entries saved before opened pages were recorded are researched again rather than trusted.
+ if(cached&&Array.isArray(cached.opened)){
   const retrieved=new Set<string>(Array.isArray(cached.retrieved)?cached.retrieved:[]);
-  const cleaned=cleanProfiles(cached.structured,retrieved);
+  const cleaned=cleanProfiles(cached.structured,retrieved,new Set<string>(cached.opened));
   console.info('[Medicine research]',{cached:true,tier:cached.tier,profiles:cleaned.profiles.length});
   return {record:cached,cached:true,...cleaned};
  }
- const retrieved=new Set<string>();const texts:string[]=[];
+ const retrieved=new Set<string>(),opened=new Set<string>();const texts:string[]=[];
  const run=async(tier:ResearchRecord['tier'],gaps?:string,model?:string)=>{
-  const r=await claudeResearchText(mode==='variants'?variantResearchInstruction(name,country,gaps):medicineResearchInstruction(name,country,gaps),{medicine:name,country},deadline,mode==='variants'?{maxTokens:8000,effort:'low',maxFetches:2,maxContentTokens:8000,model}:{maxTokens:9000,effort:'low',maxFetches:3,maxContentTokens:10000,model});
-  texts.push(r.text);r.retrieved.forEach(u=>retrieved.add(u));
-  const out=await structureAll(texts,deadline,retrieved,mode!=='variants');
+  const r=await claudeResearchText(mode==='variants'?variantResearchInstruction(name,country,gaps):medicineResearchInstruction(name,country,gaps),{medicine:name,country},deadline,mode==='variants'?{maxTokens:8000,effort:'low',maxFetches:2,maxContentTokens:8000,maxSearches:3,model}:{maxTokens:9000,effort:'low',maxFetches:3,maxContentTokens:10000,maxSearches:3,model});
+  texts.push(r.text);r.retrieved.forEach(u=>retrieved.add(u));r.opened.forEach(u=>opened.add(u));
+  const out=await structureAll(texts,deadline,retrieved,opened,mode!=='variants');
   console.info('[Medicine research]',{cached:false,tier,profiles:out.profiles.length,usable:out.profiles.filter(usableProfile).length,confirmed:out.profiles.filter((p:any)=>p.status==='confirmed').length,textChars:r.text.length});
   return out;
  };
@@ -93,7 +99,7 @@ export async function getMedicineResearch(name:string,country:string,deadline:nu
  if(deficient()&&timeLeft()>35_000){try{const next=await run('haiku-retry',gapText(out.profiles));tier='haiku-retry';out=next;}catch(e:any){console.warn('[Medicine research] retry failed',String(e?.message||'').slice(0,80));}}
  const strong=aiConfig().model;
  if(deficient()&&timeLeft()>35_000&&!/haiku/i.test(strong)){try{const next=await run('sonnet',gapText(out.profiles),strong);tier='sonnet';out=next;}catch(e:any){console.warn('[Medicine research] sonnet failed',String(e?.message||'').slice(0,80));}}
- const record:ResearchRecord={text:texts.join('\n\n--- additional research ---\n\n').slice(0,90_000),retrieved:[...retrieved],structured:out.structured,tier,updated:new Date().toISOString()};
+ const record:ResearchRecord={text:texts.join('\n\n--- additional research ---\n\n').slice(0,90_000),retrieved:[...retrieved],opened:[...opened],structured:out.structured,tier,updated:new Date().toISOString()};
  if(out.profiles.length){
   const aliases=[...out.profiles.map((p:any)=>p.product_name).filter(Boolean),...out.profiles.map((p:any)=>p.apis.map((a:any)=>a.name).join(' + '))];
   await writeMedicineResearch(cacheName,country,mode==='variants'?[]:aliases,record);
@@ -133,7 +139,7 @@ export async function v3VerifyProfile(drugName:string,country:string,selection:a
  // The variant list the patient just chose from is already saved: use it first.
  const listed=await getMedicineResearch(drugName,country,deadline,'variants');
  const fromList=matchProfile(listed.profiles,selection);
- if(fromList&&usableProfile(fromList)){
+ if(fromList&&openedProfile(fromList)){
   if(!fromList.std&&listed.record.text){
    // Comparison fields only for the product the patient chose: a small, fast call.
    try{
@@ -146,17 +152,17 @@ export async function v3VerifyProfile(drugName:string,country:string,selection:a
  }
  const {record,profiles,leaflets}=await getMedicineResearch(selection?.name||drugName,country,deadline);
  let p=matchProfile(profiles,selection);
- if(p&&usableProfile(p))return documentProfile(p,leaflets);
+ if(p&&openedProfile(p))return documentProfile(p,leaflets);
  // Still deficient: one Haiku search aimed at this variant's gaps, then the caller falls back to the Sonnet verifier.
  if(deadline-Date.now()<35_000)return null;
  try{
-  const r=await claudeResearchText(medicineResearchInstruction(drugName,country,`${selection?.name||drugName}: ${(selection?.missingFields||['ingredients, strength, form, route']).join(', ')}`),{medicine:selection?.name||drugName,country,candidate_source_urls:selection?.sources||[]},deadline,{maxTokens:12000,maxFetches:4,maxContentTokens:16000});
-  const retrieved=new Set<string>([...record.retrieved,...r.retrieved]);
-  const out=await structureAll([record.text,r.text],deadline,retrieved);
-  const merged:ResearchRecord={text:(record.text+'\n\n--- additional research ---\n\n'+r.text).slice(0,90_000),retrieved:[...retrieved],structured:out.structured,tier:'haiku-retry',updated:new Date().toISOString()};
+  const r=await claudeResearchText(medicineResearchInstruction(drugName,country,`${selection?.name||drugName}: ${(selection?.missingFields||['ingredients, strength, form, route']).join(', ')}`),{medicine:selection?.name||drugName,country,candidate_source_urls:selection?.sources||[]},deadline,{maxTokens:12000,maxFetches:4,maxContentTokens:16000,maxSearches:3});
+  const retrieved=new Set<string>([...record.retrieved,...r.retrieved]),opened=new Set<string>([...(record.opened||[]),...r.opened]);
+  const out=await structureAll([record.text,r.text],deadline,retrieved,opened);
+  const merged:ResearchRecord={text:(record.text+'\n\n--- additional research ---\n\n'+r.text).slice(0,90_000),retrieved:[...retrieved],opened:[...opened],structured:out.structured,tier:'haiku-retry',updated:new Date().toISOString()};
   await writeMedicineResearch(drugName,country,[...out.profiles.map((x:any)=>x.product_name).filter(Boolean)],merged);
   p=matchProfile(out.profiles,selection);
-  return p&&usableProfile(p)?documentProfile(p,out.leaflets):null;
+  return p&&openedProfile(p)?documentProfile(p,out.leaflets):null;
  }catch{return null;}
 }
 
@@ -199,9 +205,9 @@ export async function leafletFromResearch(opts:{drugName:string;country:string;i
  if(opts.deadline-Date.now()<45_000)return null;
  try{
   const urls=leaflets.length?leaflets:record.retrieved.slice(0,3);
-  const r=await claudeResearchText(medicineResearchInstruction(opts.drugName,opts.country,`${gaps.join(', ')}. Start from: ${urls.slice(0,3).join(' ')}`),{medicine:opts.drugName,country:opts.country},opts.deadline,{maxTokens:10000,maxFetches:3,maxContentTokens:16000});
+  const r=await claudeResearchText(medicineResearchInstruction(opts.drugName,opts.country,`${gaps.join(', ')}. Start from: ${urls.slice(0,3).join(' ')}`),{medicine:opts.drugName,country:opts.country},opts.deadline,{maxTokens:10000,maxFetches:3,maxContentTokens:16000,maxSearches:3});
   const retrieved=[...new Set([...record.retrieved,...r.retrieved])];
-  const merged:ResearchRecord={...record,text:(record.text+'\n\n--- additional research ---\n\n'+r.text).slice(0,90_000),retrieved,tier:'haiku-retry',updated:new Date().toISOString()};
+  const merged:ResearchRecord={...record,opened:[...new Set([...(record.opened||[]),...r.opened])],text:(record.text+'\n\n--- additional research ---\n\n'+r.text).slice(0,90_000),retrieved,tier:'haiku-retry',updated:new Date().toISOString()};
   await writeMedicineResearch(opts.drugName,opts.country,profiles.map((x:any)=>x.product_name).filter(Boolean),merged);
   text=await write(merged);
   gaps=leafletGaps(text);

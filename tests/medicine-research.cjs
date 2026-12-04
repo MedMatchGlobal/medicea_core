@@ -12,7 +12,7 @@ const ret=new Set(['https://a.example/leaflet','https://b.example/smpc']);
 t('unretrieved URLs dropped, status recomputed',()=>{
  const r=m.cleanProfiles({leaflet_urls:['https://a.example/leaflet','https://evil.example/x'],profiles:[{product_name:'X',apis:[{name:'A',strength:'10 mg'}],form:'tablet',route:'oral',sources:['https://evil.example/x'],status:'confirmed'}]},ret);
  assert.deepStrictEqual([...r.leaflets],['https://a.example/leaflet']);
- assert.strictEqual(r.profiles[0].sources[0],'https://a.example/leaflet');assert.strictEqual(r.profiles[0].status,'confirmed');});
+ assert.deepStrictEqual(r.profiles[0].sources,[]);assert.strictEqual(r.profiles[0].status,'partial');});
 t('no retrieved source -> partial',()=>{const r=m.cleanProfiles({profiles:[{product_name:'X',apis:[{name:'A',strength:'10 mg'}],form:'tablet',route:'oral',sources:['https://evil.example/x']}]},ret);assert.strictEqual(r.profiles[0].status,'partial');assert.ok(r.profiles[0].missing_fields.includes('sources'));});
 t('unknown route -> partial, but usable',()=>{const r=m.cleanProfiles({profiles:[{product_name:'X',apis:[{name:'A',strength:'10 mg'}],form:'tablet',route:'unknown',sources:['https://b.example/smpc']}]},ret);assert.strictEqual(r.profiles[0].status,'partial');assert.ok(m.usableProfile(r.profiles[0]));});
 t('missing strength -> not usable',()=>{const r=m.cleanProfiles({profiles:[{product_name:'X',apis:[{name:'A',strength:''}],form:'tablet',route:'oral',sources:['https://b.example/smpc']}]},ret);assert.ok(!m.usableProfile(r.profiles[0]));});
@@ -31,4 +31,10 @@ t('verification picks the variant with the chosen strength',()=>{
  const sel={name:'rosuvastatin (as rosuvastatin calcium)',form:'tablet',ingredients:[{name:'rosuvastatin (as rosuvastatin calcium)',strength:'20 mg'}]};
  const hit=m.matchProfile(list,sel);assert.strictEqual(hit.apis[0].strength,'20 mg');
  assert.strictEqual(m.matchProfile(list,{...sel,ingredients:[{name:sel.name,strength:'15 mg'}]}),undefined);});
+t('source only seen in search results -> not confirmed, never accepted without opening',()=>{
+ const st={leaflet_urls:['https://a.example/leaflet'],profiles:[{product_name:'X',apis:[{name:'A',strength:'10 mg'}],form:'tablet',route:'oral',sources:['https://b.example/smpc']},{product_name:'Y',apis:[{name:'A',strength:'20 mg'}],form:'tablet',route:'oral',sources:[]}]};
+ const r=m.cleanProfiles(st,ret,new Set(['https://a.example/leaflet']));
+ assert.strictEqual(r.profiles[0].status,'partial');assert.strictEqual(r.profiles[0].evidence,'listed');assert.ok(!m.openedProfile(r.profiles[0]));
+ assert.deepStrictEqual(r.profiles[1].sources,[],'borrowed a leaflet link');assert.strictEqual(r.profiles[1].evidence,'none');
+ const r2=m.cleanProfiles(st,ret,new Set(['https://b.example/smpc']));assert.strictEqual(r2.profiles[0].status,'confirmed');assert.ok(m.openedProfile(r2.profiles[0]));});
 console.log(`medicine-research: ${ok} passed, ${bad} failed`);process.exit(bad?1:0);

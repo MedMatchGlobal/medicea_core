@@ -353,7 +353,7 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
   if(v3){
    if(debug)debug.stage='v3_research';
    onProgress?.('discovering');
-   const research=await claudeResearchText(v3EquivalenceResearchInstruction(targetCountry as string,genericsOnly,vetSpecies),{source_country:originCountry,target_country:targetCountry,source_product:{name:origin.name,country:origin.country,actives_and_strengths:origin.ingredients,form:origin.form,route:origin.route,release:origin.release}},deadline,{maxFetches:4,maxContentTokens:12000});
+   const research=await claudeResearchText(v3EquivalenceResearchInstruction(targetCountry as string,genericsOnly,vetSpecies),{source_country:originCountry,target_country:targetCountry,source_product:{name:origin.name,country:origin.country,actives_and_strengths:origin.ingredients,form:origin.form,route:origin.route,release:origin.release}},deadline,{maxFetches:4,maxContentTokens:12000,maxSearches:4});
    onProgress?.('verifying');
    const structured:any=normaliseOptionalDetails({products:(await claudeStructure(v3StructureInstruction,research.text,deadline) as any)?.products});
    const rows:any[]=Array.isArray(structured.products)?structured.products.slice(0,24):[];
@@ -363,6 +363,8 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
     if(!Array.isArray(p.species))p.species=[];
     if(p.species.length&&p.species.every((x:unknown)=>typeof x==='string'&&['human','humans','homo sapiens'].includes(x.trim().toLowerCase())))p.species=[];
     p.sources=(Array.isArray(p.sources)?p.sources:[]).map(href).filter((u:string|null):u is string=>!!u&&research.retrieved.has(u));
+    // Accurate even if incomplete (owner-approved 2026-12-04): a product is kept only when one of its own sources was actually opened.
+    if(!p.sources.some((u:string)=>research.opened.has(u)))p.sources=[];
    }
    onProgress?.('found',rows.length);
    catalogueProducts=rows.filter((p:any)=>p&&p.sources.length>0&&valid(p,targetCountry));
