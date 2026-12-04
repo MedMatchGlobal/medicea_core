@@ -200,3 +200,8 @@ body{background:var(--riviera-paper);color:var(--riviera-ink);font-family:Inter,
 .medicea-shell:not(.pet-theme) .tool-card{min-height:84px}
 .medicea-shell .how-it-works{grid-column:1/-1}
 @media(max-width:720px){.medicea-shell .how-it-works ol,.medicea-shell:not(.pet-theme) .tool-grid{grid-template-columns:1fr}}
+/* Five-item navigation on narrow screens: wrap and centre, so a second line is never left-aligned. */
+@media(max-width:900px){
+ .medicea-shell:not(.pet-theme) .header-nav{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 6px}
+ .medicea-shell:not(.pet-theme) .header-nav a{padding:7px 10px;white-space:nowrap}
+}
