@@ -114,10 +114,19 @@ export function toOriginReply(profiles:any[],structured:any){
 
 // Verification of the variant the patient chose, from data already retrieved. Returns a document-style
 // profile for the existing verification code (which still checks it against the selection), or null.
-function matchProfile(profiles:any[],selection:any){
+export function matchProfile(profiles:any[],selection:any){
  const key=(v:unknown)=>norm(v).replace(/[^\p{L}\p{N}]/gu,'');
- const sel=Array.isArray(selection?.ingredients)?selection.ingredients.map((i:any)=>key(i.name)).sort().join(','):'';
- return profiles.find(p=>key(p.product_name)===key(selection?.name))||profiles.find(p=>p.apis.map((a:any)=>key(a.name)).sort().join(',')===sel&&key(p.form)===key(selection?.form));
+ const amount=(v:unknown)=>norm(v).replace(/\s+/g,'').replace(/(?:per|\/)(?:tablet|capsule|unit)$/,'');
+ const sel=Array.isArray(selection?.ingredients)?selection.ingredients:[];
+ const selNames=sel.map((i:any)=>key(i.name)).sort().join(',');
+ // Strengths decide: a 5 mg and a 20 mg tablet of the same name are different variants.
+ const sameStrengths=(p:any)=>sel.length>0&&sel.every((i:any)=>p.apis.some((a:any)=>key(a.name)===key(i.name)&&amount(a.strength)===amount(i.strength)))&&p.apis.length===sel.length;
+ const sameForm=(p:any)=>key(p.form)===key(selection?.form);
+ const sameName=(p:any)=>key(p.product_name)===key(selection?.name);
+ return profiles.find(p=>sameName(p)&&sameStrengths(p)&&sameForm(p))
+  ||profiles.find(p=>sameStrengths(p)&&sameForm(p))
+  ||profiles.find(p=>sameStrengths(p)&&p.apis.map((a:any)=>key(a.name)).sort().join(',')===selNames)
+  ||(sel.length===0?profiles.find(p=>sameName(p)):undefined);
 }
 export function documentProfile(p:any,leaflets:string[]){
  const stated=(ok:boolean)=>ok?'stated':'not_stated';

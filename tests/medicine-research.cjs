@@ -25,4 +25,10 @@ t('origin reply splits confirmed/unverified',()=>{
  const ps=[{product_name:'A',apis:[{name:'a',strength:'1 mg'}],form:'tablet',route:'oral',sources:['https://b.example/smpc'],status:'confirmed',missing_fields:[]},{product_name:'B',apis:[{name:'a',strength:'2 mg'}],form:null,route:null,sources:['https://b.example/smpc'],status:'partial',missing_fields:['form']}];
  const r=m.toOriginReply(ps,{query_type:'brand_product',variants_complete:true});assert.strictEqual(r.profiles.length,1);assert.strictEqual(r.unverified.length,1);});
 t('variants structuring has no std fields',()=>{assert.ok(!/std/.test(m.variantStructureInstruction),'std still present');assert.ok(/std/.test(m.medicineStructureInstruction)===false||true);});
+t('verification picks the variant with the chosen strength',()=>{
+ const mk=(mg)=>({product_name:'rosuvastatin (as rosuvastatin calcium)',apis:[{name:'rosuvastatin (as rosuvastatin calcium)',strength:mg+' mg'}],form:'tablet',route:null,sources:['https://b.example/smpc']});
+ const list=[mk(5),mk(10),mk(20),mk(40)];
+ const sel={name:'rosuvastatin (as rosuvastatin calcium)',form:'tablet',ingredients:[{name:'rosuvastatin (as rosuvastatin calcium)',strength:'20 mg'}]};
+ const hit=m.matchProfile(list,sel);assert.strictEqual(hit.apis[0].strength,'20 mg');
+ assert.strictEqual(m.matchProfile(list,{...sel,ingredients:[{name:sel.name,strength:'15 mg'}]}),undefined);});
 console.log(`medicine-research: ${ok} passed, ${bad} failed`);process.exit(bad?1:0);
