@@ -108,6 +108,21 @@ const CHECKS:Record<string,string[]>={
     AND upper(regexp_replace(raw_fields->>'DESCRIZIONE','^[^0-9A-Za-z]+','')) !~ '^${NUM}\\s*(/\\s*${NUM}\\s*)*${UNIT}([^A-Z]|$)' ORDER BY md5(pack_key) LIMIT 40`,
   `SELECT pg_size_pretty(pg_database_size(current_database())) AS database_size,
     (SELECT pg_size_pretty(sum(pg_total_relation_size(c.oid))) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='medicine_catalogue' AND c.relname='pack') AS pack_table_size`],
+
+ // Round 3: what the build needs to know (NHS lookup domains, Italian distinct term counts).
+ round3:[`SELECT o.payload->>'domain' AS domain, count(*)::int AS codes, min(o.payload->>'code') AS example_code, min(o.payload->>'description') AS example_text FROM medicine_catalogue.dmd_versioned_record v JOIN medicine_catalogue.dmd_record_object o USING(object_sha256) WHERE v.release_sha256=${HEAD} AND v.record_kind='terminology' GROUP BY 1 ORDER BY 2 DESC`,
+  `WITH p AS (SELECT raw_fields->>'PA_ASSOCIATI' AS pa, raw_fields->>'FORMA' AS forma, raw_fields->>'DESCRIZIONE' AS d, (raw_fields->>'TIPO_PROCEDURA'='Omeopatico') AS homeo FROM medicine_catalogue.pack WHERE snapshot_id=${IT})
+   SELECT count(*) FILTER (WHERE NOT homeo)::int AS ordinary_packs,
+    count(DISTINCT d) FILTER (WHERE NOT homeo)::int AS ordinary_distinct_descriptions,
+    count(DISTINCT pa) FILTER (WHERE NOT homeo)::int AS ordinary_distinct_substance_texts,
+    count(DISTINCT forma) FILTER (WHERE NOT homeo)::int AS ordinary_distinct_forms,
+    (SELECT count(DISTINCT trim(x))::int FROM p, unnest(string_to_array(pa,'/')) x WHERE NOT homeo) AS ordinary_distinct_single_substances,
+    count(*) FILTER (WHERE NOT homeo AND pa='N.D.')::int AS ordinary_substance_not_declared,
+    count(*) FILTER (WHERE NOT homeo AND forma='Non nota')::int AS ordinary_form_unknown FROM p`,
+  `SELECT count(*)::int AS uk_substances_used, (SELECT count(DISTINCT o.payload->>'form_code')::int FROM medicine_catalogue.dmd_versioned_record v JOIN medicine_catalogue.dmd_record_object o USING(object_sha256) WHERE v.release_sha256=${HEAD} AND v.record_kind='product_form') AS uk_forms_used,
+    (SELECT count(DISTINCT o.payload->>'route_code')::int FROM medicine_catalogue.dmd_versioned_record v JOIN medicine_catalogue.dmd_record_object o USING(object_sha256) WHERE v.release_sha256=${HEAD} AND v.record_kind='product_route') AS uk_routes_used
+   FROM (SELECT DISTINCT coalesce(o.payload->>'basis_substance_id',o.payload->>'substance_id') FROM medicine_catalogue.dmd_versioned_record v JOIN medicine_catalogue.dmd_record_object o USING(object_sha256) WHERE v.release_sha256=${HEAD} AND v.record_kind='composition') t`,
+  `SELECT o.payload->>'strength_basis_code' AS basis_code, (o.payload->>'basis_substance_id' IS NOT NULL) AS has_basis_substance, (o.payload->>'denominator_text' IS NOT NULL) AS has_denominator, count(*)::int AS n FROM medicine_catalogue.dmd_versioned_record v JOIN medicine_catalogue.dmd_record_object o USING(object_sha256) WHERE v.release_sha256=${HEAD} AND v.record_kind='composition' GROUP BY 1,2,3 ORDER BY 4 DESC`],
  size:[`SELECT pg_size_pretty(pg_database_size(current_database())) AS database_size`],
 };
 
