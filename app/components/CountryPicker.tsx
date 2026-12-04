@@ -11,9 +11,9 @@ function matchesCountry(country: string, query: string) {
   return names.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
 }
 
-export default function CountryPicker({ label, value, onChange, searchLabel, regionLabel, emptyLabel, rememberHome = false }: {
+export default function CountryPicker({ label, value, onChange, searchLabel, regionLabel, emptyLabel, rememberHome = false, allowed }: {
   label: string; value: string; onChange: (value: string) => void;
-  searchLabel: string; regionLabel: string; emptyLabel: string; rememberHome?: boolean;
+  searchLabel: string; regionLabel: string; emptyLabel: string; rememberHome?: boolean; allowed?: readonly string[];
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -70,7 +70,8 @@ export default function CountryPicker({ label, value, onChange, searchLabel, reg
     };
   }, [open]);
   const pinned = (value || preferred);
-  const showPinned = rememberHome && allCountries.includes(pinned) && !region && matchesCountry(pinned, query);
+  const offered = (country: string) => !allowed || allowed.includes(country);
+  const showPinned = rememberHome && allCountries.includes(pinned) && offered(pinned) && !region && matchesCountry(pinned, query);
   function choose(country: string) {
     onChange(country);
     if (rememberHome) {
@@ -81,7 +82,7 @@ export default function CountryPicker({ label, value, onChange, searchLabel, reg
     trigger.current?.focus();
   }
   const groups = Object.entries(countriesByRegion).map(([name, countries]) => [name,
-    countries.filter(country => (!region || name === region) && matchesCountry(country, query))
+    countries.filter(country => offered(country) && (!region || name === region) && matchesCountry(country, query))
   ] as const).filter(([, countries]) => countries.length > 0);
   return <div ref={root} className="country-picker" onKeyDown={event => { if (event.key === 'Escape') { setOpen(false); trigger.current?.focus(); } }}>
     <button ref={trigger} type="button" className="country-trigger" aria-label={label} aria-expanded={open} aria-controls={id}

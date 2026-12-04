@@ -187,3 +187,16 @@ body{background:var(--riviera-paper);color:var(--riviera-ink);font-family:Inter,
 .medicea-shell button.pill.next-step-pharmacy:not(:disabled){background:#b4572f!important;border-color:#b4572f!important;color:#fff!important}
 .medicea-shell a.pill.next-step-official{background:#3b5360!important;border-color:#3b5360!important;color:#fff!important}
 .medicea-shell .pill.next-step-card:not(:disabled):hover,.medicea-shell .pill.next-step-pharmacy:not(:disabled):hover,.medicea-shell .pill.next-step-official:hover{filter:brightness(1.12)}
+
+/* Core-first home (owner brief, 4 December 2026): search first, medicine tools beside or beneath it, care below. */
+.medicea-shell.flow-search:not(.pet-theme) .medicine-tools{display:block}
+.medicea-shell.flow-search:not(.pet-theme) .care-section{display:block}
+.medicea-shell .how-it-works{margin:18px 0;padding:6px 0}
+.medicea-shell .how-it-works h2{font-size:1.15rem;margin:0 0 12px}
+.medicea-shell .how-it-works ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.medicea-shell .how-it-works li{display:flex;align-items:center;gap:10px;font-weight:600;line-height:1.35}
+.medicea-shell .how-it-works li span{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#1f2d35;color:#fff;font-size:.9rem}
+.medicea-shell:not(.pet-theme) .tool-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.medicea-shell:not(.pet-theme) .tool-card{min-height:84px}
+.medicea-shell .how-it-works{grid-column:1/-1}
+@media(max-width:720px){.medicea-shell .how-it-works ol,.medicea-shell:not(.pet-theme) .tool-grid{grid-template-columns:1fr}}

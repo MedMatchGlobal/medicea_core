@@ -36,7 +36,7 @@ import SavedSearches from './components/SavedSearches';
 import {SAVED_SEARCH_KEY, readSavedSearches, addSavedSearch, isSavedMode, type SavedSearch} from './lib/saved-searches';
 import {savedSearchCopy} from './i18n/saved-searches';
 import type {VeterinarySection} from './lib/veterinary-sections';
-import { ArrowRight, Search, FileText, CircleDot, Building2, HeartPulse, UserRound, Cross, ShieldCheck, ArrowLeftRight, MapPin, PawPrint, FlaskConical, ScanLine, Activity, PersonStanding } from 'lucide-react';
+import { ArrowRight, Search, FileText, CircleDot, Building2, HeartPulse, UserRound, Cross, ShieldCheck, ArrowLeftRight, MapPin, PawPrint, FlaskConical, ScanLine, Activity, PersonStanding, MessageCircle } from 'lucide-react';
 import countriesByRegion from '../data/countries';
 import { useLanguage } from './LanguageProvider';
 import LanguageButton from './components/LanguageButton';
@@ -60,6 +60,8 @@ import SpecialtyPicker from './components/SpecialtyPicker';
 import SymptomTriage from './components/SymptomTriage';
 import {useMembershipPreview,useAccountHref} from './components/MembershipAccess';
 import MembershipFooter from './components/MembershipFooter';
+import {SITE_FEATURES,COVERED_COUNTRIES,modeVisible} from './lib/site-features';
+import {coreSiteCopy} from './i18n/core-site';
 import {useMembershipCopy} from './i18n/membership';
 import {membershipFetch,checkMembershipAccess,MembershipAccessError,SAVE_DRAFT_EVENT,storeSearchDraft,takeSearchDraft,rememberSearchReturn} from './lib/membership-client';
 
@@ -514,6 +516,7 @@ function Home({ petMode = false, originVariantSelectionEnabled=false }: { petMod
   }, [lang]);
 
   const ui = useMemo(() => safeUI(t), [t]);
+  const core = useMemo(() => coreSiteCopy(lang), [lang]);
 
   type Mode =
     | 'international'
@@ -561,6 +564,12 @@ function Home({ petMode = false, originVariantSelectionEnabled=false }: { petMod
   const [checkingAccess,setCheckingAccess]=useState(false);
   const [screen, setScreen] = useState<'search' | 'tools' | 'care' | 'results'>('search');
   const [activeSection, setActiveSection] = useState<'search' | 'tools' | 'care'>('search');
+  const [pharmacistHint,setPharmacistHint]=useState(false);
+  // Medicine searches run only between covered countries; a remembered or restored country outside them is cleared.
+  useEffect(()=>{if(petMode)return;
+    if(originCode&&!COVERED_COUNTRIES.includes(originCode))setOriginCode('');
+    if(targetCode&&!COVERED_COUNTRIES.includes(targetCode))setTargetCode('');
+  },[petMode,originCode,targetCode]);
   const [searched, setSearched] = useState(false);
   const searchVersion = useRef(0);
   const [searchFailed, setSearchFailed] = useState(false);
@@ -729,6 +738,7 @@ function Home({ petMode = false, originVariantSelectionEnabled=false }: { petMod
     } catch {setSaveMessage(savedSearchCopy(lang).error);}
   }
   function applySavedSearch(saved:SavedSearch) {
+    if(!modeVisible(saved.mode))return;
     setOriginVariants([]);setOriginProduct(null);setOriginIdentificationStopped(false);setOriginUnconfirmedCount(0);setOriginCoverageComplete(true);originChoiceHistory.current=[];
     resetFieldsForMode(saved.mode);
     completedSearchContext.current=saved;
@@ -764,7 +774,7 @@ function Home({ petMode = false, originVariantSelectionEnabled=false }: { petMod
 
   function resetFieldsForMode(m: Mode) {
     setOriginVariants([]);setOriginProduct(null);setOriginIdentificationStopped(false);setOriginUnconfirmedCount(0);setOriginCoverageComplete(true);originChoiceHistory.current=[];
-    setSearchAccess(undefined);
+    setSearchAccess(undefined);setPharmacistHint(false);
     abandonPharmacyTrip();
     searchVersion.current += 1;
     setLoading(false);
@@ -802,7 +812,7 @@ function Home({ petMode = false, originVariantSelectionEnabled=false }: { petMod
 
   function restorePendingSearch() {
     const draft=takeSearchDraft('medicea.pending-search');
-    if(!draft||!['international','generic','leaflet','condition','pets','pet-generic','triage'].includes(draft.mode)||
+    if(!draft||!['international','generic','leaflet','condition','pets','pet-generic','triage'].includes(draft.mode)||!modeVisible(draft.mode)||
       (draft.mode==='pets'||draft.mode==='pet-generic')!==petMode)return false;
     resetFieldsForMode(draft.mode);
     const text=(value:unknown,max=10000)=>typeof value==='string'?value.slice(0,max):'';
@@ -1205,10 +1215,11 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
         <Link className="brand-link" href="/" aria-label="medicea® home"><img src="/brand/medicea-logo.svg" alt="medicéa®" /></Link>
         {accountHref&&<Link className="header-account" href={accountHref} onClick={()=>rememberSearchReturn()}>{membershipCopy.account}</Link>}
         <nav className="header-nav" aria-label="Main navigation">
-          <Link href="/" aria-current={!pharmacyOpen && !petMode && activeSection === 'search' ? 'page' : undefined} onClick={petMode ? undefined : (event) => {event.preventDefault(); setActiveSection('search'); resetFieldsForMode('international');}}>{F(ui, 'findMedicine', 'Find a medicine')}</Link>
-          <Link href="/?section=tools" aria-current={!pharmacyOpen && !petMode && activeSection === 'tools' ? 'page' : undefined} onClick={petMode ? undefined : (event) => {event.preventDefault(); showScreen('tools');}}>{F(ui, 'medicineTools', 'Health tools')}</Link>
-          <Link href="/?section=care" aria-current={pharmacyOpen || !petMode && activeSection === 'care' ? 'page' : undefined} onClick={petMode ? undefined : (event) => {event.preventDefault(); showScreen('care');}}>{F(ui, 'findCare', 'Find care')}</Link>
-          <Link href="/pets" aria-current={petMode && !pharmacyOpen ? 'page' : undefined}>{F(ui, 'btnPets', 'Meds 4 Pets')}</Link>
+          {([['international','navSearch'],['generic','navGenerics'],['leaflet','navLeaflets']] as const).map(([value,key])=>
+            <Link key={value} href="/" aria-current={!pharmacyOpen && !petMode && screen!=='care' && mode===value && !pharmacistHint ? 'page' : undefined} onClick={petMode ? undefined : (event) => {event.preventDefault(); setPharmacistHint(false); setActiveSection('search'); resetFieldsForMode(value);}}>{core[key]}</Link>)}
+          <Link href="/" aria-current={!petMode && pharmacistHint && screen!=='care' ? 'page' : undefined} onClick={petMode ? undefined : (event) => {event.preventDefault(); setActiveSection('search'); resetFieldsForMode('international'); setPharmacistHint(true);}}>{core.navPharmacist}</Link>
+          <Link href="/?section=care" aria-current={pharmacyOpen || !petMode && (screen==='care'||isCareMode(mode)) ? 'page' : undefined} onClick={petMode ? undefined : (event) => {event.preventDefault(); setPharmacistHint(false); showScreen('care');}}>{F(ui, 'findCare', 'Find care')}</Link>
+          {SITE_FEATURES.pets&&<Link href="/pets" aria-current={petMode && !pharmacyOpen ? 'page' : undefined}>{F(ui, 'btnPets', 'Meds 4 Pets')}</Link>}
         </nav>
         <div className="language-control"><LanguageButton /></div>
       </header>
@@ -1216,10 +1227,10 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
         <div className="hero-copy">
           <span className="hero-eyebrow">{F(ui, 'travelCompanion', 'Your medicine companion')}</span>
           <h1>{petMode ? F(ui, 'btnPets', 'Meds 4 Pets') : F(ui, 'modernHeadline', 'Your medicine, wherever you are.')}</h1>
-          <p>{petMode ? searchFeedback(lang).petNotice : F(ui, 'modernSubtitle', 'Explore medicine information and equivalents across countries.')}</p>
+          <p>{petMode ? searchFeedback(lang).petNotice : core.promise}</p>
         </div>
       </section>
-      <SavedSearches lang={lang} entries={savedSearches} modeLabel={saved=>saved.mode==='pets'?F(ui,'petEquivHeader','Equivalent pet medicines'):saved.mode==='pet-generic'?petGenericsLabel(lang):saved.mode==='generic'?F(ui,'genHeader','Generics'):saved.mode==='leaflet'?F(ui,'btnLeaflet','Medicine leaflet'):F(ui,'equivHeader','Equivalent medicines')} onOpen={openSavedSearch} onRemove={removeSavedSearch} />
+      <SavedSearches lang={lang} entries={savedSearches.filter(saved=>modeVisible(saved.mode))} modeLabel={saved=>saved.mode==='pets'?F(ui,'petEquivHeader','Equivalent pet medicines'):saved.mode==='pet-generic'?petGenericsLabel(lang):saved.mode==='generic'?F(ui,'genHeader','Generics'):saved.mode==='leaflet'?F(ui,'btnLeaflet','Medicine leaflet'):F(ui,'equivHeader','Equivalent medicines')} onOpen={openSavedSearch} onRemove={removeSavedSearch} />
       {saveMessage && <p className="saved-search-status" role="status">{saveMessage}</p>}
       <div id="workspace-start" />
       {petMode && <nav className="workspace-nav" aria-label={F(ui, 'btnPets', 'Meds 4 Pets')}>
@@ -1251,8 +1262,9 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
           mode === 'pharmacy' ? F(ui, 'btnPharmacy', 'Search Pharmacy') :
           mode === 'doctor' ? F(ui, 'btnDoctor', 'Search Doctor') :
           mode === 'hospital' ? F(ui, 'btnHospital', 'Search Hospital') : F(ui, 'btnGP', 'Search GP')}</h2>
-        <p>{F(ui, 'searchIntro', 'Choose your details to get started.')}</p>
+        <p>{mode==='international'&&!petMode?core.promise:F(ui, 'searchIntro', 'Choose your details to get started.')}</p>
       </div></div>
+      {pharmacistHint&&!petMode&&<p className="search-note" role="status">{core.pharmacistHint}</p>}
       {searched && !loading && <button className="return-results" onClick={() => showScreen('results')}>{F(ui, 'viewResults', 'View results')} <ArrowRight size={16}/></button>}
       {/* FORM */}
       {mode !== 'triage' && (
@@ -1261,7 +1273,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
           {mode !== 'condition' && !isCareMode(mode) && (
             <div>
               <div style={{ fontWeight: 600, marginBottom: 4 }}>{F(ui, 'phHome', 'Please select your Home Country')}</div>
-              <CountryPicker rememberHome label={F(ui, 'phHome', 'Home country')} value={originCode} onChange={setOriginCode} searchLabel={F(ui, 'searchCountry', 'Search countries')} regionLabel={F(ui, 'allRegions', 'All continents')} emptyLabel={F(ui, 'noCountries', 'No countries found')} />
+              <CountryPicker rememberHome allowed={petMode?undefined:COVERED_COUNTRIES} label={F(ui, 'phHome', 'Home country')} value={originCode} onChange={setOriginCode} searchLabel={F(ui, 'searchCountry', 'Search countries')} regionLabel={F(ui, 'allRegions', 'All continents')} emptyLabel={F(ui, 'noCountries', 'No countries found')} />
             </div>
           )}
 
@@ -1269,7 +1281,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
           {(mode === 'international' || mode === 'condition' || mode === 'pets') && (
             <div>
               <div style={{ fontWeight: 600, marginBottom: 4 }}>{F(ui, 'phTarget', 'Please select the Country to search')}</div>
-              <CountryPicker label={F(ui, 'phTarget', 'Destination country')} value={targetCode} onChange={setTargetCode} searchLabel={F(ui, 'searchCountry', 'Search countries')} regionLabel={F(ui, 'allRegions', 'All continents')} emptyLabel={F(ui, 'noCountries', 'No countries found')} />
+              <CountryPicker allowed={petMode?undefined:COVERED_COUNTRIES} label={F(ui, 'phTarget', 'Destination country')} value={targetCode} onChange={setTargetCode} searchLabel={F(ui, 'searchCountry', 'Search countries')} regionLabel={F(ui, 'allRegions', 'All continents')} emptyLabel={F(ui, 'noCountries', 'No countries found')} />
             </div>
           )}
 
@@ -1413,21 +1425,27 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
           <p className="search-note"><ShieldCheck size={17} />{(mode === 'pets' || mode === 'pet-generic') ? searchFeedback(lang).petNotice : isCareMode(mode) ? searchFeedback(lang).careNotice : F(ui, 'educationalNote', 'Medicine information is educational. Confirm suitability with a pharmacist.')}</p>
         </div>
       )}
-      {mode === 'triage' && <SymptomTriage />}
+      {!petMode&&!isCareMode(mode)&&<p className="search-note coverage-note">{core.coveredToday.replace('{countries}',COVERED_COUNTRIES.join(', '))}</p>}
+      {SITE_FEATURES.triage && mode === 'triage' && <SymptomTriage />}
       </section>
+      {!petMode && screen==='search' && !isCareMode(mode) && <section className="how-it-works" aria-labelledby="how-title">
+        <h2 id="how-title">{core.stepsTitle}</h2>
+        <ol>{[core.step1,core.step2,core.step3].map((step,index)=><li key={index}><span aria-hidden="true">{index+1}</span>{step}</li>)}</ol>
+      </section>}
       {!petMode && <aside className="medicine-tools" id="medicine-tools">
         <h2>{F(ui, 'exploreTools', 'Explore medicine tools')}</h2>
         <div className="tool-grid">
           {([
-            ['leaflet', 'btnLeaflet', 'Medicine Leaflet', FileText],
-            ['generic', 'btnGen', 'Search Generic', CircleDot],
-            ['condition', 'btnCond', 'Search by Medical Condition', HeartPulse],
-            ['triage', 'btnTriage', 'Symptoms Triage', Activity],
-          ] as const).map(([value, key, fallback, Icon]) => (
-            <button type="button" key={value} className={`tool-card ${mode === value ? 'is-active' : ''}`}
-              aria-pressed={mode === value} onClick={() => resetFieldsForMode(value)}>
+            ['generic', core.navGenerics, CircleDot],
+            ['leaflet', core.navLeaflets, FileText],
+            ['pharmacist', core.navPharmacist, MessageCircle],
+            ...(SITE_FEATURES.condition?[['condition', F(ui,'btnCond','Search by Medical Condition'), HeartPulse] as const]:[]),
+            ...(SITE_FEATURES.triage?[['triage', F(ui,'btnTriage','Symptoms Triage'), Activity] as const]:[]),
+          ] as const).map(([value, label, Icon]) => (
+            <button type="button" key={value} className={`tool-card ${value==='pharmacist'?(pharmacistHint?'is-active':''):mode === value&&!pharmacistHint ? 'is-active' : ''}`}
+              aria-pressed={value==='pharmacist'?pharmacistHint:mode === value&&!pharmacistHint} onClick={() => {if(value==='pharmacist'){resetFieldsForMode('international');setPharmacistHint(true);}else{setPharmacistHint(false);resetFieldsForMode(value);}}}>
               <span className="tool-icon"><Icon size={25} aria-hidden="true" /></span>
-              <span className="tool-label">{F(ui, key, fallback)}</span><ArrowRight size={16} className="tool-arrow" aria-hidden="true" />
+              <span className="tool-label">{label}</span><ArrowRight size={16} className="tool-arrow" aria-hidden="true" />
             </button>
           ))}
         </div>
@@ -1439,7 +1457,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
         openLabel={F(ui, 'openMaps', 'Open in Google Maps')}
         notice={searchFeedback(lang).careNotice} />}
       {!petMode && <section className="care-section" id="find-care">
-        <h2>{F(ui, 'careNearby', 'Find care nearby')}</h2>
+        <h2>{core.careAtDestination}</h2>
         <p>{F(ui, 'careIntro', 'Locate healthcare services at your destination.')}</p>
         <div className="care-grid">
           {([
