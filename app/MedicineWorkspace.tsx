@@ -309,6 +309,8 @@ function bulletifyBlock(text: string) {
   return <p style={styles.p}>{capitalized}</p>;
 }
 
+// Date the official document behind a leaflet was last checked, when the server reports one.
+const pickChecked=(payload:any):string|null=>{const v=payload?.leaflet?.checked_at;return typeof v==='string'&&!Number.isNaN(Date.parse(v))?v:null;};
 // Language of the current page, kept for helpers outside the component (set on every render).
 let pageLang='en';
 function renderLeafletPretty(leafletText: string, t: UIStrings, profile?:LeafletProfile, officialSearchUrl?:string) {
@@ -366,6 +368,7 @@ function Home({ petMode = false, originVariantSelectionEnabled=false }: { petMod
 
   const { lang, setLang } = useLanguage();
   pageLang=lang;
+  const [leafletChecked,setLeafletChecked]=useState<string|null>(null);
   const router = useRouter();
   const pendingSavedSearch = useRef<SavedSearch | null>(null);
 
@@ -959,7 +962,7 @@ if (!membershipEnabled && !BETA_TESTING && isPremiumMode(mode)) {
     setOriginVariants([]);setOriginProduct(selection||null);
     setPetOriginIngredients([]);
     setSearchAccess(undefined);
-    setLeafletRaw('');
+    setLeafletRaw('');setLeafletChecked(null);
     setOriginLeafletVisible(true);
     setLeaflets({});
     setLeafletLoading({});
@@ -995,7 +998,7 @@ if (!membershipEnabled && !BETA_TESTING && isPremiumMode(mode)) {
         if (!res.ok) throw new Error('Medicine service unavailable');
         const payload = await res.json();
       if (version !== searchVersion.current) return;
-        setLeafletRaw(pickText(payload));
+        setLeafletRaw(pickText(payload));setLeafletChecked(pickChecked(payload));
         setResult('');
         setLoading(false);
         return;
@@ -1063,7 +1066,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
       }).then(async leafletResp=>{
         if(!leafletResp.ok)return;
         const leafletPayload=await leafletResp.json();
-        if(acceptOriginLeaflet&&version===searchVersion.current)setLeafletRaw(pickText(leafletPayload));
+        if(acceptOriginLeaflet&&version===searchVersion.current){setLeafletRaw(pickText(leafletPayload));setLeafletChecked(pickChecked(leafletPayload));}
       }).catch(()=>{});
       }
 
@@ -1080,7 +1083,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
       setSearchAccess(payload2.searchAccess);
       setSimilar(mode==='international'&&Array.isArray(payload2?.similar)?payload2.similar:[]);
       setPartial(mode==='international'&&Array.isArray(payload2?.partial)?payload2.partial:[]);
-      if(membershipEnabled&&payload2.originLeaflet)setLeafletRaw(pickText(payload2.originLeaflet));
+      if(membershipEnabled&&payload2.originLeaflet){setLeafletRaw(pickText(payload2.originLeaflet));setLeafletChecked(pickChecked(payload2.originLeaflet));}
       if (mode === 'pets' || mode === 'pet-generic') setPetOriginIngredients(veterinaryIngredients(payload2.originProfile));
 
       if (Array.isArray(payload2?.matches) && (payload2.matches.length || mode === 'international' || ((mode === 'generic' || mode === 'pets' || mode === 'pet-generic') && originVariantSelectionEnabled))) {
@@ -1125,7 +1128,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
           }
           if(event.type==='leaflet'){
             setOriginLeafletPending(false);setOriginLeafletError(event.status>=400);
-            if(event.status<400)setLeafletRaw(pickText(event.data));
+            if(event.status<400){setLeafletRaw(pickText(event.data));setLeafletChecked(pickChecked(event.data));}
           }else if(event.status<400){applyMatches(event.data);}
           else{setSearchFailed(true);setLoading(false);setResult(F(ui,'medicineServiceError','Medicine information is temporarily unavailable. Please try again shortly.'));}
         });
@@ -1513,6 +1516,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
                 <a className="pill pill--blue pill-sm" href={officialMedicineLeafletSearch(originProduct?.name||selectedDrug,originCode)} target="_blank" rel="noopener noreferrer">{leafletActions(lang).official}</a>
               </div>
               <p>Summary of the selected product information. Check the official leaflet and confirm suitability with a pharmacist.</p>
+              {leafletChecked&&<p className="search-note">{nearMatchCopy(lang).checkedOn.replace('{date}',new Date(leafletChecked).toLocaleDateString(lang))}</p>}
               {originLeafletVisible && renderLeafletPretty(extractLeafletText(leafletRaw), t, originProduct||undefined,officialMedicineLeafletSearch(originProduct?.name||selectedDrug,originCode))}
             </div>
           )}

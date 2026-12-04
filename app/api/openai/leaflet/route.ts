@@ -1,9 +1,9 @@
 import {withMembership} from '@/lib/membership/meter';
 export const maxDuration = 150;
 import { openaiFetch } from "@/app/lib/openaiClient";
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import {leafletIdentity,leafletIdentityMessages} from '@/app/lib/leaflet-identity';
-import {v3Enabled,leafletFromResearch,leafletFromDocument,getMedicineResearch,usableProfile} from '@/app/lib/medicine-research';
+import {v3Enabled,leafletFromResearch,leafletFromDocument,getMedicineResearch,usableProfile,documentFreshness,recheckVariantDocument} from '@/app/lib/medicine-research';
 import {strengthKey} from '@/app/lib/variant-identity';
 import {refreshAiConfig} from '@/app/lib/ai-config';
 import {claudePreviewEnabled} from '@/app/lib/claude-preview';
@@ -37,7 +37,7 @@ Fetch the official medicine leaflet for ${drugName} sold in ${originCountry}.
     // Load the per-step model settings before the v3 path; without this the leaflet step silently used the main model.
     await refreshAiConfig();
     // writtenInLanguage: the summary was written directly in the patient's language from the product's own official document, so no translation call follows.
-    let writtenInLanguage=false;const started=Date.now();
+    let writtenInLanguage=false;const started=Date.now();let freshnessIdentity:any=null;
     if(v3Enabled()&&process.env.ANTHROPIC_API_KEY&&typeof drugName==='string'&&typeof originCountry==='string'){
       // The Leaflet function sends a name (and perhaps a strength) but no chosen product. When that points to exactly
       // one variant in the variant list, the same document method is used; nothing is guessed when it does not.
@@ -53,7 +53,7 @@ Fetch the official medicine leaflet for ${drugName} sold in ${originCountry}.
         }catch(e:any){console.error('[Leaflet variant failed]',String(e?.message||'').slice(0,160));}
       }
       if(documentIdentity){
-        try{v3Text=await leafletFromDocument({identity:documentIdentity,lang:language,deadline:started+100_000});writtenInLanguage=!!v3Text;}catch(e:any){console.error('[Leaflet document failed]',String(e?.message||'').slice(0,160));v3Text=null;}
+        try{v3Text=await leafletFromDocument({identity:documentIdentity,lang:language,deadline:started+100_000});writtenInLanguage=!!v3Text;if(v3Text)freshnessIdentity=documentIdentity;}catch(e:any){console.error('[Leaflet document failed]',String(e?.message||'').slice(0,160));v3Text=null;}
       }
       if(!v3Text){
         try{v3Text=await leafletFromResearch({drugName,country:originCountry,identityMessages:leafletIdentityMessages(identity,drugDosage),deadline:started+140_000});}catch(e:any){console.error('[Leaflet v3 failed]',String(e?.message||'').slice(0,160));v3Text=null;}
@@ -151,8 +151,18 @@ ${leafletText}
     }
     // ----------------------------------------------------------------
 
+    // "Information checked on": the date the official document was last opened and compared. When that is more than
+    // two days old, the saved link is checked again after this response has been sent.
+    let checkedAt:string|null=null;
+    if(freshnessIdentity){
+      try{
+        const fresh=await documentFreshness(freshnessIdentity);checkedAt=fresh.checked;
+        if(fresh.due)after(async()=>{try{await recheckVariantDocument(freshnessIdentity,Date.now()+60_000);}catch(e:any){console.warn('[Freshness check failed]',String(e?.message||'').slice(0,120));}});
+      }catch{/* the leaflet is still returned without a check date */}
+    }
     return NextResponse.json({
       leaflet: {
+        checked_at: checkedAt,
         medicine_name: drugName,
         country: originCountry,
         dosage_hint: drugDosage || null,

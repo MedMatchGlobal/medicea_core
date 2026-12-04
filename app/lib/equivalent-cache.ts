@@ -9,7 +9,7 @@ type Db={$queryRawUnsafe:(sql:string,...values:unknown[])=>Promise<any>;$execute
 let client:Db|undefined,schemaReady=false,override:Db|undefined;
 export function setResultCacheClientForTests(db:Db|undefined){override=db;schemaReady=false;}
 export const resultCacheEnabled=()=>!!override||!!process.env.MEDICEA_RESULT_CACHE_DATABASE_URL;
-const days=()=>{const n=Number(process.env.MEDICEA_RESULT_CACHE_DAYS);return Number.isFinite(n)&&n>0?n:7;};
+const days=()=>{const n=Number(process.env.MEDICEA_RESULT_CACHE_DAYS);return Number.isFinite(n)&&n>0?n:30;};
 async function db():Promise<Db>{
  if(override)return override;
  const url=process.env.MEDICEA_RESULT_CACHE_DATABASE_URL;
@@ -80,12 +80,13 @@ export async function writeResultCache(key:string,country:string,products:any[])
 // its search name and under each profile name (alias rows), so the leaflet request can find it by the
 // selected product's name. Same safety rules as above: disabled without a database, every failure swallowed.
 export const medicineResearchKey=(name:unknown,country:unknown)=>createHash('sha256').update(JSON.stringify(['med',norm(name),norm(country)])).digest('hex').slice(0,40);
-export async function readMedicineResearch(name:string,country:string):Promise<any|null>{
+// keepDays: official documents and the leaflets written from them do not expire; a freshness check keeps them current.
+export async function readMedicineResearch(name:string,country:string,keepDays?:number):Promise<any|null>{
  if(!resultCacheEnabled())return null;
  try{
   return await withTimeout((async()=>{
    const d=await db();await ensureSchema(d);
-   const fetchRow=async(key:string)=>{const rows=await d.$queryRawUnsafe(`SELECT alias_of,payload FROM medicea_cache.medicine_research WHERE research_key=$1 AND updated>now()-($2||' days')::interval`,key,String(days()));return Array.isArray(rows)?rows[0]:undefined;};
+   const fetchRow=async(key:string)=>{const rows=await d.$queryRawUnsafe(`SELECT alias_of,payload FROM medicea_cache.medicine_research WHERE research_key=$1 AND updated>now()-($2||' days')::interval`,key,String(keepDays||days()));return Array.isArray(rows)?rows[0]:undefined;};
    let row=await fetchRow(medicineResearchKey(name,country));
    if(row?.alias_of)row=await fetchRow(row.alias_of);
    const payload=row?(typeof row.payload==='string'?JSON.parse(row.payload):row.payload):null;
@@ -105,4 +106,12 @@ export async function writeMedicineResearch(name:string,country:string,aliases:s
    return true;
   })(),8000,false).then(done=>console.info('[Research cache] write',{saved:done,aliases:aliases.length}));
  }catch(error:any){console.warn('[Research cache write failed]',String(error?.message||'').replace(/\S*:\/\/\S+/g,'<url>').slice(0,120));}
+}
+
+export async function deleteMedicineResearch(name:string,country:string):Promise<void>{
+ if(!resultCacheEnabled())return;
+ try{
+  await withTimeout((async()=>{const d=await db();await ensureSchema(d);
+   await d.$executeRawUnsafe(`DELETE FROM medicea_cache.medicine_research WHERE research_key=$1`,medicineResearchKey(name,country));})(),2500,undefined);
+ }catch(error:any){console.warn('[Research cache delete failed]',String(error?.message||'').replace(/\S*:\/\/\S+/g,'<url>').slice(0,120));}
 }

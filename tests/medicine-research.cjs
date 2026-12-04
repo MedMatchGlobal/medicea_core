@@ -62,6 +62,12 @@ t('near-match wording exists in every app language',()=>{
  const nm=require('/tmp/i18n-test/near-match.js'),ov=require('/tmp/i18n-test/origin-verify.js');
  assert.deepStrictEqual([...nm.NEAR_MATCH_LANGUAGES].sort(),[...ov.ORIGIN_VERIFY_LANGUAGES].sort());assert.strictEqual(nm.NEAR_MATCH_LANGUAGES.length,25);
  for(const l of nm.NEAR_MATCH_LANGUAGES){const c=nm.nearMatchCopy(l);for(const k of nm.NEAR_MATCH_KEYS)assert.ok(typeof c[k]==='string'&&c[k].trim().length>1,l+' '+k);
-  assert.ok(c.noExactIn.includes('{country}'),l+' country placeholder');
+  assert.ok(c.noExactIn.includes('{country}'),l+' country placeholder');assert.ok(c.checkedOn.includes('{date}'),l+' date placeholder');
   if(l!=='en')assert.notStrictEqual(c.noExactBody,nm.nearMatchCopy('en').noExactBody,l+' not translated');}});
+t('freshness: code decides unchanged / changed / unreachable, and a changed page must still state the variant',()=>{
+ assert.strictEqual(m.freshnessOutcome('Rosuvastatin  20 mg\n tablets','Rosuvastatin 20 mg tablets',true),'unchanged');
+ assert.strictEqual(m.freshnessOutcome('Rosuvastatin 20 mg tablets','Rosuvastatin 20 mg tablets. New warning.',true),'changed');
+ assert.strictEqual(m.freshnessOutcome('Rosuvastatin 20 mg tablets','Page moved',false),'rejected');
+ assert.strictEqual(m.freshnessOutcome('Rosuvastatin 20 mg tablets',null,false),'unreachable');
+ assert.ok(/Open only those URLs and nothing else/.test(m.freshnessCheckInstruction('X','UK')));});
 console.log(`medicine-research: ${ok} passed, ${bad} failed`);process.exit(bad?1:0);
