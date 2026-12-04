@@ -7,10 +7,16 @@ export const maxDuration=60;
 
 type Db={$transaction:(fn:(tx:any)=>Promise<any>,opts?:any)=>Promise<any>};
 const clients:Record<string,Db>={};
+// Accept a value pasted with a prefix (e.g. NAME=postgresql://...) or without the leading postgresql://
+function tidy(v:string):string{
+ const m=v.match(/postgres(?:ql)?:\/\/[^\s'"]+/);if(m)return m[0];
+ return /^[^\s:@\/]+:[^\s@]+@[^\s\/]+/.test(v)?'postgresql://'+v:v;
+}
 // which='search' uses the build login; it is used here ONLY to read back its own name and privileges.
 async function db(which='catalogue'):Promise<Db>{
  if(clients[which])return clients[which];
- const raw=((which==='search'?process.env.MEDICEA_SEARCH_LAYER_DATABASE_URL:process.env.MEDICEA_CATALOGUE_DATABASE_URL)||'').trim().replace(/^['"]|['"]$/g,'');
+ const raw0=((which==='search'?process.env.MEDICEA_SEARCH_LAYER_DATABASE_URL:process.env.MEDICEA_CATALOGUE_DATABASE_URL)||'').trim().replace(/^['"]|['"]$/g,'');
+ const raw=tidy(raw0);
  let connection=raw;
  try{const u=new URL(raw);
   if(/^verify-/.test(u.searchParams.get('sslmode')||''))u.searchParams.set('sslmode','require');
@@ -88,7 +94,7 @@ export async function GET(req:Request){
  if(process.env.VERCEL_ENV!=='preview'||!process.env.MEDICEA_CATALOGUE_DATABASE_URL)return new NextResponse('Not found',{status:404});
  const name=new URL(req.url).searchParams.get('check')||'';
  if(name==='shape'){ // describes the two settings without revealing them
-  const shape=(v?:string)=>{const t=(v||'').trim().replace(/^['"]|['"]$/g,'');return {present:!!t,starts_with_postgres_url:/^postgres(ql)?:\/\//.test(t),looks_like_password_only:/^pscale_pw_/.test(t),contains_at_sign:t.includes('@'),has_spaces_or_line_breaks:/\s/.test(t)};};
+  const shape=(v?:string)=>{const t=(v||'').trim().replace(/^['"]|['"]$/g,'');return {present:!!t,starts_with_postgres_url:/^postgres(ql)?:\/\//.test(t),looks_like_password_only:/^pscale_pw_/.test(t),contains_at_sign:t.includes('@'),url_found_inside:/postgres(ql)?:\/\//.test(t),looks_like_user_password_host:/^[^\s:@\/]+:[^\s@]+@[^\s\/]+/.test(t),has_port:/:\d{4,5}(\/|$|\?)/.test(t),has_spaces_or_line_breaks:/\s/.test(t)};};
   return NextResponse.json({catalogue:shape(process.env.MEDICEA_CATALOGUE_DATABASE_URL),search:shape(process.env.MEDICEA_SEARCH_LAYER_DATABASE_URL)});
  }
  const sqls=CHECKS[name];
