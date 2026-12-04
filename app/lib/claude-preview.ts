@@ -176,6 +176,16 @@ export async function claudeCompletion(endpoint:string,init:RequestInit){
 }
 
 
+// PDF bytes to plain text (no AI). Returns '' when the file cannot be read, for example a scanned image.
+async function pdfToText(base64:string):Promise<string>{
+ try{
+  const {extractText,getDocumentProxy}=await import('unpdf');
+  const doc=await getDocumentProxy(new Uint8Array(Buffer.from(base64,'base64')));
+  const out=await extractText(doc,{mergePages:true});
+  const text=String(out?.text||'').replace(/[ \t]+/g,' ').trim();
+  return text.length>=200?text.slice(0,200_000):'';
+ }catch{return '';}
+}
 // v3: one plain-language research call. Returns the final text and the URLs actually retrieved.
 export async function claudeResearchText(instruction:string,data:unknown,deadline:number,options?:{maxTokens?:number;effort?:'low'|'medium'|'high';maxFetches?:number;maxContentTokens?:number;maxSearches?:number;model?:string}){
  const payload=await claudeMessage(instruction,[{role:'user',content:typeof data==='string'?data:JSON.stringify(data)}],true,deadline,options?.maxTokens??12000,undefined,true,{maxFetches:options?.maxFetches??6,maxContentTokens:options?.maxContentTokens,maxSearches:options?.maxSearches},options?.effort??'medium',0,'research',options?.model);
@@ -183,10 +193,18 @@ export async function claudeResearchText(instruction:string,data:unknown,deadlin
  const text=answerText(payload);
  if(!retrieved.size)throw Error('CLAUDE_NO_RESEARCH');
  if(!text)throw Error('CLAUDE_EMPTY_RESPONSE');
- // Text of the pages actually opened (HTML/text documents only; a PDF returned as bytes has no text here).
+ // Text of the pages actually opened. A PDF arrives as bytes: its text is extracted here, by code, so the
+ // same checks apply to PDF leaflets as to web pages. A PDF that cannot be read is simply not a text document.
  const documents:{url:string;text:string}[]=[];
  for(const b of payload.content)if(b?.type==='web_fetch_tool_result'){const r=b.content,d=r?.content,url=sourceUrl(r?.url);
-  if(r?.type==='web_fetch_result'&&d?.type==='document'&&url&&d.source?.type==='text'&&typeof d.source?.data==='string'&&d.source.data.trim())documents.push({url,text:d.source.data});}
+  if(r?.type!=='web_fetch_result'||d?.type!=='document'||!url||typeof d.source?.data!=='string'||!d.source.data.trim())continue;
+  if(d.source.type==='text')documents.push({url,text:d.source.data});
+  else if(d.source.type==='base64'&&/pdf/i.test(String(d.source.media_type||''))&&d.source.data.length<=12_000_000){
+   const pdfText=await pdfToText(d.source.data);
+   console.info('[PDF document]',{read:!!pdfText,chars:pdfText.length});
+   if(pdfText)documents.push({url,text:pdfText});
+  }
+ }
  return {text,retrieved,opened,documents};
 }
 // v3: convert text to JSON with no web access. Nothing can be added that is not in the text.

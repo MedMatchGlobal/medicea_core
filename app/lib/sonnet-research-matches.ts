@@ -591,6 +591,9 @@ export async function verifyOriginSelection(input:{drugName:unknown;originCountr
   // v3: verify from the research already saved (Haiku); only if that is deficient, the Sonnet verification below runs.
   let v3Profile:any=null;
   if(claudePreviewEnabled()&&v3Enabled()){try{v3Profile=await v3VerifyProfile(drugName as string,originCountry as string,pendingSelection,deadline);}catch{v3Profile=null;}console.info('[Origin verification v3]',{used:!!v3Profile});}
+  // Haiku only (owner decision 2026-12-04): a variant that cannot be confirmed from its own official document
+  // is reported as not confirmed; the larger-model verifier no longer runs in the v3 pipeline.
+  if(!v3Profile&&claudePreviewEnabled()&&v3Enabled()){console.info('[Origin verification]',{outcome:'not_confirmed_from_document'});return Response.json({error:'ORIGIN_VERIFICATION_INCOMPLETE'},{status:422,headers:{'Cache-Control':'no-store'}});}
   const reply:any=v3Profile?{profiles:[v3Profile]}:await claudeResearch(originVerificationInstruction,lead,deadline,{standaloneInstruction:true,fullDocuments:true,maxFetches:4,maxContentTokens:24000,maxTokens:4000,effort:'medium',step:'verify'});
   const profile:any=Array.isArray(reply.profiles)?reply.profiles[0]:null;
   const status=profile?.field_status||{};

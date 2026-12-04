@@ -5,6 +5,7 @@ import { NextResponse } from "next/server";
 import {leafletIdentity,leafletIdentityMessages} from '@/app/lib/leaflet-identity';
 import {v3Enabled,leafletFromResearch,leafletFromDocument} from '@/app/lib/medicine-research';
 import {refreshAiConfig} from '@/app/lib/ai-config';
+import {claudePreviewEnabled} from '@/app/lib/claude-preview';
 
 const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
 
@@ -43,6 +44,12 @@ Fetch the official medicine leaflet for ${drugName} sold in ${originCountry}.
       if(!v3Text){
         try{v3Text=await leafletFromResearch({drugName,country:originCountry,identityMessages:leafletIdentityMessages(identity,drugDosage),deadline:started+90_000});}catch(e:any){console.error('[Leaflet v3 failed]',String(e?.message||'').slice(0,160));v3Text=null;}
       }
+    }
+    // Haiku only (owner decision 2026-12-04): when the summary cannot be prepared from official sources there is
+    // no fallback to a larger model; the patient is pointed to the official leaflet instead.
+    if(!v3Text&&v3Enabled()&&process.env.ANTHROPIC_API_KEY&&claudePreviewEnabled()){
+      console.info('[Leaflet unavailable]',{identity:!!identity,lang:language});
+      return NextResponse.json({error:'LEAFLET_UNAVAILABLE'},{status:503,headers:{'Cache-Control':'no-store'}});
     }
     // First pass: generate leaflet as you did before
     const response = v3Text?null:await openaiFetch(OPENAI_URL, {
