@@ -60,7 +60,8 @@ import SpecialtyPicker from './components/SpecialtyPicker';
 import SymptomTriage from './components/SymptomTriage';
 import {useMembershipPreview,useAccountHref} from './components/MembershipAccess';
 import MembershipFooter from './components/MembershipFooter';
-import {SITE_FEATURES,DATABASE_COUNTRIES,modeVisible} from './lib/site-features';
+import {SITE_FEATURES,modeVisible} from './lib/site-features';
+import AtlasSearch from './components/AtlasSearch';
 import {coreSiteCopy} from './i18n/core-site';
 import {legalCore} from './i18n/legal-core';
 import {useMembershipCopy} from './i18n/membership';
@@ -567,6 +568,11 @@ function Home({ petMode = false, originVariantSelectionEnabled=false }: { petMod
   const [screen, setScreen] = useState<'search' | 'tools' | 'care' | 'results'>('search');
   const [activeSection, setActiveSection] = useState<'search' | 'tools' | 'care'>('search');
   const [pharmacistHint,setPharmacistHint]=useState(false);
+  // medicéa Atlas (hybrid model): countries the Atlas answers for are read from it; every other country uses the web search.
+  const [atlas,setAtlas]=useState<{names:string[];attribution:Record<string,string>}>({names:[],attribution:{}});
+  const [atlasQuery,setAtlasQuery]=useState<{mode:'international'|'generic'|'leaflet';origin:string;target:string;name:string;dosage:string;key:number}|null>(null);
+  useEffect(()=>{let live=true;fetch('/api/atlas/countries').then(r=>r.ok?r.json():null).then(d=>{if(!live||!Array.isArray(d?.countries))return;const on=d.countries.filter((c:any)=>c.enabled);setAtlas({names:on.map((c:any)=>String(c.name)),attribution:Object.fromEntries(on.map((c:any)=>[String(c.name),String(c.attribution_text||'')]))});}).catch(()=>{});return()=>{live=false;};},[]);
+  const DATABASE_COUNTRIES=atlas.names;
   const [searched, setSearched] = useState(false);
   const searchVersion = useRef(0);
   const [searchFailed, setSearchFailed] = useState(false);
@@ -867,6 +873,13 @@ function Home({ petMode = false, originVariantSelectionEnabled=false }: { petMod
       return; // prevent falling into AI path
     }
     /* ---------------------------------------------------------------------- */
+    // Atlas countries: answered from the official registers, with no AI call, no sign-in and no usage count.
+    if(!selection&&!petMode&&(mode==='international'||mode==='generic'||mode==='leaflet')&&selectedDrug.trim().length>=3&&atlas.names.includes(originCode)&&(mode!=='international'||atlas.names.includes(targetCode))){
+      setOriginVariants([]);setOriginProduct(null);setLeafletRaw('');setMatches([]);setSearchFailed(false);setResult('');
+      setAtlasQuery({mode,origin:originCode,target:targetCode,name:selectedDrug.trim(),dosage:selectedDosage||'',key:Date.now()});
+      setSearched(true);showScreen('results');return;
+    }
+    setAtlasQuery(null);
     setCheckingAccess(true);
     try {await checkMembershipAccess(membershipEnabled,mode==='condition'?'health':'medicine');}catch{return;}finally{setCheckingAccess(false);}
 
@@ -1505,7 +1518,8 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
               {profile.missingFields?.length>0&&<p>Not confirmed: {profile.missingFields.join(', ')}</p>}
             </article>)}
           </section>}
-          {!originVariants.length&&<>
+          {atlasQuery&&<AtlasSearch key={atlasQuery.key} mode={atlasQuery.mode} origin={atlasQuery.origin} target={atlasQuery.target} name={atlasQuery.name} dosage={atlasQuery.dosage} lang={lang} attribution={atlas.attribution} onFind={(country,medicine,service)=>openPharmacyTrip(country,medicine,service)}/>}
+          {!atlasQuery&&!originVariants.length&&<>
           {(mode === 'pets' || mode === 'pet-generic') && !loading && !searchFailed && <div className="leaflet-block">
             <h2 className="medicine-section-title">{F(ui, 'medicineDetails', 'Medicine details')} — {selectedDrug}</h2>
             <PetMedicineInformation searchAccess={searchAccess} key={selectedDrug + originCode + lang + (restoredSearch?.id || "")} medicineName={selectedDrug} country={originCode} lang={lang}

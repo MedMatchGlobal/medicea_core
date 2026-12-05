@@ -1,0 +1,30 @@
+// Wording of the medicéa Atlas results. English only for now: shown to the owner for approval before translation.
+const en={
+ fromAtlas:'From the medicéa® Atlas: official register data, not a web search.',
+ loading:'Looking in the medicéa® Atlas…',
+ unavailable:'The medicéa® Atlas could not be reached. Please try again.',
+ noVariants:'No product with that name was found in the official register of {country}. Check the spelling, or type the active ingredient.',
+ truncated:'More products match than can be shown. Type a more exact name to narrow the list.',
+ suppliers:'{count} suppliers listed in the register',
+ notComparable:'This product cannot be compared with other products: {reason}.',
+ choose:'Choose this product',
+ chosen:'Your product',
+ change:'Choose a different product',
+ equivalentsIn:'Equivalent products in {country}',
+ genericsIn:'Products with the same composition in {country}',
+ noEquivalents:'The official register of {country} lists no product with the same ingredients, strength and form.',
+ count:'{count} products',
+ fullMatch:'Full match',partialMatch:'Partial match',
+ differences:'What differs or is not stated',
+ otc:'Over the counter',pharmacy:'Pharmacy only',prescription:'Prescription only',legalNotStated:'Prescription status not stated in the register',variesByPack:'Prescription status varies by pack',
+ notMarketed:'Not marketed, according to the register',
+ packs:'Packs ({count})',
+ officialLeaflet:'Official patient leaflet',officialProfessional:'Official information for healthcare professionals',
+ unverifiedLink:'Links come from the register and have not been checked by medicéa®.',
+ ask:'Ask a pharmacist about this medicine',hide:'Hide',
+ source:'Source',retrieved:'data retrieved {date}',published:'published {date}',
+ amountNotStated:'amount not stated',unpaired:'Amounts stated without saying which substance each belongs to: {amounts}',
+ per:'per',
+} as const;
+export type AtlasCopy=Record<keyof typeof en,string>;
+export const atlasCopy=(_lang:string):AtlasCopy=>en;

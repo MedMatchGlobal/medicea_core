@@ -1,0 +1,119 @@
+'use client';
+import {useEffect,useMemo,useState} from 'react';
+import MedicineNextSteps from './MedicineNextSteps';
+import {atlasCopy} from '../i18n/atlas';
+import {originChoiceCopy} from '../i18n/origin-choice';
+
+type Row=Record<string,any>;
+const stated=(v:unknown)=>v!==null&&v!==undefined&&v!=='not stated'&&v!=='none'&&v!=='unknown'&&v!=='';
+const httpsUrl=(v:unknown)=>{try{const u=new URL(String(v));return u.protocol==='https:'?u.href:null;}catch{return null;}};
+// One line per ingredient, exactly as the register states it. Nothing is filled in.
+export function ingredientLine(i:Row,copy:{amountNotStated:string;per:string}):string{
+ const name=String(i.name&&i.name!=='not stated'?i.name:i.source_name||'');
+ const salt=stated(i.salt)?` (${i.salt})`:'';
+ const amount=stated(i.amount)?`${i.amount} ${stated(i.unit)?i.unit:''}`.trim():copy.amountNotStated;
+ const per=stated(i.per_amount)?` ${copy.per} ${i.per_amount}${stated(i.per_unit)?' '+i.per_unit:''}`:stated(i.per_unit)?` ${copy.per} ${i.per_unit}`:'';
+ return `${name}${salt}: ${amount}${per}`;
+}
+const identity=(r:Row)=>[String(r.brand_name).toLowerCase(),String(r.form),JSON.stringify((r.ingredients||[]).map((i:Row)=>[i.name,i.salt,i.amount,i.unit,i.per_amount,i.per_unit]))].join('|');
+// The register lists the same product once per supplier (parallel imports). They are shown as one entry with its suppliers.
+export function groupVariants(rows:Row[]):{row:Row;companies:string[]}[]{
+ const groups=new Map<string,{row:Row;companies:string[]}>();
+ for(const r of rows){const key=identity(r),g=groups.get(key);const company=stated(r.company)?String(r.company):'';
+  if(g){if(company&&!g.companies.includes(company))g.companies.push(company);if(g.row.company_role!=='authorisation holder'&&r.company_role==='authorisation holder')g.row=r;}
+  else groups.set(key,{row:r,companies:company?[company]:[]});}
+ return [...groups.values()].sort((a,b)=>Number(b.row.comparable===true)-Number(a.row.comparable===true)||String(a.row.brand_name).localeCompare(String(b.row.brand_name),undefined,{numeric:true}));
+}
+// The optional dosage box narrows the list only when it clearly matches something; otherwise every product is shown.
+export function narrowByDosage<T extends {row:Row}>(groups:T[],dosage:string):T[]{
+ const numbers=(dosage.match(/\d+(?:[.,]\d+)?/g)||[]).map(n=>Number(n.replace(',','.')));
+ if(!numbers.length)return groups;
+ const hit=groups.filter(g=>numbers.every(n=>(g.row.ingredients||[]).some((i:Row)=>Number(i.amount)===n)||(g.row.amounts_unpaired||[]).some((a:unknown)=>String(a).includes(String(n)))));
+ return hit.length?hit:groups;
+}
+function Product({row,companies,copy}:{row:Row;companies?:string[];copy:ReturnType<typeof atlasCopy>}){
+ const legal=row.legal_status==='over-the-counter'?copy.otc:row.legal_status==='pharmacy-only'?copy.pharmacy:row.legal_status==='prescription-only'?copy.prescription:row.legal_status==='varies by pack'?copy.variesByPack:copy.legalNotStated;
+ const company=companies&&companies.length>1?copy.suppliers.replace('{count}',String(companies.length)):stated(row.company)?String(row.company):'';
+ return <>
+  <h4>{row.brand_name}{company?` (${company})`:''}</h4>
+  <ul>{(row.ingredients||[]).map((i:Row,index:number)=><li key={index}>{ingredientLine(i,copy)}</li>)}</ul>
+  {Array.isArray(row.amounts_unpaired)&&row.amounts_unpaired.length>0&&<p className="search-note">{copy.unpaired.replace('{amounts}',row.amounts_unpaired.join(', '))}</p>}
+  <p>{[stated(row.form)?row.form:row.form_source,stated(row.route)?row.route:''].filter(stated).join(' · ')}</p>
+  <p className="atlas-badges"><span className={`atlas-badge atlas-legal-${String(row.legal_status).replace(/[^a-z]/g,'')}`}>{legal}</span>{row.marketing_status==='not marketed'&&<span className="atlas-badge atlas-warn">{copy.notMarketed}</span>}</p>
+ </>;
+}
+function Links({row,copy}:{row:Row;copy:ReturnType<typeof atlasCopy>}){
+ const leaflet=httpsUrl(row.leaflet_url),smpc=httpsUrl(row.smpc_url);
+ if(!leaflet&&!smpc)return null;
+ return <p className="atlas-links">{leaflet&&<a className="pill pill--blue" href={leaflet} target="_blank" rel="noopener noreferrer">{copy.officialLeaflet}</a>}{smpc&&<a className="clear-search" href={smpc} target="_blank" rel="noopener noreferrer">{copy.officialProfessional}</a>}<small>{copy.unverifiedLink}</small></p>;
+}
+function Source({row,copy}:{row:Row;copy:ReturnType<typeof atlasCopy>}){
+ return <p className="search-note">{copy.source}: {row.source_name}{stated(row.source_date)?' · '+copy.published.replace('{date}',String(row.source_date)):''}{stated(row.source_retrieved)?' · '+copy.retrieved.replace('{date}',String(row.source_retrieved)):''}</p>;
+}
+async function post(url:string,body:unknown){const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await response.json().catch(()=>null);if(!response.ok||!data)throw new Error(data?.error||'ATLAS_UNAVAILABLE');return data;}
+
+export default function AtlasSearch({mode,origin,target,name,dosage,lang,attribution,onFind}:{
+ mode:'international'|'generic'|'leaflet';origin:string;target:string;name:string;dosage:string;lang:string;
+ attribution:Record<string,string>;onFind:(country:string,medicine:string,service:'pharmacy'|'gp')=>void;
+}){
+ const copy=atlasCopy(lang),choice=originChoiceCopy(lang);
+ const destination=mode==='international'?target:origin;
+ const [variants,setVariants]=useState<Row[]|null>(null);const [truncated,setTruncated]=useState(false);
+ const [chosen,setChosen]=useState<{row:Row;companies:string[]}|null>(null);
+ const [matches,setMatches]=useState<Row[]|null>(null);const [moreMatches,setMoreMatches]=useState(false);
+ const [error,setError]=useState('');const [open,setOpen]=useState<string|null>(null);
+ useEffect(()=>{let live=true;setVariants(null);setChosen(null);setMatches(null);setError('');
+  post('/api/atlas/variants',{country:origin,name}).then(d=>{if(!live)return;setVariants(d.rows||[]);setTruncated(!!d.truncated);}).catch(()=>{if(live)setError(copy.unavailable);});
+  return()=>{live=false;};
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[origin,name]);
+ const groups=useMemo(()=>variants?narrowByDosage(groupVariants(variants),dosage):[],[variants,dosage]);
+ function choose(group:{row:Row;companies:string[]}){
+  setChosen(group);setMatches(null);setError('');setOpen(null);
+  if(mode==='leaflet'||group.row.comparable!==true){setMatches([]);return;}
+  post('/api/atlas/equivalents',{variantId:group.row.variant_id,destination:mode==='international'?target:undefined})
+   .then(d=>{setMatches(d.rows||[]);setMoreMatches(!!d.truncated);}).catch(()=>setError(copy.unavailable));
+ }
+ const reason=(row:Row)=>copy.notComparable.replace('{reason}',stated(row.not_comparable_reason)?String(row.not_comparable_reason):'not stated');
+ return <section className="atlas-results" aria-live="polite">
+  <p className="atlas-note">{copy.fromAtlas}</p>
+  {error&&<p role="alert"><strong>{error}</strong></p>}
+  {!variants&&!error&&<p role="status"><strong>{copy.loading}</strong></p>}
+  {variants&&!chosen&&<>
+   {groups.length===0?<p>{copy.noVariants.replace('{country}',origin)}</p>:<><h3>{choice.title}</h3><p>{choice.body}</p></>}
+   {truncated&&<p className="search-note">{copy.truncated}</p>}
+   {groups.map(group=><article className="medicine-result-card" key={group.row.variant_id}>
+    <Product row={group.row} companies={group.companies} copy={copy}/>
+    {group.row.comparable!==true&&mode!=='leaflet'&&<p className="search-note">{reason(group.row)}</p>}
+    <button className="pill pill--blue" onClick={()=>choose(group)}>{mode==='leaflet'?copy.choose:group.row.comparable===true?choice.choose:copy.choose}</button>
+   </article>)}
+  </>}
+  {chosen&&<>
+   <section className="medicine-result-card" aria-label={copy.chosen}>
+    <p className="results-kicker" style={{margin:0,fontWeight:700}}>{copy.chosen}</p>
+    <Product row={chosen.row} companies={chosen.companies} copy={copy}/>
+    <Links row={chosen.row} copy={copy}/>
+    {chosen.row.comparable!==true&&mode!=='leaflet'&&<p><strong>{reason(chosen.row)}</strong></p>}
+    <Source row={chosen.row} copy={copy}/>
+    <button className="clear-search" onClick={()=>{setChosen(null);setMatches(null);}}>{copy.change}</button>
+   </section>
+   {mode!=='leaflet'&&chosen.row.comparable===true&&<>
+    <h3>{(mode==='international'?copy.equivalentsIn:copy.genericsIn).replace('{country}',destination)}</h3>
+    {!matches&&!error&&<p role="status"><strong>{copy.loading}</strong></p>}
+    {matches&&matches.length===0&&<p>{copy.noEquivalents.replace('{country}',destination)}</p>}
+    {matches&&matches.length>0&&<p className="search-note">{copy.count.replace('{count}',String(matches.length))}{moreMatches?' · '+copy.truncated:''}</p>}
+    {matches?.map(row=>{const label=`${row.brand_name} — ${(row.ingredients||[]).map((i:Row)=>ingredientLine(i,copy)).join(' + ')}`;return <article className="medicine-result-card" key={row.variant_id}>
+     <p className="atlas-badges"><span className={`atlas-badge ${row.match==='full'?'atlas-full':'atlas-partial'}`}>{row.match==='full'?copy.fullMatch:copy.partialMatch}</span></p>
+     <Product row={row} copy={copy}/>
+     {Array.isArray(row.differences)&&row.differences.length>0&&<details><summary>{copy.differences}</summary><ul>{row.differences.map((d:string,index:number)=><li key={index}>{d}</li>)}</ul></details>}
+     {Array.isArray(row.packs)&&row.packs.length>0&&<details><summary>{copy.packs.replace('{count}',String(row.packs.length))}</summary><ul>{row.packs.map((p:Row,index:number)=><li key={index}>{p.description}</li>)}</ul></details>}
+     <Links row={row} copy={copy}/>
+     <div className="leaflet-actions"><button type="button" className="pill pill--blue" aria-expanded={open===row.variant_id} onClick={()=>setOpen(open===row.variant_id?null:row.variant_id)}>{open===row.variant_id?copy.hide:copy.ask}</button></div>
+     {open===row.variant_id&&<MedicineNextSteps key={row.variant_id} medicine={label} lang={lang} country={destination} dosage="" onFind={service=>onFind(destination,String(row.brand_name),service)}/>}
+    </article>;})}
+    {matches&&matches[0]&&<Source row={matches[0]} copy={copy}/>}
+   </>}
+  </>}
+  {[origin,destination].filter((c,i,a)=>a.indexOf(c)===i).map(c=>attribution[c]?<p className="search-note" key={c}>{attribution[c]}</p>:null)}
+ </section>;
+}

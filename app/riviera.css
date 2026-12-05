@@ -230,3 +230,17 @@ body{background:var(--riviera-paper);color:var(--riviera-ink);font-family:Inter,
 .conversation-message{background:#e3edea;border:0;border-inline-start:4px solid #1f5a63;border-radius:8px}
 .conversation-from{display:block;margin:0 0 4px;font-weight:700;font-size:.8rem;letter-spacing:.02em;color:#1f5a63}
 .conversation-half textarea{background:#fff;border:1.5px solid #9aa9ad}
+
+/* medicéa Atlas results */
+.atlas-results .atlas-note{margin:10px 0 14px;padding:12px 16px;border:1px solid #9ccbb9;border-inline-start:5px solid #1f7a5c;border-radius:12px;background:#e6f4ee;color:#103f30;font-weight:600;line-height:1.45}
+.atlas-results .atlas-badges{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+.atlas-results .atlas-badge{display:inline-block;padding:4px 10px;border-radius:999px;font-size:.82rem;font-weight:700;background:#e8e4da;color:#2b3a3f}
+.atlas-results .atlas-full{background:#d8efe4;color:#0f4f3a}
+.atlas-results .atlas-partial{background:#fdecc8;color:#5c4303}
+.atlas-results .atlas-legal-overthecounter{background:#d8efe4;color:#0f4f3a}
+.atlas-results .atlas-legal-prescriptiononly{background:#e3e6f5;color:#27306b}
+.atlas-results .atlas-warn{background:#fbe0dc;color:#7a1f14}
+.atlas-results .atlas-links{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0}
+.atlas-results .atlas-links small{flex-basis:100%;color:#5b6b70}
+.atlas-results .atlas-links a{text-decoration:none}
+.atlas-results details{margin:6px 0}
