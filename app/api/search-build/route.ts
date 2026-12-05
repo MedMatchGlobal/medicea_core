@@ -392,6 +392,10 @@ function variantSteps(b:string):Record<string,string[]>{
    `CREATE TABLE ${T} AS SELECT DISTINCT pv.country, pv.variant_id, t.term_norm FROM ${PV} pv JOIN ${L} l USING(country,presentation_id) CROSS JOIN LATERAL (VALUES (${S}.norm(l.inn)),(${S}.norm(l.substance_source))) t(term_norm) WHERE t.term_norm<>''`,
    `INSERT INTO ${T} SELECT DISTINCT pv.country, pv.variant_id, ${S}.norm(x) FROM ${PV} pv JOIN ${P} p USING(country,presentation_id), unnest(string_to_array(p.substance_text,'/')) x WHERE p.substance_text IS NOT NULL AND p.category='homeopathic' AND ${S}.norm(x) NOT IN ('','n d')`,
    `CREATE INDEX ON ${T}(country,term_norm text_pattern_ops)`,
+   `DROP TABLE IF EXISTS ${S}.vname_${b}`,
+   `CREATE TABLE ${S}.vname_${b} AS SELECT v.country, v.variant_id, left(array_to_string(w.a[i:],' '),60) AS suffix FROM ${V} v CROSS JOIN LATERAL (SELECT string_to_array(v.name_norm,' ') AS a) w CROSS JOIN LATERAL generate_subscripts(w.a,1) AS i WHERE i<=6 AND v.name_norm<>''`,
+   `CREATE INDEX ON ${S}.vname_${b}(country,suffix text_pattern_ops)`,
+   `ANALYZE ${S}.vname_${b}`,
    `ANALYZE ${V}`,
    `ANALYZE ${T}`,
   ],
@@ -399,7 +403,7 @@ function variantSteps(b:string):Record<string,string[]>{
   // UK category: read from the NHS "licensing authority" of each product (raw record), not guessed.
   uk_category:[
    `CREATE TABLE IF NOT EXISTS ${S}.category_map(source_system text NOT NULL, source_term text NOT NULL, category text NOT NULL, PRIMARY KEY(source_system,source_term))`,
-   `INSERT INTO ${S}.category_map VALUES ('GB-dmd','Medicines - MHRA/EMA','human medicine'),('GB-dmd','Devices','medical device'),('GB-dmd','Traditional Herbal Medicines - MHRA','human medicine'),('GB-dmd','Unknown','not stated'),('GB-dmd','None','not stated') ON CONFLICT DO NOTHING`,
+   `INSERT INTO ${S}.category_map VALUES ('GB-dmd','Medicines - MHRA/EMA','human medicine'),('GB-dmd','Devices','medical device'),('GB-dmd','Traditional Herbal Medicines','human medicine'),('GB-dmd','Unknown','not stated'),('GB-dmd','None','not stated') ON CONFLICT DO NOTHING`,
    `DROP TABLE IF EXISTS ${S}.uk_lic_${b}`,
    `CREATE TABLE ${S}.uk_lic_${b} AS SELECT o.payload->'fields'->>'APID' AS amp, o.payload->'fields'->>'LIC_AUTHCD' AS code
       FROM ${C}.dmd_versioned_record v JOIN ${C}.dmd_record_object o USING(object_sha256)
@@ -413,10 +417,22 @@ function variantSteps(b:string):Record<string,string[]>{
       LEFT JOIN ${S}.category_map m ON m.source_system='GB-dmd' AND m.source_term=t.description
       WHERE v.country='GB' AND v.variant_id='GB:'||l.amp`,
   ],
+  // Re-apply the category map to the stored NHS wording (light; no scan of the raw records).
+  uk_category_apply:[
+   `INSERT INTO ${S}.category_map VALUES ('GB-dmd','Traditional Herbal Medicines','human medicine') ON CONFLICT DO NOTHING`,
+   `UPDATE ${V} v SET category=m.category FROM ${S}.category_map m WHERE v.country='GB' AND m.source_system='GB-dmd' AND m.source_term=v.category_source AND v.category IS DISTINCT FROM m.category`,
+  ],
+  name_index:[
+   `DROP TABLE IF EXISTS ${S}.vname_${b}`,
+   `CREATE TABLE ${S}.vname_${b} AS SELECT v.country, v.variant_id, left(array_to_string(w.a[i:],' '),60) AS suffix FROM ${V} v CROSS JOIN LATERAL (SELECT string_to_array(v.name_norm,' ') AS a) w CROSS JOIN LATERAL generate_subscripts(w.a,1) AS i WHERE i<=6 AND v.name_norm<>''`,
+   `CREATE INDEX ON ${S}.vname_${b}(country,suffix text_pattern_ops)`,
+   `ANALYZE ${S}.vname_${b}`,
+  ],
   // The website interface, version 1. Views point at this build; functions read the views.
   interface:[
    `CREATE OR REPLACE VIEW ${S}.current_variant AS SELECT * FROM ${V}`,
    `CREATE OR REPLACE VIEW ${S}.current_vterm AS SELECT * FROM ${T}`,
+   `CREATE OR REPLACE VIEW ${S}.current_vname AS SELECT * FROM ${S}.vname_${b}`,
    `CREATE OR REPLACE VIEW ${S}.v1_variant AS SELECT variant_id, country, brand_name, company, company_role, ingredients, form_source, coalesce(form_std,'not stated') AS form, route_source,
       CASE WHEN cardinality(routes)=0 THEN 'not stated' ELSE array_to_string(routes,', ') END AS route, release, category, homeopathic, legal_status, legal_status_source, packs, leaflet_url, smpc_url, document_state,
       comparable, not_comparable_reason, source_name, source_date, source_retrieved, source_licence, coalesce(amounts_unpaired,'[]'::jsonb) AS amounts_unpaired FROM ${S}.current_variant`,
@@ -429,9 +445,9 @@ function variantSteps(b:string):Record<string,string[]>{
    `CREATE OR REPLACE FUNCTION ${S}.v1_variants(p_country text, p_typed_name text, p_categories text[] DEFAULT NULL, p_include_homeopathic boolean DEFAULT true) RETURNS SETOF ${S}.v1_variants_result LANGUAGE sql STABLE AS $f$
      WITH q AS (SELECT ${S}.norm(p_typed_name) AS t, upper(p_country) AS c),
      hits AS (
-       SELECT vt.variant_id, 0 AS ord FROM ${S}.current_vterm vt, q WHERE length(q.t)>=3 AND vt.country=q.c AND vt.term_norm LIKE q.t||'%'
+       SELECT vt.variant_id, 0 AS ord FROM ${S}.current_vterm vt, q WHERE length(q.t)>=3 AND vt.country=q.c AND vt.term_norm ~>=~ q.t AND vt.term_norm ~<~ (q.t||'~')
        UNION ALL
-       SELECT cv.variant_id, 1 FROM ${S}.current_variant cv, q WHERE length(q.t)>=3 AND cv.country=q.c AND (cv.name_norm LIKE q.t||'%' OR cv.name_norm LIKE '% '||q.t||'%')),
+       SELECT vn.variant_id, 1 FROM ${S}.current_vname vn, q WHERE length(q.t)>=3 AND vn.country=q.c AND vn.suffix ~>=~ left(q.t,60) AND vn.suffix ~<~ (left(q.t,60)||'~')),
      best AS (SELECT variant_id, min(ord) AS ord FROM hits GROUP BY 1),
      rows AS (SELECT cv.variant_id, b.ord, cv.n_ing, cv.brand_name, count(*) OVER () AS total
        FROM best b JOIN ${S}.current_variant cv USING(variant_id) WHERE (p_categories IS NULL OR cv.category=ANY(p_categories)) AND (p_include_homeopathic OR cv.homeopathic<>'yes')
@@ -494,7 +510,12 @@ function tests2(b:string):Record<string,string>{
   category_filter:`SELECT (SELECT count(*) FROM ${S}.v1_variants('IT','rosuvastatina',ARRAY['veterinary medicine']))::int AS veterinary_rows, (SELECT count(*) FROM ${S}.v1_variants('IT','rosuvastatina',ARRAY['human medicine']))::int AS human_rows`,
   homeopathic:`SELECT brand_name, category, homeopathic, comparable, not_comparable_reason FROM ${S}.v1_variants('IT','arnica') LIMIT 3`,
   short_name:`SELECT count(*)::int AS rows_for_two_letters FROM ${S}.v1_variants('GB','pa')`,
-  speed:`SELECT 1`,
+  coamoxiclav_keys:`SELECT variant_id, brand_name, form_source, form_std, release, inn_key, amount_key, pairing_stated, comparable, not_comparable_reason FROM ${V} WHERE variant_id='GB:19876911000001100' OR (country='IT' AND variant_id LIKE 'IT:037165:%') LIMIT 8`,
+  speed_brand:`SELECT count(*)::int AS n FROM ${S}.v1_variants('GB','crestor')`,
+  speed_ingredient:`SELECT count(*)::int AS n FROM ${S}.v1_variants('GB','paracetamol')`,
+  speed_ingredient_it:`SELECT count(*)::int AS n FROM ${S}.v1_variants('IT','paracetamolo')`,
+  speed_second_word:`SELECT count(*)::int AS n, min(brand_name) AS example FROM ${S}.v1_variants('IT','abc farmaceutici')`,
+  layer_size:`SELECT pg_size_pretty(sum(pg_total_relation_size(c.oid))) AS size FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='medicea_search' AND c.relkind='r'`,
  };
 }
 
