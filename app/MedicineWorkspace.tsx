@@ -62,6 +62,7 @@ import {useMembershipPreview,useAccountHref} from './components/MembershipAccess
 import MembershipFooter from './components/MembershipFooter';
 import {SITE_FEATURES,COVERED_COUNTRIES,modeVisible} from './lib/site-features';
 import {coreSiteCopy} from './i18n/core-site';
+import {legalCore} from './i18n/legal-core';
 import {useMembershipCopy} from './i18n/membership';
 import {membershipFetch,checkMembershipAccess,MembershipAccessError,SAVE_DRAFT_EVENT,storeSearchDraft,takeSearchDraft,rememberSearchReturn} from './lib/membership-client';
 
@@ -517,6 +518,7 @@ function Home({ petMode = false, originVariantSelectionEnabled=false }: { petMod
 
   const ui = useMemo(() => safeUI(t), [t]);
   const core = useMemo(() => coreSiteCopy(lang), [lang]);
+  const legal = useMemo(() => legalCore(lang), [lang]);
 
   type Mode =
     | 'international'
@@ -1425,6 +1427,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
           <p className="search-note"><ShieldCheck size={17} />{(mode === 'pets' || mode === 'pet-generic') ? searchFeedback(lang).petNotice : isCareMode(mode) ? searchFeedback(lang).careNotice : F(ui, 'educationalNote', 'Medicine information is educational. Confirm suitability with a pharmacist.')}</p>
         </div>
       )}
+      {SITE_FEATURES.coreLegal&&!petMode&&!isCareMode(mode)&&<p className="search-note">{legal.accept} <a href="/terms">{F((t as any).ui, 'termsLink', 'Terms & Conditions')}</a></p>}
       {!petMode&&!isCareMode(mode)&&<p className="search-note coverage-note">{core.coveredToday.replace('{countries}',COVERED_COUNTRIES.join(', '))}</p>}
       {SITE_FEATURES.triage && mode === 'triage' && <SymptomTriage />}
       </section>
@@ -1876,6 +1879,8 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
           <strong style={{ color: '#cc0000', textDecoration: 'underline' }}>{F(t as any, 'disclaimerTitle', 'DISCLAIMER')}</strong>
         </p>
 
+        {SITE_FEATURES.coreLegal&&!petMode ? (hydrated && legal.d.map((text,index)=>
+          <p key={index} style={{ textAlign: 'justify', fontWeight: index===2?700:undefined }} dangerouslySetInnerHTML={{ __html: stylizeBrand(text.replace(/&/g,'&amp;').replace(/</g,'&lt;')) }} suppressHydrationWarning />)) : <>
         {hydrated && (
           <p
             style={{ textAlign: 'justify' }}
@@ -1904,6 +1909,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
             suppressHydrationWarning
           />
         )}
+        </>}
       </div>
 
       {/* FOOTER */}
@@ -1913,7 +1919,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
           © {new Date().getFullYear()} <strong><span className="brand1">medi</span><span className="brand2">céa</span>®</strong> by GES Consultancy Ltd. {F(t as any, 'footerAllRights', 'All rights reserved.')}
         </div>
         <div>
-          {!membershipEnabled&&<a href="/terms" style={{ color: '#0b74de' }}>
+          {(!membershipEnabled||SITE_FEATURES.coreLegal)&&<a href="/terms" style={{ color: '#0b74de' }}>
             {F((t as any).ui, 'termsLink', 'Terms & Conditions')}
           </a>}
           {membershipEnabled&&<MembershipFooter/>}
