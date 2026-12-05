@@ -1,8 +1,8 @@
 {
 "en": {
 "d": [
-"medicéa® is a publicly accessible information service that helps travellers find the local equivalent of a medicine in another country. Medicine information comes from official national medicine registers, and each result shows its source and date. All content is for information only.",
-"medicéa® is not a medical device and does not provide medical advice, diagnosis or treatment. Results are not reviewed by doctors or pharmacists. Coverage is limited to the countries shown on the site, and a medicine listed in a register may not be in stock in a pharmacy.",
+"medicéa® is a publicly accessible information service that helps travellers find the local equivalent of a medicine in another country. Medicine information comes from official national medicine registers where a country is in the medicéa® database, and from an automated web search for other countries. Each result shows which of the two it is, with its source. All content is for information only.",
+"medicéa® is not a medical device and does not provide medical advice, diagnosis or treatment. Results are not reviewed by doctors or pharmacists. Web-search results may be incomplete and are not checked against an official register. A medicine listed in a register may not be in stock in a pharmacy.",
 "Always confirm suitability with a pharmacist or doctor before taking a medicine. Do not rely on this service for clinical, pharmaceutical or legal decisions. To the extent permitted by law, medicéa® and its operator are not liable for actions taken on the basis of its content.",
 "In an emergency, call your local emergency number immediately. Using this service does not create a doctor–patient relationship. medicéa® does not store medical records; an account holds only the searches and medicines you choose to save. Automated translation is used for interface and pharmacist-card text."
 ],
@@ -23,11 +23,11 @@
 ],
 [
 "Sources and coverage",
-"Medicine information is taken from official national medicine registers and shown with its source and date. Coverage is limited to the countries listed on the site. Where a source does not state something, we say so instead of filling the gap."
+"For countries in the medicéa® database, medicine information is taken from official national medicine registers and shown with its source and date. For other countries, results are found by an automated web search, are labelled as such, and may be incomplete. Where a source does not state something, we say so instead of filling the gap."
 ],
 [
 "Accuracy and limits",
-"We take care to reproduce official sources faithfully, but we do not guarantee accuracy, completeness or timeliness. Registers change, and a listed medicine may not be available in a pharmacy."
+"We take care to reproduce official sources faithfully, but we do not guarantee accuracy, completeness or timeliness. Registers change, and a listed medicine may not be available in a pharmacy. Web-search results depend on what third-party pages state at the time and carry a higher risk of error or omission than register results."
 ],
 [
 "Care search",
@@ -39,7 +39,7 @@
 ],
 [
 "Translations",
-"Interface text and pharmacist cards may be translated automatically. If a translation and the official source differ, the official source prevails."
+"Interface text, pharmacist cards, conversation messages and leaflet summaries may be produced or translated automatically. If a translation and the official source differ, the official source prevails."
 ],
 [
 "Your responsibility",
@@ -67,14 +67,14 @@
 ]
 ],
 "p": [
-"Medicine names and countries you search are looked up in medicéa®'s own medicine database. Messages you write in the pharmacist conversation tool are sent to an AI translation provider to be translated and are not saved. Avoid entering names, contact details or other information that identifies a patient.",
+"Medicine names and countries you search are looked up in medicéa®'s own medicine database or, for countries not yet in it, sent to our AI provider (Anthropic, Claude) to run a web search. Messages you write in the pharmacist conversation tool are sent to an AI translation provider to be translated and are not saved. Avoid entering names, contact details or other information that identifies a patient.",
 "medicéa® uses Supabase for sign-in and its separate billing database, PlanetScale for the medicine database, an AI translation provider (Anthropic, Claude) for translations, Stripe for payments where a paid plan is offered, and Vercel for hosting. Card details are entered on Stripe's hosted payment pages. External care, map and official-leaflet links take you to the relevant third-party service."
 ]
 },
 "af": {
 "d": [
-"medicéa® is 'n openbaar toeganklike inligtingsdiens wat reisigers help om die plaaslike ekwivalent van 'n medisyne in 'n ander land te vind. Medisyne-inligting kom uit amptelike nasionale medisyneregisters, en elke resultaat toon sy bron en datum. Alle inhoud is slegs vir inligting.",
-"medicéa® is nie 'n mediese toestel nie en verskaf nie mediese advies, diagnose of behandeling nie. Resultate word nie deur dokters of aptekers nagegaan nie. Dekking is beperk tot die lande wat op die webwerf getoon word, en 'n medisyne wat in 'n register gelys is, is dalk nie in 'n apteek in voorraad nie.",
+"medicéa® is 'n openbaar toeganklike inligtingsdiens wat reisigers help om die plaaslike ekwivalent van 'n medisyne in 'n ander land te vind. Medisyne-inligting kom uit amptelike nasionale medisyneregisters waar 'n land in die medicéa®-databasis is, en uit 'n outomatiese websoektog vir ander lande. Elke resultaat toon watter een van die twee dit is, met sy bron. Alle inhoud is slegs vir inligting.",
+"medicéa® is nie 'n mediese toestel nie en verskaf nie mediese advies, diagnose of behandeling nie. Resultate word nie deur dokters of aptekers nagegaan nie. Websoekresultate kan onvolledig wees en word nie teen 'n amptelike register nagegaan nie. 'n Medisyne wat in 'n register gelys is, is dalk nie in 'n apteek in voorraad nie.",
 "Bevestig altyd geskiktheid by 'n apteker of dokter voordat jy 'n medisyne neem. Moenie op hierdie diens staatmaak vir kliniese, farmaseutiese of regsbesluite nie. Vir sover die wet dit toelaat, is medicéa® en sy operateur nie aanspreeklik vir optrede wat op grond van die inhoud geneem word nie.",
 "Bel in 'n noodgeval onmiddellik jou plaaslike noodnommer. Die gebruik van hierdie diens skep nie 'n dokter-pasiënt-verhouding nie. medicéa® stoor nie mediese rekords nie; 'n rekening hou slegs die soektogte en medisyne wat jy kies om te stoor. Outomatiese vertaling word gebruik vir die teks van die koppelvlak en die aptekerskaart."
 ],
@@ -95,11 +95,11 @@
 ],
 [
 "Bronne en dekking",
-"Medisyne-inligting word uit amptelike nasionale medisyneregisters geneem en met sy bron en datum getoon. Dekking is beperk tot die lande wat op die webwerf gelys is. Waar 'n bron iets nie vermeld nie, sê ons dit eerder as om die gaping te vul."
+"Vir lande in die medicéa®-databasis word medisyne-inligting uit amptelike nasionale medisyneregisters geneem en met sy bron en datum getoon. Vir ander lande word resultate deur 'n outomatiese websoektog gevind, as sodanig gemerk, en kan hulle onvolledig wees. Waar 'n bron iets nie vermeld nie, sê ons dit eerder as om die gaping te vul."
 ],
 [
 "Akkuraatheid en beperkings",
-"Ons gee amptelike bronne noukeurig weer, maar waarborg nie akkuraatheid, volledigheid of tydigheid nie. Registers verander, en 'n gelyste medisyne is dalk nie in 'n apteek beskikbaar nie."
+"Ons gee amptelike bronne noukeurig weer, maar waarborg nie akkuraatheid, volledigheid of tydigheid nie. Registers verander, en 'n gelyste medisyne is dalk nie in 'n apteek beskikbaar nie. Websoekresultate hang af van wat derdepartybladsye op daardie tydstip vermeld en dra 'n hoër risiko van foute of weglatings as registerresultate."
 ],
 [
 "Soek na sorg",
@@ -111,7 +111,7 @@
 ],
 [
 "Vertalings",
-"Teks van die koppelvlak en aptekerskaarte kan outomaties vertaal word. As 'n vertaling en die amptelike bron verskil, geld die amptelike bron."
+"Teks van die koppelvlak, aptekerskaarte, gespreksboodskappe en voubiljet-opsommings kan outomaties geskep of vertaal word. As 'n vertaling en die amptelike bron verskil, geld die amptelike bron."
 ],
 [
 "Jou verantwoordelikheid",
@@ -139,14 +139,14 @@
 ]
 ],
 "p": [
-"Medisynename en lande waarna jy soek, word in medicéa® se eie medisynedatabasis opgesoek. Boodskappe wat jy in die aptekersgesprek-hulpmiddel skryf, word na 'n KI-vertaalverskaffer gestuur om vertaal te word en word nie gestoor nie. Moenie name, kontakbesonderhede of ander inligting invoer wat 'n pasiënt identifiseer nie.",
+"Medisynename en lande waarna jy soek, word in medicéa® se eie medisynedatabasis opgesoek of, vir lande wat nog nie daarin is nie, na ons KI-verskaffer (Anthropic, Claude) gestuur om 'n websoektog uit te voer. Boodskappe wat jy in die aptekersgesprek-hulpmiddel skryf, word na 'n KI-vertaalverskaffer gestuur om vertaal te word en word nie gestoor nie. Moenie name, kontakbesonderhede of ander inligting invoer wat 'n pasiënt identifiseer nie.",
 "medicéa® gebruik Supabase vir aanmelding en sy afsonderlike rekeningdatabasis, PlanetScale vir die medisynedatabasis, 'n KI-vertaalverskaffer (Anthropic, Claude) vir vertalings, Stripe vir betalings waar 'n betaalde plan aangebied word, en Vercel vir gasheerdienste. Kaartbesonderhede word op Stripe se gehuisveste betaalbladsye ingevoer. Eksterne skakels na sorg, kaarte en amptelike voubiljette neem jou na die betrokke derdepartydiens."
 ]
 },
 "ar": {
 "d": [
-"medicéa® خدمة معلومات متاحة للجمهور تساعد المسافرين في العثور على المكافئ المحلي لدواء في بلد آخر. معلومات الأدوية مأخوذة من السجلات الوطنية الرسمية للأدوية، وكل نتيجة تبيّن مصدرها وتاريخها. جميع المحتويات لأغراض المعلومات فقط.",
-"medicéa® ليس جهازًا طبيًا ولا يقدّم مشورة طبية أو تشخيصًا أو علاجًا. النتائج لا يراجعها أطباء أو صيادلة. التغطية مقتصرة على البلدان المبيّنة في الموقع، وقد لا يكون الدواء المدرج في سجلّ متوفرًا في الصيدلية.",
+"medicéa® خدمة معلومات متاحة للجمهور تساعد المسافرين في العثور على المكافئ المحلي لدواء في بلد آخر. معلومات الأدوية مأخوذة من السجلات الوطنية الرسمية للأدوية عندما يكون البلد ضمن قاعدة بيانات medicéa®، ومن بحث آلي على الويب للبلدان الأخرى. كل نتيجة تبيّن أيّ النوعين هي، مع مصدرها. جميع المحتويات لأغراض المعلومات فقط.",
+"medicéa® ليس جهازًا طبيًا ولا يقدّم مشورة طبية أو تشخيصًا أو علاجًا. النتائج لا يراجعها أطباء أو صيادلة. نتائج البحث على الويب قد تكون غير مكتملة ولا تُراجع مقابل سجل رسمي. قد لا يكون الدواء المدرج في سجلّ متوفرًا في الصيدلية.",
 "تأكد دائمًا من ملاءمة الدواء مع صيدلي أو طبيب قبل تناوله. لا تعتمد على هذه الخدمة في القرارات السريرية أو الصيدلانية أو القانونية. في الحدود التي يسمح بها القانون، لا يتحمل medicéa® ولا مشغّله المسؤولية عن أي إجراءات تُتخذ بناءً على محتواه.",
 "في حالة الطوارئ، اتصل فورًا برقم الطوارئ المحلي. استخدام هذه الخدمة لا ينشئ علاقة بين طبيب ومريض. medicéa® لا يخزّن سجلات طبية؛ الحساب يحتوي فقط على عمليات البحث والأدوية التي تختار حفظها. تُستخدم الترجمة الآلية لنصوص الواجهة وبطاقة الصيدلي."
 ],
@@ -167,11 +167,11 @@
 ],
 [
 "المصادر والتغطية",
-"معلومات الأدوية مأخوذة من السجلات الوطنية الرسمية للأدوية وتُعرض مع مصدرها وتاريخها. التغطية مقتصرة على البلدان المدرجة في الموقع. عندما لا يذكر المصدر شيئًا، نقول ذلك بدلًا من سدّ الفراغ."
+"للبلدان الموجودة في قاعدة بيانات medicéa®، تؤخذ معلومات الأدوية من السجلات الوطنية الرسمية للأدوية وتُعرض مع مصدرها وتاريخها. للبلدان الأخرى، يُعثر على النتائج عبر بحث آلي على الويب، وتُوسم بذلك، وقد تكون غير مكتملة. عندما لا يذكر المصدر شيئًا، نقول ذلك بدلًا من سدّ الفراغ."
 ],
 [
 "الدقة والحدود",
-"نحرص على نقل المصادر الرسمية بأمانة، لكننا لا نضمن الدقة أو الاكتمال أو الحداثة. السجلات تتغير، وقد لا يكون الدواء المدرج متوفرًا في الصيدلية."
+"نحرص على نقل المصادر الرسمية بأمانة، لكننا لا نضمن الدقة أو الاكتمال أو الحداثة. السجلات تتغير، وقد لا يكون الدواء المدرج متوفرًا في الصيدلية. نتائج البحث على الويب تعتمد على ما تذكره صفحات أطراف ثالثة في حينه، وتنطوي على خطر أعلى للخطأ أو الإغفال من نتائج السجلات."
 ],
 [
 "البحث عن الرعاية",
@@ -183,7 +183,7 @@
 ],
 [
 "الترجمات",
-"قد تُترجم نصوص الواجهة وبطاقات الصيدلي آليًا. إذا اختلفت الترجمة عن المصدر الرسمي، يُعتدّ بالمصدر الرسمي."
+"قد تُنشأ أو تُترجم آليًا نصوص الواجهة وبطاقات الصيدلي ورسائل المحادثة وملخصات النشرات. إذا اختلفت الترجمة عن المصدر الرسمي، يُعتدّ بالمصدر الرسمي."
 ],
 [
 "مسؤوليتك",
@@ -211,14 +211,14 @@
 ]
 ],
 "p": [
-"أسماء الأدوية والبلدان التي تبحث عنها يُبحث عنها في قاعدة بيانات الأدوية الخاصة بـ medicéa®. الرسائل التي تكتبها في أداة المحادثة مع الصيدلي تُرسل إلى مزوّد ترجمة بالذكاء الاصطناعي لترجمتها ولا تُحفظ. تجنّب إدخال أسماء أو بيانات اتصال أو أي معلومات أخرى تحدد هوية مريض.",
+"أسماء الأدوية والبلدان التي تبحث عنها يُبحث عنها في قاعدة بيانات الأدوية الخاصة بـ medicéa®، أو تُرسل، للبلدان غير الموجودة فيها بعد، إلى مزوّد الذكاء الاصطناعي لدينا (Anthropic, Claude) لإجراء بحث على الويب. الرسائل التي تكتبها في أداة المحادثة مع الصيدلي تُرسل إلى مزوّد ترجمة بالذكاء الاصطناعي لترجمتها ولا تُحفظ. تجنّب إدخال أسماء أو بيانات اتصال أو أي معلومات أخرى تحدد هوية مريض.",
 "يستخدم medicéa® خدمة Supabase لتسجيل الدخول ولقاعدة بيانات الفوترة المنفصلة، وPlanetScale لقاعدة بيانات الأدوية، ومزوّد ترجمة بالذكاء الاصطناعي (Anthropic, Claude) للترجمات، وStripe للمدفوعات عند عرض خطة مدفوعة، وVercel للاستضافة. تُدخل بيانات البطاقة في صفحات الدفع التي تستضيفها Stripe. روابط الرعاية والخرائط والنشرات الرسمية الخارجية تنقلك إلى خدمة الطرف الثالث المعنية."
 ]
 },
 "cs": {
 "d": [
-"medicéa® je veřejně přístupná informační služba, která pomáhá cestovatelům najít místní ekvivalent léku v jiné zemi. Informace o lécích pocházejí z oficiálních národních registrů léčiv a každý výsledek uvádí svůj zdroj a datum. Veškerý obsah slouží pouze pro informaci.",
-"medicéa® není zdravotnický prostředek a neposkytuje lékařské poradenství, diagnózu ani léčbu. Výsledky nekontrolují lékaři ani lékárníci. Pokrytí je omezeno na země uvedené na webu a lék uvedený v registru nemusí být v lékárně skladem.",
+"medicéa® je veřejně přístupná informační služba, která pomáhá cestovatelům najít místní ekvivalent léku v jiné zemi. Informace o lécích pocházejí z oficiálních národních registrů léčiv, pokud je země v databázi medicéa®, a z automatického vyhledávání na webu u ostatních zemí. U každého výsledku je uvedeno, o který z obou případů jde, včetně zdroje. Veškerý obsah slouží pouze pro informaci.",
+"medicéa® není zdravotnický prostředek a neposkytuje lékařské poradenství, diagnózu ani léčbu. Výsledky nekontrolují lékaři ani lékárníci. Výsledky vyhledávání na webu mohou být neúplné a nejsou ověřeny podle oficiálního registru. Lék uvedený v registru nemusí být v lékárně skladem.",
 "Před užitím léku si vždy ověřte jeho vhodnost u lékárníka nebo lékaře. Nespoléhejte na tuto službu při klinických, farmaceutických ani právních rozhodnutích. V rozsahu povoleném zákonem medicéa® ani její provozovatel neodpovídají za jednání učiněné na základě jejího obsahu.",
 "V naléhavém případě ihned volejte místní tísňovou linku. Používáním této služby nevzniká vztah lékaře a pacienta. medicéa® neukládá zdravotní záznamy; účet obsahuje pouze vyhledávání a léky, které se rozhodnete uložit. Pro texty rozhraní a karty pro lékárníka se používá automatický překlad."
 ],
@@ -239,11 +239,11 @@
 ],
 [
 "Zdroje a pokrytí",
-"Informace o lécích jsou převzaty z oficiálních národních registrů léčiv a zobrazeny se zdrojem a datem. Pokrytí je omezeno na země uvedené na webu. Pokud zdroj něco neuvádí, řekneme to, místo abychom mezeru doplnili."
+"U zemí v databázi medicéa® jsou informace o lécích převzaty z oficiálních národních registrů léčiv a zobrazeny se zdrojem a datem. U ostatních zemí se výsledky získávají automatickým vyhledáváním na webu, jsou tak označeny a mohou být neúplné. Pokud zdroj něco neuvádí, řekneme to, místo abychom mezeru doplnili."
 ],
 [
 "Přesnost a omezení",
-"Oficiální zdroje reprodukujeme pečlivě, ale nezaručujeme přesnost, úplnost ani aktuálnost. Registry se mění a uvedený lék nemusí být v lékárně dostupný."
+"Oficiální zdroje reprodukujeme pečlivě, ale nezaručujeme přesnost, úplnost ani aktuálnost. Registry se mění a uvedený lék nemusí být v lékárně dostupný. Výsledky vyhledávání na webu závisejí na tom, co v danou chvíli uvádějí stránky třetích stran, a nesou vyšší riziko chyby nebo opomenutí než výsledky z registrů."
 ],
 [
 "Vyhledávání péče",
@@ -255,7 +255,7 @@
 ],
 [
 "Překlady",
-"Texty rozhraní a karty pro lékárníka mohou být přeloženy automaticky. Pokud se překlad a oficiální zdroj liší, má přednost oficiální zdroj."
+"Texty rozhraní, karty pro lékárníka, zprávy v rozhovoru a shrnutí příbalových informací mohou být vytvořeny nebo přeloženy automaticky. Pokud se překlad a oficiální zdroj liší, má přednost oficiální zdroj."
 ],
 [
 "Vaše odpovědnost",
@@ -283,14 +283,14 @@
 ]
 ],
 "p": [
-"Názvy léků a země, které vyhledáváte, se hledají ve vlastní databázi léků služby medicéa®. Zprávy, které napíšete v nástroji pro rozhovor s lékárníkem, se odesílají poskytovateli překladu s umělou inteligencí k přeložení a neukládají se. Nezadávejte jména, kontaktní údaje ani jiné informace, které identifikují pacienta.",
+"Názvy léků a země, které vyhledáváte, se hledají ve vlastní databázi léků služby medicéa®, nebo se u zemí, které v ní zatím nejsou, odesílají našemu poskytovateli AI (Anthropic, Claude) k provedení vyhledávání na webu. Zprávy, které napíšete v nástroji pro rozhovor s lékárníkem, se odesílají poskytovateli překladu s umělou inteligencí k přeložení a neukládají se. Nezadávejte jména, kontaktní údaje ani jiné informace, které identifikují pacienta.",
 "medicéa® používá Supabase pro přihlášení a samostatnou fakturační databázi, PlanetScale pro databázi léků, poskytovatele překladu s umělou inteligencí (Anthropic, Claude) pro překlady, Stripe pro platby tam, kde je nabízen placený tarif, a Vercel pro hosting. Údaje o kartě se zadávají na platebních stránkách hostovaných společností Stripe. Externí odkazy na péči, mapy a oficiální příbalové informace vás přesměrují na příslušnou službu třetí strany."
 ]
 },
 "da": {
 "d": [
-"medicéa® er en offentligt tilgængelig informationstjeneste, der hjælper rejsende med at finde det lokale tilsvarende præparat til et lægemiddel i et andet land. Lægemiddeloplysningerne kommer fra officielle nationale lægemiddelregistre, og hvert resultat viser kilde og dato. Alt indhold er kun til information.",
-"medicéa® er ikke medicinsk udstyr og yder ikke lægelig rådgivning, diagnose eller behandling. Resultaterne gennemgås ikke af læger eller farmaceuter. Dækningen er begrænset til de lande, der vises på siden, og et lægemiddel, der står i et register, er måske ikke på lager på et apotek.",
+"medicéa® er en offentligt tilgængelig informationstjeneste, der hjælper rejsende med at finde det lokale tilsvarende præparat til et lægemiddel i et andet land. Lægemiddeloplysningerne kommer fra officielle nationale lægemiddelregistre, når et land er i medicéa®-databasen, og fra en automatisk websøgning for andre lande. Hvert resultat viser, hvilken af de to det er, med sin kilde. Alt indhold er kun til information.",
+"medicéa® er ikke medicinsk udstyr og yder ikke lægelig rådgivning, diagnose eller behandling. Resultaterne gennemgås ikke af læger eller farmaceuter. Resultater fra websøgning kan være ufuldstændige og kontrolleres ikke mod et officielt register. Et lægemiddel, der står i et register, er måske ikke på lager på et apotek.",
 "Bekræft altid egnetheden hos en farmaceut eller læge, før du tager et lægemiddel. Brug ikke denne tjeneste som grundlag for kliniske, farmaceutiske eller juridiske beslutninger. I det omfang loven tillader det, er medicéa® og dets operatør ikke ansvarlige for handlinger foretaget på grundlag af indholdet.",
 "Ring straks til det lokale alarmnummer i en nødsituation. Brug af denne tjeneste skaber ikke et læge-patient-forhold. medicéa® gemmer ikke journaler; en konto indeholder kun de søgninger og lægemidler, du vælger at gemme. Der bruges automatisk oversættelse til tekster i brugerfladen og på kortet til farmaceuten."
 ],
@@ -311,11 +311,11 @@
 ],
 [
 "Kilder og dækning",
-"Lægemiddeloplysninger hentes fra officielle nationale lægemiddelregistre og vises med kilde og dato. Dækningen er begrænset til de lande, der er anført på siden. Når en kilde ikke oplyser noget, siger vi det i stedet for at udfylde hullet."
+"For lande i medicéa®-databasen hentes lægemiddeloplysninger fra officielle nationale lægemiddelregistre og vises med kilde og dato. For andre lande findes resultaterne ved en automatisk websøgning, mærkes som sådan og kan være ufuldstændige. Når en kilde ikke oplyser noget, siger vi det i stedet for at udfylde hullet."
 ],
 [
 "Nøjagtighed og begrænsninger",
-"Vi gengiver officielle kilder omhyggeligt, men garanterer ikke nøjagtighed, fuldstændighed eller aktualitet. Registre ændres, og et anført lægemiddel er måske ikke tilgængeligt på et apotek."
+"Vi gengiver officielle kilder omhyggeligt, men garanterer ikke nøjagtighed, fuldstændighed eller aktualitet. Registre ændres, og et anført lægemiddel er måske ikke tilgængeligt på et apotek. Resultater fra websøgning afhænger af, hvad tredjepartssider oplyser på det pågældende tidspunkt, og indebærer en højere risiko for fejl eller udeladelser end registerresultater."
 ],
 [
 "Søgning efter behandling",
@@ -327,7 +327,7 @@
 ],
 [
 "Oversættelser",
-"Tekster i brugerfladen og kort til farmaceuten kan oversættes automatisk. Hvis en oversættelse og den officielle kilde afviger fra hinanden, gælder den officielle kilde."
+"Tekster i brugerfladen, kort til farmaceuten, samtalebeskeder og resuméer af indlægssedler kan være lavet eller oversat automatisk. Hvis en oversættelse og den officielle kilde afviger fra hinanden, gælder den officielle kilde."
 ],
 [
 "Dit ansvar",
@@ -355,14 +355,14 @@
 ]
 ],
 "p": [
-"De lægemiddelnavne og lande, du søger på, slås op i medicéa®s egen lægemiddeldatabase. Beskeder, du skriver i værktøjet til samtale med farmaceuten, sendes til en AI-oversættelsesudbyder for at blive oversat og gemmes ikke. Undgå at indtaste navne, kontaktoplysninger eller andre oplysninger, der identificerer en patient.",
+"De lægemiddelnavne og lande, du søger på, slås op i medicéa®s egen lægemiddeldatabase eller sendes, for lande der endnu ikke er i den, til vores AI-udbyder (Anthropic, Claude) for at udføre en websøgning. Beskeder, du skriver i værktøjet til samtale med farmaceuten, sendes til en AI-oversættelsesudbyder for at blive oversat og gemmes ikke. Undgå at indtaste navne, kontaktoplysninger eller andre oplysninger, der identificerer en patient.",
 "medicéa® bruger Supabase til login og sin separate faktureringsdatabase, PlanetScale til lægemiddeldatabasen, en AI-oversættelsesudbyder (Anthropic, Claude) til oversættelser, Stripe til betalinger, hvor der tilbydes en betalt plan, og Vercel til hosting. Kortoplysninger indtastes på Stripes hostede betalingssider. Eksterne links til behandling, kort og officielle indlægssedler fører dig til den relevante tredjepartstjeneste."
 ]
 },
 "de": {
 "d": [
-"medicéa® ist ein öffentlich zugänglicher Informationsdienst, der Reisenden hilft, das lokale Gegenstück eines Medikaments in einem anderen Land zu finden. Die Arzneimittelinformationen stammen aus offiziellen nationalen Arzneimittelregistern, und jedes Ergebnis nennt seine Quelle und sein Datum. Alle Inhalte dienen ausschließlich der Information.",
-"medicéa® ist kein Medizinprodukt und bietet keine medizinische Beratung, Diagnose oder Behandlung. Die Ergebnisse werden nicht von Ärzten oder Apothekern geprüft. Die Abdeckung ist auf die auf der Website genannten Länder beschränkt, und ein in einem Register geführtes Medikament ist möglicherweise in einer Apotheke nicht vorrätig.",
+"medicéa® ist ein öffentlich zugänglicher Informationsdienst, der Reisenden hilft, das lokale Gegenstück eines Medikaments in einem anderen Land zu finden. Die Arzneimittelinformationen stammen aus offiziellen nationalen Arzneimittelregistern, wenn ein Land in der medicéa®-Datenbank enthalten ist, und für andere Länder aus einer automatisierten Websuche. Jedes Ergebnis zeigt, um welche der beiden Arten es sich handelt, mit seiner Quelle. Alle Inhalte dienen ausschließlich der Information.",
+"medicéa® ist kein Medizinprodukt und bietet keine medizinische Beratung, Diagnose oder Behandlung. Die Ergebnisse werden nicht von Ärzten oder Apothekern geprüft. Ergebnisse der Websuche können unvollständig sein und werden nicht mit einem offiziellen Register abgeglichen. Ein in einem Register geführtes Medikament ist möglicherweise in einer Apotheke nicht vorrätig.",
 "Klären Sie die Eignung immer mit einer Apotheke oder einem Arzt, bevor Sie ein Medikament einnehmen. Verlassen Sie sich bei klinischen, pharmazeutischen oder rechtlichen Entscheidungen nicht auf diesen Dienst. Soweit gesetzlich zulässig, haften medicéa® und sein Betreiber nicht für Handlungen, die auf Grundlage der Inhalte vorgenommen werden.",
 "Rufen Sie im Notfall sofort die örtliche Notrufnummer an. Die Nutzung dieses Dienstes begründet kein Arzt-Patienten-Verhältnis. medicéa® speichert keine Krankenakten; ein Konto enthält nur die Suchen und Medikamente, die Sie speichern möchten. Für Texte der Oberfläche und der Apothekenkarte wird automatische Übersetzung verwendet."
 ],
@@ -383,11 +383,11 @@
 ],
 [
 "Quellen und Abdeckung",
-"Arzneimittelinformationen stammen aus offiziellen nationalen Arzneimittelregistern und werden mit Quelle und Datum angezeigt. Die Abdeckung ist auf die auf der Website genannten Länder beschränkt. Wenn eine Quelle etwas nicht angibt, sagen wir das, statt die Lücke zu füllen."
+"Für Länder in der medicéa®-Datenbank stammen Arzneimittelinformationen aus offiziellen nationalen Arzneimittelregistern und werden mit Quelle und Datum angezeigt. Für andere Länder werden Ergebnisse per automatisierter Websuche gefunden, als solche gekennzeichnet und können unvollständig sein. Wenn eine Quelle etwas nicht angibt, sagen wir das, statt die Lücke zu füllen."
 ],
 [
 "Genauigkeit und Grenzen",
-"Wir geben offizielle Quellen sorgfältig wieder, garantieren jedoch weder Richtigkeit noch Vollständigkeit oder Aktualität. Register ändern sich, und ein aufgeführtes Medikament ist möglicherweise in einer Apotheke nicht erhältlich."
+"Wir geben offizielle Quellen sorgfältig wieder, garantieren jedoch weder Richtigkeit noch Vollständigkeit oder Aktualität. Register ändern sich, und ein aufgeführtes Medikament ist möglicherweise in einer Apotheke nicht erhältlich. Ergebnisse der Websuche hängen davon ab, was Seiten Dritter zum jeweiligen Zeitpunkt angeben, und bergen ein höheres Risiko von Fehlern oder Auslassungen als Registerergebnisse."
 ],
 [
 "Suche nach Versorgung",
@@ -399,7 +399,7 @@
 ],
 [
 "Übersetzungen",
-"Texte der Oberfläche und Apothekenkarten können automatisch übersetzt werden. Weichen Übersetzung und offizielle Quelle voneinander ab, gilt die offizielle Quelle."
+"Texte der Oberfläche, Apothekenkarten, Gesprächsnachrichten und Zusammenfassungen von Packungsbeilagen können automatisch erstellt oder übersetzt werden. Weichen Übersetzung und offizielle Quelle voneinander ab, gilt die offizielle Quelle."
 ],
 [
 "Ihre Verantwortung",
@@ -427,14 +427,14 @@
 ]
 ],
 "p": [
-"Die von Ihnen gesuchten Medikamentennamen und Länder werden in der eigenen Arzneimitteldatenbank von medicéa® nachgeschlagen. Nachrichten, die Sie im Gesprächswerkzeug für die Apotheke schreiben, werden zur Übersetzung an einen KI-Übersetzungsanbieter gesendet und nicht gespeichert. Geben Sie keine Namen, Kontaktdaten oder andere Informationen ein, die einen Patienten identifizieren.",
+"Die von Ihnen gesuchten Medikamentennamen und Länder werden in der eigenen Arzneimitteldatenbank von medicéa® nachgeschlagen oder, bei Ländern, die noch nicht darin enthalten sind, an unseren KI-Anbieter (Anthropic, Claude) gesendet, um eine Websuche durchzuführen. Nachrichten, die Sie im Gesprächswerkzeug für die Apotheke schreiben, werden zur Übersetzung an einen KI-Übersetzungsanbieter gesendet und nicht gespeichert. Geben Sie keine Namen, Kontaktdaten oder andere Informationen ein, die einen Patienten identifizieren.",
 "medicéa® nutzt Supabase für die Anmeldung und die getrennte Abrechnungsdatenbank, PlanetScale für die Arzneimitteldatenbank, einen KI-Übersetzungsanbieter (Anthropic, Claude) für Übersetzungen, Stripe für Zahlungen, sofern ein kostenpflichtiger Tarif angeboten wird, und Vercel für das Hosting. Kartendaten werden auf den von Stripe gehosteten Zahlungsseiten eingegeben. Externe Links zu Versorgung, Karten und offiziellen Packungsbeilagen führen Sie zum jeweiligen Drittanbieterdienst."
 ]
 },
 "el": {
 "d": [
-"Το medicéa® είναι μια δημόσια προσβάσιμη υπηρεσία πληροφόρησης που βοηθά τους ταξιδιώτες να βρουν το τοπικό αντίστοιχο ενός φαρμάκου σε άλλη χώρα. Οι πληροφορίες για τα φάρμακα προέρχονται από επίσημα εθνικά μητρώα φαρμάκων και κάθε αποτέλεσμα αναφέρει την πηγή και την ημερομηνία του. Όλο το περιεχόμενο έχει αποκλειστικά ενημερωτικό χαρακτήρα.",
-"Το medicéa® δεν είναι ιατροτεχνολογικό προϊόν και δεν παρέχει ιατρικές συμβουλές, διάγνωση ή θεραπεία. Τα αποτελέσματα δεν ελέγχονται από γιατρούς ή φαρμακοποιούς. Η κάλυψη περιορίζεται στις χώρες που εμφανίζονται στον ιστότοπο και ένα φάρμακο που περιλαμβάνεται σε μητρώο μπορεί να μην είναι διαθέσιμο σε φαρμακείο.",
+"Το medicéa® είναι μια δημόσια προσβάσιμη υπηρεσία πληροφόρησης που βοηθά τους ταξιδιώτες να βρουν το τοπικό αντίστοιχο ενός φαρμάκου σε άλλη χώρα. Οι πληροφορίες για τα φάρμακα προέρχονται από επίσημα εθνικά μητρώα φαρμάκων όταν μια χώρα βρίσκεται στη βάση δεδομένων του medicéa®, και από αυτοματοποιημένη αναζήτηση στο διαδίκτυο για τις υπόλοιπες χώρες. Κάθε αποτέλεσμα δείχνει σε ποια από τις δύο περιπτώσεις ανήκει, μαζί με την πηγή του. Όλο το περιεχόμενο έχει αποκλειστικά ενημερωτικό χαρακτήρα.",
+"Το medicéa® δεν είναι ιατροτεχνολογικό προϊόν και δεν παρέχει ιατρικές συμβουλές, διάγνωση ή θεραπεία. Τα αποτελέσματα δεν ελέγχονται από γιατρούς ή φαρμακοποιούς. Τα αποτελέσματα αναζήτησης στο διαδίκτυο μπορεί να είναι ελλιπή και δεν ελέγχονται με βάση επίσημο μητρώο. Ένα φάρμακο που περιλαμβάνεται σε μητρώο μπορεί να μην είναι διαθέσιμο σε φαρμακείο.",
 "Επιβεβαιώνετε πάντα την καταλληλότητα με φαρμακοποιό ή γιατρό πριν πάρετε ένα φάρμακο. Μη βασίζεστε σε αυτή την υπηρεσία για κλινικές, φαρμακευτικές ή νομικές αποφάσεις. Στον βαθμό που επιτρέπει ο νόμος, το medicéa® και ο φορέας λειτουργίας του δεν ευθύνονται για ενέργειες που γίνονται με βάση το περιεχόμενό του.",
 "Σε περίπτωση έκτακτης ανάγκης, καλέστε αμέσως τον τοπικό αριθμό έκτακτης ανάγκης. Η χρήση της υπηρεσίας δεν δημιουργεί σχέση γιατρού-ασθενούς. Το medicéa® δεν αποθηκεύει ιατρικούς φακέλους· ο λογαριασμός περιέχει μόνο τις αναζητήσεις και τα φάρμακα που επιλέγετε να αποθηκεύσετε. Για τα κείμενα της διεπαφής και της κάρτας για τον φαρμακοποιό χρησιμοποιείται αυτόματη μετάφραση."
 ],
@@ -455,11 +455,11 @@
 ],
 [
 "Πηγές και κάλυψη",
-"Οι πληροφορίες για τα φάρμακα λαμβάνονται από επίσημα εθνικά μητρώα φαρμάκων και εμφανίζονται με την πηγή και την ημερομηνία τους. Η κάλυψη περιορίζεται στις χώρες που αναφέρονται στον ιστότοπο. Όταν μια πηγή δεν αναφέρει κάτι, το λέμε αντί να καλύψουμε το κενό."
+"Για τις χώρες που βρίσκονται στη βάση δεδομένων του medicéa®, οι πληροφορίες για τα φάρμακα λαμβάνονται από επίσημα εθνικά μητρώα φαρμάκων και εμφανίζονται με την πηγή και την ημερομηνία τους. Για τις υπόλοιπες χώρες, τα αποτελέσματα βρίσκονται με αυτοματοποιημένη αναζήτηση στο διαδίκτυο, επισημαίνονται ως τέτοια και μπορεί να είναι ελλιπή. Όταν μια πηγή δεν αναφέρει κάτι, το λέμε αντί να καλύψουμε το κενό."
 ],
 [
 "Ακρίβεια και όρια",
-"Φροντίζουμε να αποδίδουμε πιστά τις επίσημες πηγές, αλλά δεν εγγυόμαστε ακρίβεια, πληρότητα ή επικαιρότητα. Τα μητρώα αλλάζουν και ένα καταχωρισμένο φάρμακο μπορεί να μην είναι διαθέσιμο σε φαρμακείο."
+"Φροντίζουμε να αποδίδουμε πιστά τις επίσημες πηγές, αλλά δεν εγγυόμαστε ακρίβεια, πληρότητα ή επικαιρότητα. Τα μητρώα αλλάζουν και ένα καταχωρισμένο φάρμακο μπορεί να μην είναι διαθέσιμο σε φαρμακείο. Τα αποτελέσματα αναζήτησης στο διαδίκτυο εξαρτώνται από όσα αναφέρουν σελίδες τρίτων τη δεδομένη στιγμή και ενέχουν μεγαλύτερο κίνδυνο σφάλματος ή παράλειψης από τα αποτελέσματα των μητρώων."
 ],
 [
 "Αναζήτηση φροντίδας",
@@ -471,7 +471,7 @@
 ],
 [
 "Μεταφράσεις",
-"Τα κείμενα της διεπαφής και οι κάρτες για τον φαρμακοποιό μπορεί να μεταφράζονται αυτόματα. Αν μια μετάφραση και η επίσημη πηγή διαφέρουν, υπερισχύει η επίσημη πηγή."
+"Τα κείμενα της διεπαφής, οι κάρτες για τον φαρμακοποιό, τα μηνύματα συνομιλίας και οι περιλήψεις φύλλων οδηγιών μπορεί να δημιουργούνται ή να μεταφράζονται αυτόματα. Αν μια μετάφραση και η επίσημη πηγή διαφέρουν, υπερισχύει η επίσημη πηγή."
 ],
 [
 "Η ευθύνη σας",
@@ -499,14 +499,14 @@
 ]
 ],
 "p": [
-"Τα ονόματα φαρμάκων και οι χώρες που αναζητάτε αναζητούνται στη δική του βάση δεδομένων φαρμάκων του medicéa®. Τα μηνύματα που γράφετε στο εργαλείο συνομιλίας με τον φαρμακοποιό αποστέλλονται σε πάροχο μετάφρασης τεχνητής νοημοσύνης για να μεταφραστούν και δεν αποθηκεύονται. Αποφύγετε να εισάγετε ονόματα, στοιχεία επικοινωνίας ή άλλες πληροφορίες που ταυτοποιούν έναν ασθενή.",
+"Τα ονόματα φαρμάκων και οι χώρες που αναζητάτε αναζητούνται στη δική του βάση δεδομένων φαρμάκων του medicéa® ή, για χώρες που δεν βρίσκονται ακόμη σε αυτήν, αποστέλλονται στον πάροχο τεχνητής νοημοσύνης μας (Anthropic, Claude) για να γίνει αναζήτηση στο διαδίκτυο. Τα μηνύματα που γράφετε στο εργαλείο συνομιλίας με τον φαρμακοποιό αποστέλλονται σε πάροχο μετάφρασης τεχνητής νοημοσύνης για να μεταφραστούν και δεν αποθηκεύονται. Αποφύγετε να εισάγετε ονόματα, στοιχεία επικοινωνίας ή άλλες πληροφορίες που ταυτοποιούν έναν ασθενή.",
 "Το medicéa® χρησιμοποιεί το Supabase για τη σύνδεση και τη χωριστή βάση δεδομένων χρεώσεων, το PlanetScale για τη βάση δεδομένων φαρμάκων, έναν πάροχο μετάφρασης τεχνητής νοημοσύνης (Anthropic, Claude) για τις μεταφράσεις, το Stripe για πληρωμές όπου προσφέρεται πρόγραμμα επί πληρωμή και το Vercel για τη φιλοξενία. Τα στοιχεία κάρτας εισάγονται στις σελίδες πληρωμής που φιλοξενεί το Stripe. Οι εξωτερικοί σύνδεσμοι για φροντίδα, χάρτες και επίσημα φύλλα οδηγιών σάς μεταφέρουν στην αντίστοιχη υπηρεσία τρίτου."
 ]
 },
 "es": {
 "d": [
-"medicéa® es un servicio de información de acceso público que ayuda a los viajeros a encontrar el equivalente local de un medicamento en otro país. La información sobre medicamentos procede de los registros nacionales oficiales de medicamentos, y cada resultado muestra su fuente y su fecha. Todo el contenido es únicamente informativo.",
-"medicéa® no es un producto sanitario y no ofrece asesoramiento médico, diagnóstico ni tratamiento. Los resultados no son revisados por médicos ni farmacéuticos. La cobertura se limita a los países indicados en el sitio, y un medicamento que figura en un registro puede no estar disponible en una farmacia.",
+"medicéa® es un servicio de información de acceso público que ayuda a los viajeros a encontrar el equivalente local de un medicamento en otro país. La información sobre medicamentos procede de los registros nacionales oficiales de medicamentos cuando un país está en la base de datos de medicéa®, y de una búsqueda web automatizada para los demás países. Cada resultado indica cuál de los dos casos es, con su fuente. Todo el contenido es únicamente informativo.",
+"medicéa® no es un producto sanitario y no ofrece asesoramiento médico, diagnóstico ni tratamiento. Los resultados no son revisados por médicos ni farmacéuticos. Los resultados de la búsqueda web pueden estar incompletos y no se contrastan con un registro oficial. Un medicamento que figura en un registro puede no estar disponible en una farmacia.",
 "Confirme siempre con un farmacéutico o un médico que el medicamento es adecuado antes de tomarlo. No se base en este servicio para decisiones clínicas, farmacéuticas o legales. En la medida permitida por la ley, medicéa® y su operador no son responsables de las acciones realizadas a partir de su contenido.",
 "En caso de emergencia, llame de inmediato al número de emergencias local. El uso de este servicio no crea una relación médico-paciente. medicéa® no almacena historiales médicos; una cuenta solo contiene las búsquedas y los medicamentos que usted decide guardar. Se utiliza traducción automática para los textos de la interfaz y de la tarjeta para el farmacéutico."
 ],
@@ -527,11 +527,11 @@
 ],
 [
 "Fuentes y cobertura",
-"La información sobre medicamentos se toma de los registros nacionales oficiales de medicamentos y se muestra con su fuente y su fecha. La cobertura se limita a los países indicados en el sitio. Cuando una fuente no indica algo, lo decimos en lugar de completar el dato."
+"Para los países que están en la base de datos de medicéa®, la información sobre medicamentos se toma de los registros nacionales oficiales de medicamentos y se muestra con su fuente y su fecha. Para los demás países, los resultados se obtienen mediante una búsqueda web automatizada, se identifican como tales y pueden estar incompletos. Cuando una fuente no indica algo, lo decimos en lugar de completar el dato."
 ],
 [
 "Exactitud y límites",
-"Procuramos reproducir fielmente las fuentes oficiales, pero no garantizamos su exactitud, integridad ni actualidad. Los registros cambian, y un medicamento listado puede no estar disponible en una farmacia."
+"Procuramos reproducir fielmente las fuentes oficiales, pero no garantizamos su exactitud, integridad ni actualidad. Los registros cambian, y un medicamento listado puede no estar disponible en una farmacia. Los resultados de la búsqueda web dependen de lo que indiquen las páginas de terceros en ese momento y conllevan un mayor riesgo de error u omisión que los resultados de los registros."
 ],
 [
 "Búsqueda de atención",
@@ -543,7 +543,7 @@
 ],
 [
 "Traducciones",
-"Los textos de la interfaz y las tarjetas para el farmacéutico pueden traducirse automáticamente. Si una traducción y la fuente oficial difieren, prevalece la fuente oficial."
+"Los textos de la interfaz, las tarjetas para el farmacéutico, los mensajes de conversación y los resúmenes de prospectos pueden generarse o traducirse automáticamente. Si una traducción y la fuente oficial difieren, prevalece la fuente oficial."
 ],
 [
 "Su responsabilidad",
@@ -571,14 +571,14 @@
 ]
 ],
 "p": [
-"Los nombres de medicamentos y los países que busca se consultan en la base de datos de medicamentos propia de medicéa®. Los mensajes que escribe en la herramienta de conversación con el farmacéutico se envían a un proveedor de traducción con IA para ser traducidos y no se guardan. Evite introducir nombres, datos de contacto u otra información que identifique a un paciente.",
+"Los nombres de medicamentos y los países que busca se consultan en la base de datos de medicamentos propia de medicéa® o, en el caso de países que aún no están en ella, se envían a nuestro proveedor de IA (Anthropic, Claude) para realizar una búsqueda web. Los mensajes que escribe en la herramienta de conversación con el farmacéutico se envían a un proveedor de traducción con IA para ser traducidos y no se guardan. Evite introducir nombres, datos de contacto u otra información que identifique a un paciente.",
 "medicéa® utiliza Supabase para el inicio de sesión y su base de datos de facturación separada, PlanetScale para la base de datos de medicamentos, un proveedor de traducción con IA (Anthropic, Claude) para las traducciones, Stripe para los pagos cuando se ofrece un plan de pago, y Vercel para el alojamiento. Los datos de la tarjeta se introducen en las páginas de pago alojadas por Stripe. Los enlaces externos de atención, mapas y prospectos oficiales le llevan al servicio de terceros correspondiente."
 ]
 },
 "fi": {
 "d": [
-"medicéa® on julkisesti saatavilla oleva tietopalvelu, joka auttaa matkailijoita löytämään lääkkeen paikallisen vastineen toisessa maassa. Lääketiedot ovat peräisin virallisista kansallisista lääkerekistereistä, ja jokaisessa tuloksessa näkyy lähde ja päivämäärä. Kaikki sisältö on tarkoitettu vain tiedoksi.",
-"medicéa® ei ole lääkinnällinen laite eikä anna lääketieteellistä neuvontaa, diagnoosia tai hoitoa. Lääkärit tai farmaseutit eivät tarkista tuloksia. Kattavuus rajoittuu sivustolla näkyviin maihin, eikä rekisterissä olevaa lääkettä välttämättä ole apteekissa varastossa.",
+"medicéa® on julkisesti saatavilla oleva tietopalvelu, joka auttaa matkailijoita löytämään lääkkeen paikallisen vastineen toisessa maassa. Lääketiedot ovat peräisin virallisista kansallisista lääkerekistereistä, kun maa on medicéa®-tietokannassa, ja muiden maiden osalta automaattisesta verkkohausta. Jokaisessa tuloksessa kerrotaan, kummasta on kyse, ja sen lähde. Kaikki sisältö on tarkoitettu vain tiedoksi.",
+"medicéa® ei ole lääkinnällinen laite eikä anna lääketieteellistä neuvontaa, diagnoosia tai hoitoa. Lääkärit tai farmaseutit eivät tarkista tuloksia. Verkkohaun tulokset voivat olla puutteellisia, eikä niitä tarkisteta virallisesta rekisteristä. Rekisterissä olevaa lääkettä ei välttämättä ole apteekissa varastossa.",
 "Varmista aina lääkkeen sopivuus farmaseutilta tai lääkäriltä ennen sen ottamista. Älä tukeudu tähän palveluun kliinisissä, farmaseuttisissa tai oikeudellisissa päätöksissä. Lain sallimissa rajoissa medicéa® ja sen ylläpitäjä eivät vastaa sisällön perusteella tehdyistä toimista.",
 "Soita hätätilanteessa välittömästi paikalliseen hätänumeroon. Palvelun käyttö ei luo lääkäri-potilassuhdetta. medicéa® ei tallenna potilastietoja; tilillä on vain haut ja lääkkeet, jotka päätät tallentaa. Käyttöliittymän ja farmaseutille näytettävän kortin teksteissä käytetään automaattista käännöstä."
 ],
@@ -599,11 +599,11 @@
 ],
 [
 "Lähteet ja kattavuus",
-"Lääketiedot otetaan virallisista kansallisista lääkerekistereistä ja näytetään lähteen ja päivämäärän kanssa. Kattavuus rajoittuu sivustolla lueteltuihin maihin. Jos lähde ei ilmoita jotakin, kerromme sen emmekä täytä aukkoa."
+"medicéa®-tietokannassa olevien maiden lääketiedot otetaan virallisista kansallisista lääkerekistereistä ja näytetään lähteen ja päivämäärän kanssa. Muiden maiden tulokset löydetään automaattisella verkkohaulla, ne merkitään sellaisiksi ja ne voivat olla puutteellisia. Jos lähde ei ilmoita jotakin, kerromme sen emmekä täytä aukkoa."
 ],
 [
 "Tarkkuus ja rajoitukset",
-"Toistamme viralliset lähteet huolellisesti, mutta emme takaa tietojen oikeellisuutta, täydellisyyttä tai ajantasaisuutta. Rekisterit muuttuvat, eikä lueteltua lääkettä välttämättä ole saatavilla apteekissa."
+"Toistamme viralliset lähteet huolellisesti, mutta emme takaa tietojen oikeellisuutta, täydellisyyttä tai ajantasaisuutta. Rekisterit muuttuvat, eikä lueteltua lääkettä välttämättä ole saatavilla apteekissa. Verkkohaun tulokset riippuvat siitä, mitä kolmansien osapuolten sivuilla kulloinkin ilmoitetaan, ja niihin liittyy suurempi virheen tai puutteen riski kuin rekisteritietoihin."
 ],
 [
 "Hoidon haku",
@@ -615,7 +615,7 @@
 ],
 [
 "Käännökset",
-"Käyttöliittymän tekstit ja farmaseutille näytettävät kortit voidaan kääntää automaattisesti. Jos käännös ja virallinen lähde eroavat, virallinen lähde on ratkaiseva."
+"Käyttöliittymän tekstit, farmaseutille näytettävät kortit, keskusteluviestit ja pakkausselosteiden tiivistelmät voidaan tuottaa tai kääntää automaattisesti. Jos käännös ja virallinen lähde eroavat, virallinen lähde on ratkaiseva."
 ],
 [
 "Sinun vastuusi",
@@ -643,14 +643,14 @@
 ]
 ],
 "p": [
-"Hakemasi lääkkeiden nimet ja maat haetaan medicéa®-palvelun omasta lääketietokannasta. Farmaseutin kanssa käytävän keskustelun työkaluun kirjoittamasi viestit lähetetään tekoälykäännöspalvelun tarjoajalle käännettäviksi, eikä niitä tallenneta. Älä syötä nimiä, yhteystietoja tai muita tietoja, joista potilas voidaan tunnistaa.",
+"Hakemasi lääkkeiden nimet ja maat haetaan medicéa®-palvelun omasta lääketietokannasta tai, jos maa ei vielä ole siinä, lähetetään tekoälypalvelumme tarjoajalle (Anthropic, Claude) verkkohakua varten. Farmaseutin kanssa käytävän keskustelun työkaluun kirjoittamasi viestit lähetetään tekoälykäännöspalvelun tarjoajalle käännettäviksi, eikä niitä tallenneta. Älä syötä nimiä, yhteystietoja tai muita tietoja, joista potilas voidaan tunnistaa.",
 "medicéa® käyttää Supabasea kirjautumiseen ja erilliseen laskutustietokantaansa, PlanetScalea lääketietokantaan, tekoälykäännöspalvelun tarjoajaa (Anthropic, Claude) käännöksiin, Stripeä maksuihin silloin, kun maksullinen tilaus on tarjolla, ja Verceliä isännöintiin. Korttitiedot syötetään Stripen ylläpitämillä maksusivuilla. Ulkoiset hoito-, kartta- ja pakkausselostelinkit vievät sinut kyseiseen kolmannen osapuolen palveluun."
 ]
 },
 "fr": {
 "d": [
-"medicéa® est un service d'information accessible au public qui aide les voyageurs à trouver l'équivalent local d'un médicament dans un autre pays. Les informations sur les médicaments proviennent des registres nationaux officiels des médicaments, et chaque résultat indique sa source et sa date. Tout le contenu est fourni à titre d'information uniquement.",
-"medicéa® n'est pas un dispositif médical et ne fournit ni avis médical, ni diagnostic, ni traitement. Les résultats ne sont pas vérifiés par des médecins ou des pharmaciens. La couverture est limitée aux pays indiqués sur le site, et un médicament figurant dans un registre peut ne pas être en stock en pharmacie.",
+"medicéa® est un service d'information accessible au public qui aide les voyageurs à trouver l'équivalent local d'un médicament dans un autre pays. Les informations sur les médicaments proviennent des registres nationaux officiels des médicaments lorsqu'un pays figure dans la base de données medicéa®, et d'une recherche web automatisée pour les autres pays. Chaque résultat indique duquel des deux cas il s'agit, avec sa source. Tout le contenu est fourni à titre d'information uniquement.",
+"medicéa® n'est pas un dispositif médical et ne fournit ni avis médical, ni diagnostic, ni traitement. Les résultats ne sont pas vérifiés par des médecins ou des pharmaciens. Les résultats de la recherche web peuvent être incomplets et ne sont pas vérifiés par rapport à un registre officiel. Un médicament figurant dans un registre peut ne pas être en stock en pharmacie.",
 "Vérifiez toujours auprès d'un pharmacien ou d'un médecin que le médicament vous convient avant de le prendre. Ne vous fiez pas à ce service pour des décisions cliniques, pharmaceutiques ou juridiques. Dans la mesure permise par la loi, medicéa® et son exploitant ne sont pas responsables des actions entreprises sur la base de son contenu.",
 "En cas d'urgence, appelez immédiatement le numéro d'urgence local. L'utilisation de ce service ne crée pas de relation médecin-patient. medicéa® ne conserve pas de dossiers médicaux ; un compte ne contient que les recherches et les médicaments que vous choisissez d'enregistrer. La traduction automatique est utilisée pour les textes de l'interface et de la carte destinée au pharmacien."
 ],
@@ -671,11 +671,11 @@
 ],
 [
 "Sources et couverture",
-"Les informations sur les médicaments sont tirées des registres nationaux officiels des médicaments et affichées avec leur source et leur date. La couverture est limitée aux pays indiqués sur le site. Lorsqu'une source ne précise pas un élément, nous l'indiquons au lieu de combler le manque."
+"Pour les pays présents dans la base de données medicéa®, les informations sur les médicaments sont tirées des registres nationaux officiels des médicaments et affichées avec leur source et leur date. Pour les autres pays, les résultats sont obtenus par une recherche web automatisée, sont signalés comme tels et peuvent être incomplets. Lorsqu'une source ne précise pas un élément, nous l'indiquons au lieu de combler le manque."
 ],
 [
 "Exactitude et limites",
-"Nous veillons à reproduire fidèlement les sources officielles, mais nous ne garantissons ni l'exactitude, ni l'exhaustivité, ni l'actualité. Les registres évoluent, et un médicament répertorié peut ne pas être disponible en pharmacie."
+"Nous veillons à reproduire fidèlement les sources officielles, mais nous ne garantissons ni l'exactitude, ni l'exhaustivité, ni l'actualité. Les registres évoluent, et un médicament répertorié peut ne pas être disponible en pharmacie. Les résultats de la recherche web dépendent de ce qu'indiquent les pages de tiers à ce moment-là et présentent un risque d'erreur ou d'omission plus élevé que les résultats issus des registres."
 ],
 [
 "Recherche de soins",
@@ -687,7 +687,7 @@
 ],
 [
 "Traductions",
-"Les textes de l'interface et les cartes destinées au pharmacien peuvent être traduits automatiquement. En cas de différence entre une traduction et la source officielle, la source officielle prévaut."
+"Les textes de l'interface, les cartes destinées au pharmacien, les messages de conversation et les résumés de notices peuvent être produits ou traduits automatiquement. En cas de différence entre une traduction et la source officielle, la source officielle prévaut."
 ],
 [
 "Votre responsabilité",
@@ -715,14 +715,14 @@
 ]
 ],
 "p": [
-"Les noms de médicaments et les pays que vous recherchez sont consultés dans la base de données de médicaments propre à medicéa®. Les messages que vous écrivez dans l'outil de conversation avec le pharmacien sont envoyés à un prestataire de traduction par IA pour être traduits et ne sont pas enregistrés. Évitez de saisir des noms, des coordonnées ou toute autre information permettant d'identifier un patient.",
+"Les noms de médicaments et les pays que vous recherchez sont consultés dans la base de données de médicaments propre à medicéa® ou, pour les pays qui n'y figurent pas encore, envoyés à notre prestataire d'IA (Anthropic, Claude) pour effectuer une recherche web. Les messages que vous écrivez dans l'outil de conversation avec le pharmacien sont envoyés à un prestataire de traduction par IA pour être traduits et ne sont pas enregistrés. Évitez de saisir des noms, des coordonnées ou toute autre information permettant d'identifier un patient.",
 "medicéa® utilise Supabase pour la connexion et sa base de données de facturation distincte, PlanetScale pour la base de données de médicaments, un prestataire de traduction par IA (Anthropic, Claude) pour les traductions, Stripe pour les paiements lorsqu'une offre payante est proposée, et Vercel pour l'hébergement. Les données de carte sont saisies sur les pages de paiement hébergées par Stripe. Les liens externes vers des soins, des cartes et des notices officielles vous dirigent vers le service tiers concerné."
 ]
 },
 "he": {
 "d": [
-"medicéa® הוא שירות מידע הפתוח לציבור, המסייע למטיילים למצוא את המקבילה המקומית של תרופה במדינה אחרת. המידע על התרופות מגיע ממאגרי התרופות הלאומיים הרשמיים, וכל תוצאה מציגה את המקור והתאריך שלה. כל התוכן נועד למידע בלבד.",
-"medicéa® אינו מכשיר רפואי ואינו מספק ייעוץ רפואי, אבחון או טיפול. התוצאות אינן נבדקות על ידי רופאים או רוקחים. הכיסוי מוגבל למדינות המוצגות באתר, ותרופה הרשומה במאגר עשויה שלא להיות במלאי בבית המרקחת.",
+"medicéa® הוא שירות מידע הפתוח לציבור, המסייע למטיילים למצוא את המקבילה המקומית של תרופה במדינה אחרת. המידע על התרופות מגיע ממאגרי התרופות הלאומיים הרשמיים כאשר המדינה נמצאת במאגר medicéa®, ומחיפוש אוטומטי ברשת עבור מדינות אחרות. כל תוצאה מציינת לאיזה משני הסוגים היא שייכת, יחד עם המקור שלה. כל התוכן נועד למידע בלבד.",
+"medicéa® אינו מכשיר רפואי ואינו מספק ייעוץ רפואי, אבחון או טיפול. התוצאות אינן נבדקות על ידי רופאים או רוקחים. תוצאות חיפוש ברשת עשויות להיות חלקיות ואינן נבדקות מול מאגר רשמי. תרופה הרשומה במאגר עשויה שלא להיות במלאי בבית המרקחת.",
 "יש לוודא תמיד התאמה מול רוקח או רופא לפני נטילת תרופה. אין להסתמך על שירות זה לצורך החלטות קליניות, רוקחיות או משפטיות. במידה המותרת על פי דין, medicéa® והמפעיל שלו אינם אחראים לפעולות שננקטו על בסיס התוכן.",
 "במקרה חירום, התקשרו מיד למספר החירום המקומי. השימוש בשירות אינו יוצר יחסי רופא-מטופל. medicéa® אינו שומר רשומות רפואיות; חשבון מכיל רק את החיפושים והתרופות שבחרתם לשמור. נעשה שימוש בתרגום אוטומטי לטקסטים של הממשק ושל הכרטיס לרוקח."
 ],
@@ -743,11 +743,11 @@
 ],
 [
 "מקורות וכיסוי",
-"המידע על התרופות נלקח ממאגרי התרופות הלאומיים הרשמיים ומוצג עם המקור והתאריך. הכיסוי מוגבל למדינות המפורטות באתר. כאשר מקור אינו מציין דבר מה, אנו אומרים זאת במקום להשלים את החסר."
+"עבור מדינות הנמצאות במאגר medicéa®, המידע על התרופות נלקח ממאגרי התרופות הלאומיים הרשמיים ומוצג עם המקור והתאריך. עבור מדינות אחרות, התוצאות נמצאות בחיפוש אוטומטי ברשת, מסומנות ככאלה ועשויות להיות חלקיות. כאשר מקור אינו מציין דבר מה, אנו אומרים זאת במקום להשלים את החסר."
 ],
 [
 "דיוק ומגבלות",
-"אנו מקפידים לשקף את המקורות הרשמיים בנאמנות, אך איננו מתחייבים לדיוק, לשלמות או לעדכניות. המאגרים משתנים, ותרופה רשומה עשויה שלא להיות זמינה בבית המרקחת."
+"אנו מקפידים לשקף את המקורות הרשמיים בנאמנות, אך איננו מתחייבים לדיוק, לשלמות או לעדכניות. המאגרים משתנים, ותרופה רשומה עשויה שלא להיות זמינה בבית המרקחת. תוצאות חיפוש ברשת תלויות במה שמצוין באותה עת בדפים של צדדים שלישיים, וכרוכות בסיכון גבוה יותר לטעות או להשמטה מאשר תוצאות ממאגרים."
 ],
 [
 "חיפוש טיפול",
@@ -759,7 +759,7 @@
 ],
 [
 "תרגומים",
-"טקסטים של הממשק וכרטיסים לרוקח עשויים להיות מתורגמים אוטומטית. במקרה של הבדל בין תרגום למקור הרשמי, המקור הרשמי גובר."
+"טקסטים של הממשק, כרטיסים לרוקח, הודעות שיחה ותקצירי עלונים עשויים להיווצר או להיות מתורגמים אוטומטית. במקרה של הבדל בין תרגום למקור הרשמי, המקור הרשמי גובר."
 ],
 [
 "האחריות שלכם",
@@ -787,14 +787,14 @@
 ]
 ],
 "p": [
-"שמות התרופות והמדינות שאתם מחפשים נבדקים במאגר התרופות של medicéa® עצמו. הודעות שאתם כותבים בכלי השיחה עם הרוקח נשלחות לספק תרגום מבוסס בינה מלאכותית לצורך תרגום ואינן נשמרות. הימנעו מהזנת שמות, פרטי קשר או מידע אחר המזהה מטופל.",
+"שמות התרופות והמדינות שאתם מחפשים נבדקים במאגר התרופות של medicéa® עצמו או, עבור מדינות שעדיין אינן בו, נשלחים לספק הבינה המלאכותית שלנו (Anthropic, Claude) לצורך חיפוש ברשת. הודעות שאתם כותבים בכלי השיחה עם הרוקח נשלחות לספק תרגום מבוסס בינה מלאכותית לצורך תרגום ואינן נשמרות. הימנעו מהזנת שמות, פרטי קשר או מידע אחר המזהה מטופל.",
 "medicéa® משתמש ב-Supabase לכניסה ולמסד נתוני החיוב הנפרד שלו, ב-PlanetScale למאגר התרופות, בספק תרגום מבוסס בינה מלאכותית (Anthropic, Claude) לתרגומים, ב-Stripe לתשלומים כאשר מוצעת תוכנית בתשלום, וב-Vercel לאירוח. פרטי הכרטיס מוזנים בדפי התשלום המתארחים אצל Stripe. קישורים חיצוניים לטיפול, למפות ולעלונים רשמיים מעבירים אתכם לשירות הצד השלישי הרלוונטי."
 ]
 },
 "hi": {
 "d": [
-"medicéa® सार्वजनिक रूप से उपलब्ध एक सूचना सेवा है, जो यात्रियों को किसी दूसरे देश में अपनी दवा का स्थानीय समकक्ष खोजने में मदद करती है। दवाओं की जानकारी आधिकारिक राष्ट्रीय दवा रजिस्टरों से ली जाती है, और हर परिणाम के साथ उसका स्रोत और तारीख़ दिखाई जाती है। सारी सामग्री केवल जानकारी के लिए है।",
-"medicéa® कोई चिकित्सा उपकरण नहीं है और चिकित्सीय सलाह, निदान या उपचार नहीं देता। परिणामों की समीक्षा डॉक्टरों या फार्मासिस्टों द्वारा नहीं की जाती। कवरेज साइट पर दिखाए गए देशों तक सीमित है, और रजिस्टर में दर्ज दवा हो सकता है फार्मेसी में उपलब्ध न हो।",
+"medicéa® सार्वजनिक रूप से उपलब्ध एक सूचना सेवा है, जो यात्रियों को किसी दूसरे देश में अपनी दवा का स्थानीय समकक्ष खोजने में मदद करती है। जब कोई देश medicéa® डेटाबेस में होता है, तब दवाओं की जानकारी आधिकारिक राष्ट्रीय दवा रजिस्टरों से ली जाती है, और अन्य देशों के लिए स्वचालित वेब खोज से। हर परिणाम बताता है कि वह इन दोनों में से किस प्रकार का है, और उसका स्रोत दिखाता है। सारी सामग्री केवल जानकारी के लिए है।",
+"medicéa® कोई चिकित्सा उपकरण नहीं है और चिकित्सीय सलाह, निदान या उपचार नहीं देता। परिणामों की समीक्षा डॉक्टरों या फार्मासिस्टों द्वारा नहीं की जाती। वेब खोज के परिणाम अधूरे हो सकते हैं और किसी आधिकारिक रजिस्टर से जाँचे नहीं जाते। रजिस्टर में दर्ज दवा हो सकता है फार्मेसी में उपलब्ध न हो।",
 "कोई भी दवा लेने से पहले हमेशा फार्मासिस्ट या डॉक्टर से उसकी उपयुक्तता की पुष्टि करें। नैदानिक, औषधीय या कानूनी निर्णयों के लिए इस सेवा पर निर्भर न रहें। कानून द्वारा अनुमत सीमा तक, medicéa® और इसका संचालक इसकी सामग्री के आधार पर की गई कार्रवाइयों के लिए उत्तरदायी नहीं हैं।",
 "आपात स्थिति में तुरंत अपने स्थानीय आपातकालीन नंबर पर कॉल करें। इस सेवा के उपयोग से डॉक्टर-मरीज़ संबंध नहीं बनता। medicéa® चिकित्सा रिकॉर्ड संग्रहीत नहीं करता; खाते में केवल वे खोजें और दवाएँ रहती हैं जिन्हें आप सहेजना चुनते हैं। इंटरफ़ेस और फार्मासिस्ट कार्ड के पाठ के लिए स्वचालित अनुवाद का उपयोग किया जाता है।"
 ],
@@ -815,11 +815,11 @@
 ],
 [
 "स्रोत और कवरेज",
-"दवाओं की जानकारी आधिकारिक राष्ट्रीय दवा रजिस्टरों से ली जाती है और स्रोत व तारीख़ के साथ दिखाई जाती है। कवरेज साइट पर सूचीबद्ध देशों तक सीमित है। जहाँ स्रोत कोई बात नहीं बताता, वहाँ हम कमी भरने के बजाय यही बताते हैं।"
+"medicéa® डेटाबेस में शामिल देशों के लिए, दवाओं की जानकारी आधिकारिक राष्ट्रीय दवा रजिस्टरों से ली जाती है और स्रोत व तारीख़ के साथ दिखाई जाती है। अन्य देशों के लिए, परिणाम स्वचालित वेब खोज से मिलते हैं, उन पर ऐसा ही चिह्न लगाया जाता है, और वे अधूरे हो सकते हैं। जहाँ स्रोत कोई बात नहीं बताता, वहाँ हम कमी भरने के बजाय यही बताते हैं।"
 ],
 [
 "सटीकता और सीमाएँ",
-"हम आधिकारिक स्रोतों को सावधानी से ज्यों का त्यों प्रस्तुत करते हैं, पर सटीकता, पूर्णता या समयबद्धता की गारंटी नहीं देते। रजिस्टर बदलते रहते हैं, और सूचीबद्ध दवा हो सकता है फार्मेसी में उपलब्ध न हो।"
+"हम आधिकारिक स्रोतों को सावधानी से ज्यों का त्यों प्रस्तुत करते हैं, पर सटीकता, पूर्णता या समयबद्धता की गारंटी नहीं देते। रजिस्टर बदलते रहते हैं, और सूचीबद्ध दवा हो सकता है फार्मेसी में उपलब्ध न हो। वेब खोज के परिणाम इस पर निर्भर करते हैं कि उस समय तृतीय-पक्ष के पृष्ठ क्या बताते हैं, और इनमें रजिस्टर के परिणामों की तुलना में त्रुटि या चूक का जोखिम अधिक होता है।"
 ],
 [
 "देखभाल की खोज",
@@ -831,7 +831,7 @@
 ],
 [
 "अनुवाद",
-"इंटरफ़ेस का पाठ और फार्मासिस्ट कार्ड स्वचालित रूप से अनूदित हो सकते हैं। यदि अनुवाद और आधिकारिक स्रोत में अंतर हो, तो आधिकारिक स्रोत मान्य होगा।"
+"इंटरफ़ेस का पाठ, फार्मासिस्ट कार्ड, बातचीत के संदेश और पत्रक के सारांश स्वचालित रूप से तैयार या अनूदित किए जा सकते हैं। यदि अनुवाद और आधिकारिक स्रोत में अंतर हो, तो आधिकारिक स्रोत मान्य होगा।"
 ],
 [
 "आपकी ज़िम्मेदारी",
@@ -859,14 +859,14 @@
 ]
 ],
 "p": [
-"आप जिन दवाओं के नाम और देश खोजते हैं, उन्हें medicéa® के अपने दवा डेटाबेस में खोजा जाता है। फार्मासिस्ट वार्तालाप टूल में आप जो संदेश लिखते हैं, वे अनुवाद के लिए एक एआई अनुवाद प्रदाता को भेजे जाते हैं और सहेजे नहीं जाते। ऐसे नाम, संपर्क विवरण या अन्य जानकारी दर्ज न करें जिससे किसी मरीज़ की पहचान हो।",
+"आप जिन दवाओं के नाम और देश खोजते हैं, उन्हें medicéa® के अपने दवा डेटाबेस में खोजा जाता है या, जो देश अभी उसमें नहीं हैं उनके लिए, वेब खोज चलाने हेतु हमारे एआई प्रदाता (Anthropic, Claude) को भेजा जाता है। फार्मासिस्ट वार्तालाप टूल में आप जो संदेश लिखते हैं, वे अनुवाद के लिए एक एआई अनुवाद प्रदाता को भेजे जाते हैं और सहेजे नहीं जाते। ऐसे नाम, संपर्क विवरण या अन्य जानकारी दर्ज न करें जिससे किसी मरीज़ की पहचान हो।",
 "medicéa® साइन-इन और अपने अलग बिलिंग डेटाबेस के लिए Supabase, दवा डेटाबेस के लिए PlanetScale, अनुवादों के लिए एक एआई अनुवाद प्रदाता (Anthropic, Claude), जहाँ सशुल्क योजना उपलब्ध हो वहाँ भुगतान के लिए Stripe, और होस्टिंग के लिए Vercel का उपयोग करता है। कार्ड का विवरण Stripe के होस्ट किए गए भुगतान पृष्ठों पर दर्ज किया जाता है। देखभाल, मानचित्र और आधिकारिक पत्रक के बाहरी लिंक आपको संबंधित तृतीय-पक्ष सेवा पर ले जाते हैं।"
 ]
 },
 "hu": {
 "d": [
-"A medicéa® nyilvánosan elérhető tájékoztató szolgáltatás, amely segít az utazóknak megtalálni egy gyógyszer helyi megfelelőjét egy másik országban. A gyógyszerinformációk hivatalos nemzeti gyógyszer-nyilvántartásokból származnak, és minden találat feltünteti a forrását és dátumát. Minden tartalom kizárólag tájékoztató jellegű.",
-"A medicéa® nem orvostechnikai eszköz, és nem nyújt orvosi tanácsadást, diagnózist vagy kezelést. A találatokat orvosok vagy gyógyszerészek nem ellenőrzik. A lefedettség az oldalon feltüntetett országokra korlátozódik, és a nyilvántartásban szereplő gyógyszer nem feltétlenül kapható a gyógyszertárban.",
+"A medicéa® nyilvánosan elérhető tájékoztató szolgáltatás, amely segít az utazóknak megtalálni egy gyógyszer helyi megfelelőjét egy másik országban. A gyógyszerinformációk hivatalos nemzeti gyógyszer-nyilvántartásokból származnak, ha az ország szerepel a medicéa® adatbázisában, a többi ország esetében pedig automatizált webes keresésből. Minden találat feltünteti, hogy a kettő közül melyikről van szó, a forrásával együtt. Minden tartalom kizárólag tájékoztató jellegű.",
+"A medicéa® nem orvostechnikai eszköz, és nem nyújt orvosi tanácsadást, diagnózist vagy kezelést. A találatokat orvosok vagy gyógyszerészek nem ellenőrzik. A webes keresés találatai hiányosak lehetnek, és nem vetjük össze őket hivatalos nyilvántartással. A nyilvántartásban szereplő gyógyszer nem feltétlenül kapható a gyógyszertárban.",
 "A gyógyszer bevétele előtt mindig egyeztessen gyógyszerésszel vagy orvossal annak megfelelőségéről. Ne hagyatkozzon erre a szolgáltatásra klinikai, gyógyszerészeti vagy jogi döntéseknél. A jogszabályok által megengedett mértékben a medicéa® és üzemeltetője nem felel a tartalom alapján tett lépésekért.",
 "Vészhelyzetben azonnal hívja a helyi segélyhívó számot. A szolgáltatás használata nem hoz létre orvos-beteg kapcsolatot. A medicéa® nem tárol egészségügyi dokumentációt; a fiók csak azokat a kereséseket és gyógyszereket tartalmazza, amelyeket Ön elment. A felület és a gyógyszerésznek szóló kártya szövegeihez gépi fordítást használunk."
 ],
@@ -887,11 +887,11 @@
 ],
 [
 "Források és lefedettség",
-"A gyógyszerinformációk hivatalos nemzeti gyógyszer-nyilvántartásokból származnak, és forrásukkal és dátumukkal együtt jelennek meg. A lefedettség az oldalon felsorolt országokra korlátozódik. Ha egy forrás valamit nem közöl, ezt jelezzük, és nem pótoljuk a hiányt."
+"A medicéa® adatbázisában szereplő országok esetében a gyógyszerinformációk hivatalos nemzeti gyógyszer-nyilvántartásokból származnak, és forrásukkal és dátumukkal együtt jelennek meg. A többi ország esetében a találatok automatizált webes keresésből származnak, ezt jelöljük, és a találatok hiányosak lehetnek. Ha egy forrás valamit nem közöl, ezt jelezzük, és nem pótoljuk a hiányt."
 ],
 [
 "Pontosság és korlátok",
-"Gondosan adjuk vissza a hivatalos forrásokat, de nem garantáljuk a pontosságot, a teljességet vagy a naprakészséget. A nyilvántartások változnak, és a felsorolt gyógyszer nem feltétlenül kapható a gyógyszertárban."
+"Gondosan adjuk vissza a hivatalos forrásokat, de nem garantáljuk a pontosságot, a teljességet vagy a naprakészséget. A nyilvántartások változnak, és a felsorolt gyógyszer nem feltétlenül kapható a gyógyszertárban. A webes keresés találatai attól függenek, hogy harmadik felek oldalai az adott időpontban mit közölnek, és nagyobb a hiba vagy a kihagyás kockázata, mint a nyilvántartási találatoknál."
 ],
 [
 "Ellátás keresése",
@@ -903,7 +903,7 @@
 ],
 [
 "Fordítások",
-"A felület szövegei és a gyógyszerésznek szóló kártyák gépi fordítással készülhetnek. Ha a fordítás és a hivatalos forrás eltér, a hivatalos forrás az irányadó."
+"A felület szövegei, a gyógyszerésznek szóló kártyák, a beszélgetés üzenetei és a betegtájékoztatók összefoglalói automatikusan készülhetnek vagy gépi fordítással jöhetnek létre. Ha a fordítás és a hivatalos forrás eltér, a hivatalos forrás az irányadó."
 ],
 [
 "Az Ön felelőssége",
@@ -931,14 +931,14 @@
 ]
 ],
 "p": [
-"Az Ön által keresett gyógyszerneveket és országokat a medicéa® saját gyógyszer-adatbázisában keressük. A gyógyszerésszel folytatott beszélgetés eszközében írt üzeneteit fordítás céljából egy MI-alapú fordítási szolgáltatónak küldjük el, és nem mentjük el. Ne adjon meg neveket, elérhetőségeket vagy más, beteget azonosító adatot.",
+"Az Ön által keresett gyógyszerneveket és országokat a medicéa® saját gyógyszer-adatbázisában keressük, vagy az abban még nem szereplő országok esetében webes keresés céljából elküldjük MI-szolgáltatónknak (Anthropic, Claude). A gyógyszerésszel folytatott beszélgetés eszközében írt üzeneteit fordítás céljából egy MI-alapú fordítási szolgáltatónak küldjük el, és nem mentjük el. Ne adjon meg neveket, elérhetőségeket vagy más, beteget azonosító adatot.",
 "A medicéa® a Supabase-t használja a bejelentkezéshez és a különálló számlázási adatbázishoz, a PlanetScale-t a gyógyszer-adatbázishoz, egy MI-alapú fordítási szolgáltatót (Anthropic, Claude) a fordításokhoz, a Stripe-ot a fizetésekhez, ahol fizetős csomag érhető el, és a Vercelt a tárhelyhez. A kártyaadatokat a Stripe által üzemeltetett fizetési oldalakon kell megadni. Az ellátásra, térképekre és hivatalos betegtájékoztatókra mutató külső hivatkozások az adott harmadik fél szolgáltatásához vezetnek."
 ]
 },
 "it": {
 "d": [
-"medicéa® è un servizio informativo accessibile al pubblico che aiuta i viaggiatori a trovare l'equivalente locale di un farmaco in un altro paese. Le informazioni sui farmaci provengono dai registri nazionali ufficiali dei medicinali e ogni risultato indica la fonte e la data. Tutti i contenuti hanno scopo puramente informativo.",
-"medicéa® non è un dispositivo medico e non fornisce consulenza medica, diagnosi o trattamento. I risultati non sono verificati da medici o farmacisti. La copertura è limitata ai paesi indicati sul sito e un farmaco presente in un registro può non essere disponibile in farmacia.",
+"medicéa® è un servizio informativo accessibile al pubblico che aiuta i viaggiatori a trovare l'equivalente locale di un farmaco in un altro paese. Le informazioni sui farmaci provengono dai registri nazionali ufficiali dei medicinali quando un paese è presente nella banca dati medicéa®, e da una ricerca automatica sul web per gli altri paesi. Ogni risultato indica di quale dei due casi si tratta, con la relativa fonte. Tutti i contenuti hanno scopo puramente informativo.",
+"medicéa® non è un dispositivo medico e non fornisce consulenza medica, diagnosi o trattamento. I risultati non sono verificati da medici o farmacisti. I risultati della ricerca sul web possono essere incompleti e non sono verificati rispetto a un registro ufficiale. Un farmaco presente in un registro può non essere disponibile in farmacia.",
 "Verifica sempre l'idoneità con un farmacista o un medico prima di assumere un farmaco. Non fare affidamento su questo servizio per decisioni cliniche, farmaceutiche o legali. Nei limiti consentiti dalla legge, medicéa® e il suo gestore non sono responsabili delle azioni intraprese sulla base dei suoi contenuti.",
 "In caso di emergenza, chiama immediatamente il numero di emergenza locale. L'uso di questo servizio non crea un rapporto medico-paziente. medicéa® non conserva cartelle cliniche; un account contiene solo le ricerche e i farmaci che scegli di salvare. Per i testi dell'interfaccia e della scheda per il farmacista si utilizza la traduzione automatica."
 ],
@@ -959,11 +959,11 @@
 ],
 [
 "Fonti e copertura",
-"Le informazioni sui farmaci sono tratte dai registri nazionali ufficiali dei medicinali e mostrate con fonte e data. La copertura è limitata ai paesi elencati sul sito. Quando una fonte non indica un dato, lo diciamo invece di colmare la lacuna."
+"Per i paesi presenti nella banca dati medicéa®, le informazioni sui farmaci sono tratte dai registri nazionali ufficiali dei medicinali e mostrate con fonte e data. Per gli altri paesi, i risultati sono trovati con una ricerca automatica sul web, sono indicati come tali e possono essere incompleti. Quando una fonte non indica un dato, lo diciamo invece di colmare la lacuna."
 ],
 [
 "Accuratezza e limiti",
-"Riproduciamo con cura le fonti ufficiali, ma non garantiamo accuratezza, completezza o tempestività. I registri cambiano e un farmaco elencato può non essere disponibile in farmacia."
+"Riproduciamo con cura le fonti ufficiali, ma non garantiamo accuratezza, completezza o tempestività. I registri cambiano e un farmaco elencato può non essere disponibile in farmacia. I risultati della ricerca sul web dipendono da ciò che le pagine di terzi riportano in quel momento e comportano un rischio di errore o di omissione maggiore rispetto ai risultati dei registri."
 ],
 [
 "Ricerca di assistenza",
@@ -975,7 +975,7 @@
 ],
 [
 "Traduzioni",
-"I testi dell'interfaccia e le schede per il farmacista possono essere tradotti automaticamente. In caso di differenza tra una traduzione e la fonte ufficiale, prevale la fonte ufficiale."
+"I testi dell'interfaccia, le schede per il farmacista, i messaggi della conversazione e i riassunti dei foglietti illustrativi possono essere prodotti o tradotti automaticamente. In caso di differenza tra una traduzione e la fonte ufficiale, prevale la fonte ufficiale."
 ],
 [
 "La tua responsabilità",
@@ -1003,14 +1003,14 @@
 ]
 ],
 "p": [
-"I nomi dei farmaci e i paesi che cerchi vengono consultati nella banca dati dei farmaci di medicéa®. I messaggi che scrivi nello strumento di conversazione con il farmacista vengono inviati a un fornitore di traduzione basato su IA per essere tradotti e non vengono salvati. Evita di inserire nomi, recapiti o altre informazioni che identifichino un paziente.",
+"I nomi dei farmaci e i paesi che cerchi vengono consultati nella banca dati dei farmaci di medicéa® oppure, per i paesi non ancora presenti, inviati al nostro fornitore di IA (Anthropic, Claude) per eseguire una ricerca sul web. I messaggi che scrivi nello strumento di conversazione con il farmacista vengono inviati a un fornitore di traduzione basato su IA per essere tradotti e non vengono salvati. Evita di inserire nomi, recapiti o altre informazioni che identifichino un paziente.",
 "medicéa® utilizza Supabase per l'accesso e per la sua banca dati di fatturazione separata, PlanetScale per la banca dati dei farmaci, un fornitore di traduzione basato su IA (Anthropic, Claude) per le traduzioni, Stripe per i pagamenti quando è offerto un piano a pagamento, e Vercel per l'hosting. I dati della carta vengono inseriti nelle pagine di pagamento ospitate da Stripe. I link esterni ad assistenza, mappe e foglietti illustrativi ufficiali portano al relativo servizio di terzi."
 ]
 },
 "ja": {
 "d": [
-"medicéa®は、旅行者が他国で服用中の薬に相当する現地の薬を見つけられるよう支援する、一般公開の情報サービスです。薬の情報は各国の公的な医薬品登録データから取得しており、各結果には情報源と日付を表示します。すべての内容は情報提供のみを目的としています。",
-"medicéa®は医療機器ではなく、医学的助言、診断、治療を提供するものではありません。結果は医師や薬剤師による確認を受けていません。対応範囲はサイトに表示された国に限られ、登録データに掲載されている薬でも薬局に在庫がない場合があります。",
+"medicéa®は、旅行者が他国で服用中の薬に相当する現地の薬を見つけられるよう支援する、一般公開の情報サービスです。薬の情報は、その国がmedicéa®のデータベースにある場合は各国の公的な医薬品登録データから、それ以外の国については自動ウェブ検索から取得します。各結果には、どちらによるものかと、その情報源を表示します。すべての内容は情報提供のみを目的としています。",
+"medicéa®は医療機器ではなく、医学的助言、診断、治療を提供するものではありません。結果は医師や薬剤師による確認を受けていません。ウェブ検索の結果は不完全な場合があり、公的な登録データとの照合は行われていません。登録データに掲載されている薬でも薬局に在庫がない場合があります。",
 "薬を服用する前に、必ず薬剤師または医師に適切かどうかを確認してください。臨床上、薬学上、法律上の判断を本サービスに依拠しないでください。法律で認められる範囲において、medicéa®およびその運営者は、本サービスの内容に基づいて行われた行為について責任を負いません。",
 "緊急時は、直ちに現地の緊急通報番号に電話してください。本サービスの利用によって医師と患者の関係が生じることはありません。medicéa®は医療記録を保存しません。アカウントには、保存することを選んだ検索と薬のみが保持されます。画面の文言と薬剤師向けカードの文言には自動翻訳を使用しています。"
 ],
@@ -1031,11 +1031,11 @@
 ],
 [
 "情報源と対応範囲",
-"薬の情報は各国の公的な医薬品登録データから取得し、情報源と日付とともに表示します。対応範囲はサイトに記載された国に限られます。情報源に記載がない事項は、推測で補わず、その旨を表示します。"
+"medicéa®のデータベースにある国については、薬の情報は各国の公的な医薬品登録データから取得し、情報源と日付とともに表示します。それ以外の国については、結果は自動ウェブ検索によって取得し、その旨を表示します。結果は不完全な場合があります。情報源に記載がない事項は、推測で補わず、その旨を表示します。"
 ],
 [
 "正確性と限界",
-"公的な情報源を忠実に再現するよう努めていますが、正確性、完全性、最新性を保証するものではありません。登録データは変更されることがあり、掲載されている薬が薬局で入手できない場合があります。"
+"公的な情報源を忠実に再現するよう努めていますが、正確性、完全性、最新性を保証するものではありません。登録データは変更されることがあり、掲載されている薬が薬局で入手できない場合があります。ウェブ検索の結果は、その時点で第三者のページに記載されている内容に依存しており、登録データに基づく結果よりも誤りや漏れのリスクが高くなります。"
 ],
 [
 "医療機関の検索",
@@ -1047,7 +1047,7 @@
 ],
 [
 "翻訳",
-"画面の文言と薬剤師向けカードは自動翻訳される場合があります。翻訳と公的な情報源に相違がある場合は、公的な情報源が優先されます。"
+"画面の文言、薬剤師向けカード、会話メッセージ、添付文書の要約は、自動的に作成または翻訳される場合があります。翻訳と公的な情報源に相違がある場合は、公的な情報源が優先されます。"
 ],
 [
 "利用者の責任",
@@ -1075,14 +1075,14 @@
 ]
 ],
 "p": [
-"検索した薬の名前と国は、medicéa®独自の医薬品データベースで照会されます。薬剤師との会話ツールに入力したメッセージは、翻訳のためにAI翻訳プロバイダーに送信され、保存されません。患者を特定できる氏名、連絡先、その他の情報は入力しないでください。",
+"検索した薬の名前と国は、medicéa®独自の医薬品データベースで照会されるか、まだデータベースにない国の場合は、ウェブ検索を行うために当社のAIプロバイダー（Anthropic、Claude）に送信されます。薬剤師との会話ツールに入力したメッセージは、翻訳のためにAI翻訳プロバイダーに送信され、保存されません。患者を特定できる氏名、連絡先、その他の情報は入力しないでください。",
 "medicéa®は、サインインと別個の課金データベースにSupabase、医薬品データベースにPlanetScale、翻訳にAI翻訳プロバイダー (Anthropic, Claude)、有料プランを提供する場合の支払いにStripe、ホスティングにVercelを使用しています。カード情報はStripeがホストする決済ページで入力されます。医療機関、地図、公式添付文書への外部リンクは、該当する第三者のサービスに移動します。"
 ]
 },
 "ko": {
 "d": [
-"medicéa®는 여행자가 다른 나라에서 복용 중인 약에 해당하는 현지 약을 찾을 수 있도록 돕는 공개 정보 서비스입니다. 의약품 정보는 각국의 공식 의약품 등록 자료에서 가져오며, 각 결과에는 출처와 날짜가 표시됩니다. 모든 내용은 정보 제공만을 목적으로 합니다.",
-"medicéa®는 의료기기가 아니며 의학적 조언, 진단 또는 치료를 제공하지 않습니다. 결과는 의사나 약사의 검토를 거치지 않습니다. 지원 범위는 사이트에 표시된 국가로 한정되며, 등록 자료에 있는 약이라도 약국에 재고가 없을 수 있습니다.",
+"medicéa®는 여행자가 다른 나라에서 복용 중인 약에 해당하는 현지 약을 찾을 수 있도록 돕는 공개 정보 서비스입니다. 의약품 정보는 해당 국가가 medicéa® 데이터베이스에 있는 경우 각국의 공식 의약품 등록 자료에서, 그 밖의 국가는 자동 웹 검색에서 가져옵니다. 각 결과에는 둘 중 어느 쪽인지와 그 출처가 표시됩니다. 모든 내용은 정보 제공만을 목적으로 합니다.",
+"medicéa®는 의료기기가 아니며 의학적 조언, 진단 또는 치료를 제공하지 않습니다. 결과는 의사나 약사의 검토를 거치지 않습니다. 웹 검색 결과는 불완전할 수 있으며 공식 등록 자료와 대조되지 않습니다. 등록 자료에 있는 약이라도 약국에 재고가 없을 수 있습니다.",
 "약을 복용하기 전에 반드시 약사나 의사에게 적합한지 확인하십시오. 임상적, 약학적 또는 법적 결정을 위해 이 서비스에 의존하지 마십시오. 법이 허용하는 범위 내에서 medicéa®와 운영자는 그 내용을 근거로 한 행위에 대해 책임을 지지 않습니다.",
 "응급 상황에서는 즉시 현지 응급 전화번호로 전화하십시오. 이 서비스의 이용으로 의사와 환자의 관계가 성립하지 않습니다. medicéa®는 의료 기록을 저장하지 않으며, 계정에는 사용자가 저장하기로 선택한 검색과 약만 보관됩니다. 인터페이스와 약사용 카드의 문구에는 자동 번역이 사용됩니다."
 ],
@@ -1103,11 +1103,11 @@
 ],
 [
 "출처와 지원 범위",
-"의약품 정보는 각국의 공식 의약품 등록 자료에서 가져오며 출처와 날짜와 함께 표시됩니다. 지원 범위는 사이트에 나열된 국가로 한정됩니다. 출처에 명시되지 않은 사항은 임의로 채우지 않고 그 사실을 알려 드립니다."
+"medicéa® 데이터베이스에 있는 국가의 의약품 정보는 각국의 공식 의약품 등록 자료에서 가져오며 출처와 날짜와 함께 표시됩니다. 그 밖의 국가의 결과는 자동 웹 검색으로 찾으며, 그렇게 표시되고, 불완전할 수 있습니다. 출처에 명시되지 않은 사항은 임의로 채우지 않고 그 사실을 알려 드립니다."
 ],
 [
 "정확성과 한계",
-"공식 출처를 충실히 옮기도록 주의를 기울이지만 정확성, 완전성 또는 최신성을 보장하지 않습니다. 등록 자료는 변경될 수 있으며, 등재된 약이 약국에 없을 수 있습니다."
+"공식 출처를 충실히 옮기도록 주의를 기울이지만 정확성, 완전성 또는 최신성을 보장하지 않습니다. 등록 자료는 변경될 수 있으며, 등재된 약이 약국에 없을 수 있습니다. 웹 검색 결과는 그 시점에 제3자 페이지에 기재된 내용에 따라 달라지며, 등록 자료에 따른 결과보다 오류나 누락의 위험이 더 큽니다."
 ],
 [
 "의료 서비스 검색",
@@ -1119,7 +1119,7 @@
 ],
 [
 "번역",
-"인터페이스 문구와 약사용 카드는 자동으로 번역될 수 있습니다. 번역과 공식 출처가 다를 경우 공식 출처가 우선합니다."
+"인터페이스 문구, 약사용 카드, 대화 메시지, 설명서 요약은 자동으로 생성되거나 번역될 수 있습니다. 번역과 공식 출처가 다를 경우 공식 출처가 우선합니다."
 ],
 [
 "사용자의 책임",
@@ -1147,14 +1147,14 @@
 ]
 ],
 "p": [
-"검색한 의약품 이름과 국가는 medicéa® 자체 의약품 데이터베이스에서 조회됩니다. 약사와의 대화 도구에 작성한 메시지는 번역을 위해 AI 번역 제공업체로 전송되며 저장되지 않습니다. 환자를 식별할 수 있는 이름, 연락처 또는 기타 정보는 입력하지 마십시오.",
+"검색한 의약품 이름과 국가는 medicéa® 자체 의약품 데이터베이스에서 조회되거나, 아직 데이터베이스에 없는 국가의 경우 웹 검색을 위해 당사의 AI 제공업체(Anthropic, Claude)로 전송됩니다. 약사와의 대화 도구에 작성한 메시지는 번역을 위해 AI 번역 제공업체로 전송되며 저장되지 않습니다. 환자를 식별할 수 있는 이름, 연락처 또는 기타 정보는 입력하지 마십시오.",
 "medicéa®는 로그인과 별도의 결제 데이터베이스에 Supabase를, 의약품 데이터베이스에 PlanetScale을, 번역에 AI 번역 제공업체 (Anthropic, Claude)를, 유료 요금제가 제공되는 경우 결제에 Stripe를, 호스팅에 Vercel을 사용합니다. 카드 정보는 Stripe가 호스팅하는 결제 페이지에서 입력됩니다. 의료 서비스, 지도, 공식 설명서로 연결되는 외부 링크는 해당 제3자 서비스로 이동합니다."
 ]
 },
 "nl": {
 "d": [
-"medicéa® is een openbaar toegankelijke informatiedienst die reizigers helpt het lokale equivalent van een medicijn in een ander land te vinden. De medicijninformatie komt uit officiële nationale geneesmiddelenregisters, en elk resultaat vermeldt de bron en de datum. Alle inhoud is uitsluitend ter informatie.",
-"medicéa® is geen medisch hulpmiddel en geeft geen medisch advies, diagnose of behandeling. Resultaten worden niet door artsen of apothekers gecontroleerd. De dekking is beperkt tot de landen die op de site worden vermeld, en een medicijn dat in een register staat, is mogelijk niet op voorraad bij een apotheek.",
+"medicéa® is een openbaar toegankelijke informatiedienst die reizigers helpt het lokale equivalent van een medicijn in een ander land te vinden. De medicijninformatie komt uit officiële nationale geneesmiddelenregisters wanneer een land in de medicéa®-database staat, en voor andere landen uit een geautomatiseerde zoekopdracht op het web. Elk resultaat vermeldt welke van de twee het is, met de bron. Alle inhoud is uitsluitend ter informatie.",
+"medicéa® is geen medisch hulpmiddel en geeft geen medisch advies, diagnose of behandeling. Resultaten worden niet door artsen of apothekers gecontroleerd. Resultaten van zoeken op het web kunnen onvolledig zijn en worden niet met een officieel register vergeleken. Een medicijn dat in een register staat, is mogelijk niet op voorraad bij een apotheek.",
 "Controleer altijd bij een apotheker of arts of een medicijn geschikt is voordat u het inneemt. Vertrouw niet op deze dienst voor klinische, farmaceutische of juridische beslissingen. Voor zover de wet dat toestaat, zijn medicéa® en de exploitant niet aansprakelijk voor handelingen op basis van de inhoud.",
 "Bel in een noodgeval onmiddellijk het lokale alarmnummer. Het gebruik van deze dienst schept geen arts-patiëntrelatie. medicéa® bewaart geen medische dossiers; een account bevat alleen de zoekopdrachten en medicijnen die u zelf opslaat. Voor teksten van de interface en de apothekerskaart wordt automatische vertaling gebruikt."
 ],
@@ -1175,11 +1175,11 @@
 ],
 [
 "Bronnen en dekking",
-"Medicijninformatie is afkomstig uit officiële nationale geneesmiddelenregisters en wordt getoond met bron en datum. De dekking is beperkt tot de landen die op de site worden vermeld. Als een bron iets niet vermeldt, zeggen wij dat in plaats van de leemte op te vullen."
+"Voor landen in de medicéa®-database is medicijninformatie afkomstig uit officiële nationale geneesmiddelenregisters en wordt zij getoond met bron en datum. Voor andere landen worden resultaten gevonden via een geautomatiseerde zoekopdracht op het web, als zodanig gemarkeerd, en kunnen zij onvolledig zijn. Als een bron iets niet vermeldt, zeggen wij dat in plaats van de leemte op te vullen."
 ],
 [
 "Nauwkeurigheid en beperkingen",
-"Wij geven officiële bronnen zorgvuldig weer, maar garanderen geen nauwkeurigheid, volledigheid of actualiteit. Registers veranderen, en een vermeld medicijn is mogelijk niet verkrijgbaar bij een apotheek."
+"Wij geven officiële bronnen zorgvuldig weer, maar garanderen geen nauwkeurigheid, volledigheid of actualiteit. Registers veranderen, en een vermeld medicijn is mogelijk niet verkrijgbaar bij een apotheek. Resultaten van zoeken op het web hangen af van wat pagina's van derden op dat moment vermelden en hebben een hoger risico op fouten of weglatingen dan resultaten uit registers."
 ],
 [
 "Zorg zoeken",
@@ -1191,7 +1191,7 @@
 ],
 [
 "Vertalingen",
-"Teksten van de interface en apothekerskaarten kunnen automatisch worden vertaald. Als een vertaling en de officiële bron verschillen, is de officiële bron leidend."
+"Teksten van de interface, apothekerskaarten, gespreksberichten en samenvattingen van bijsluiters kunnen automatisch worden gemaakt of vertaald. Als een vertaling en de officiële bron verschillen, is de officiële bron leidend."
 ],
 [
 "Uw verantwoordelijkheid",
@@ -1219,14 +1219,14 @@
 ]
 ],
 "p": [
-"De medicijnnamen en landen waarop u zoekt, worden opgezocht in de eigen medicijndatabase van medicéa®. Berichten die u in het gesprekshulpmiddel voor de apotheker schrijft, worden voor vertaling naar een AI-vertaalaanbieder gestuurd en worden niet opgeslagen. Voer geen namen, contactgegevens of andere informatie in waarmee een patiënt kan worden geïdentificeerd.",
+"De medicijnnamen en landen waarop u zoekt, worden opgezocht in de eigen medicijndatabase van medicéa® of, voor landen die er nog niet in staan, naar onze AI-aanbieder (Anthropic, Claude) gestuurd om op het web te zoeken. Berichten die u in het gesprekshulpmiddel voor de apotheker schrijft, worden voor vertaling naar een AI-vertaalaanbieder gestuurd en worden niet opgeslagen. Voer geen namen, contactgegevens of andere informatie in waarmee een patiënt kan worden geïdentificeerd.",
 "medicéa® gebruikt Supabase voor het inloggen en de afzonderlijke factureringsdatabase, PlanetScale voor de medicijndatabase, een AI-vertaalaanbieder (Anthropic, Claude) voor vertalingen, Stripe voor betalingen wanneer een betaald abonnement wordt aangeboden, en Vercel voor hosting. Kaartgegevens worden ingevoerd op de door Stripe gehoste betaalpagina's. Externe links naar zorg, kaarten en officiële bijsluiters brengen u naar de betreffende dienst van derden."
 ]
 },
 "no": {
 "d": [
-"medicéa® er en offentlig tilgjengelig informasjonstjeneste som hjelper reisende med å finne det lokale tilsvarende preparatet til et legemiddel i et annet land. Legemiddelinformasjonen kommer fra offisielle nasjonale legemiddelregistre, og hvert resultat viser kilde og dato. Alt innhold er kun til informasjon.",
-"medicéa® er ikke medisinsk utstyr og gir ikke medisinske råd, diagnose eller behandling. Resultatene gjennomgås ikke av leger eller farmasøyter. Dekningen er begrenset til landene som vises på nettstedet, og et legemiddel som står i et register, er kanskje ikke på lager på et apotek.",
+"medicéa® er en offentlig tilgjengelig informasjonstjeneste som hjelper reisende med å finne det lokale tilsvarende preparatet til et legemiddel i et annet land. Legemiddelinformasjonen kommer fra offisielle nasjonale legemiddelregistre når et land er i medicéa®-databasen, og fra et automatisert nettsøk for andre land. Hvert resultat viser hvilken av de to det er, med kilden. Alt innhold er kun til informasjon.",
+"medicéa® er ikke medisinsk utstyr og gir ikke medisinske råd, diagnose eller behandling. Resultatene gjennomgås ikke av leger eller farmasøyter. Resultater fra nettsøk kan være ufullstendige og kontrolleres ikke mot et offisielt register. Et legemiddel som står i et register, er kanskje ikke på lager på et apotek.",
 "Bekreft alltid egnetheten med en farmasøyt eller lege før du tar et legemiddel. Ikke stol på denne tjenesten for kliniske, farmasøytiske eller juridiske beslutninger. Så langt loven tillater, er medicéa® og operatøren ikke ansvarlige for handlinger som foretas på grunnlag av innholdet.",
 "Ring umiddelbart det lokale nødnummeret i en nødsituasjon. Bruk av denne tjenesten oppretter ikke et lege-pasient-forhold. medicéa® lagrer ikke journaler; en konto inneholder bare søkene og legemidlene du velger å lagre. Automatisk oversettelse brukes for tekster i grensesnittet og på kortet til farmasøyten."
 ],
@@ -1247,11 +1247,11 @@
 ],
 [
 "Kilder og dekning",
-"Legemiddelinformasjon hentes fra offisielle nasjonale legemiddelregistre og vises med kilde og dato. Dekningen er begrenset til landene som er oppført på nettstedet. Når en kilde ikke oppgir noe, sier vi det i stedet for å fylle hullet."
+"For land i medicéa®-databasen hentes legemiddelinformasjon fra offisielle nasjonale legemiddelregistre og vises med kilde og dato. For andre land finnes resultatene ved et automatisert nettsøk, de merkes som dette og kan være ufullstendige. Når en kilde ikke oppgir noe, sier vi det i stedet for å fylle hullet."
 ],
 [
 "Nøyaktighet og begrensninger",
-"Vi gjengir offisielle kilder med omhu, men garanterer ikke nøyaktighet, fullstendighet eller aktualitet. Registre endres, og et oppført legemiddel er kanskje ikke tilgjengelig på et apotek."
+"Vi gjengir offisielle kilder med omhu, men garanterer ikke nøyaktighet, fullstendighet eller aktualitet. Registre endres, og et oppført legemiddel er kanskje ikke tilgjengelig på et apotek. Resultater fra nettsøk avhenger av hva tredjepartssider oppgir på det aktuelle tidspunktet, og innebærer høyere risiko for feil eller utelatelser enn registerresultater."
 ],
 [
 "Søk etter helsehjelp",
@@ -1263,7 +1263,7 @@
 ],
 [
 "Oversettelser",
-"Tekster i grensesnittet og kort til farmasøyten kan oversettes automatisk. Hvis en oversettelse og den offisielle kilden avviker, gjelder den offisielle kilden."
+"Tekster i grensesnittet, kort til farmasøyten, samtalemeldinger og sammendrag av pakningsvedlegg kan være laget eller oversatt automatisk. Hvis en oversettelse og den offisielle kilden avviker, gjelder den offisielle kilden."
 ],
 [
 "Ditt ansvar",
@@ -1291,14 +1291,14 @@
 ]
 ],
 "p": [
-"Legemiddelnavnene og landene du søker på, slås opp i medicéa® sin egen legemiddeldatabase. Meldinger du skriver i verktøyet for samtale med farmasøyten, sendes til en leverandør av KI-oversettelse for å bli oversatt og lagres ikke. Unngå å oppgi navn, kontaktopplysninger eller annen informasjon som identifiserer en pasient.",
+"Legemiddelnavnene og landene du søker på, slås opp i medicéa® sin egen legemiddeldatabase eller sendes, for land som ennå ikke er i den, til vår KI-leverandør (Anthropic, Claude) for å utføre et nettsøk. Meldinger du skriver i verktøyet for samtale med farmasøyten, sendes til en leverandør av KI-oversettelse for å bli oversatt og lagres ikke. Unngå å oppgi navn, kontaktopplysninger eller annen informasjon som identifiserer en pasient.",
 "medicéa® bruker Supabase til pålogging og sin separate faktureringsdatabase, PlanetScale til legemiddeldatabasen, en leverandør av KI-oversettelse (Anthropic, Claude) til oversettelser, Stripe til betalinger der en betalt plan tilbys, og Vercel til drift. Kortopplysninger oppgis på Stripes betalingssider. Eksterne lenker til helsehjelp, kart og offisielle pakningsvedlegg tar deg til den aktuelle tredjepartstjenesten."
 ]
 },
 "pl": {
 "d": [
-"medicéa® to ogólnodostępny serwis informacyjny, który pomaga podróżnym znaleźć lokalny odpowiednik leku w innym kraju. Informacje o lekach pochodzą z oficjalnych krajowych rejestrów leków, a każdy wynik podaje źródło i datę. Wszystkie treści mają charakter wyłącznie informacyjny.",
-"medicéa® nie jest wyrobem medycznym i nie udziela porad medycznych, nie stawia diagnoz ani nie prowadzi leczenia. Wyniki nie są weryfikowane przez lekarzy ani farmaceutów. Zakres jest ograniczony do krajów wskazanych w serwisie, a lek figurujący w rejestrze może nie być dostępny w aptece.",
+"medicéa® to ogólnodostępny serwis informacyjny, który pomaga podróżnym znaleźć lokalny odpowiednik leku w innym kraju. Informacje o lekach pochodzą z oficjalnych krajowych rejestrów leków, gdy dany kraj znajduje się w bazie medicéa®, a w przypadku pozostałych krajów z automatycznego wyszukiwania w internecie. Przy każdym wyniku podano, którego z tych dwóch przypadków dotyczy, wraz ze źródłem. Wszystkie treści mają charakter wyłącznie informacyjny.",
+"medicéa® nie jest wyrobem medycznym i nie udziela porad medycznych, nie stawia diagnoz ani nie prowadzi leczenia. Wyniki nie są weryfikowane przez lekarzy ani farmaceutów. Wyniki wyszukiwania w internecie mogą być niepełne i nie są sprawdzane w oficjalnym rejestrze. Lek figurujący w rejestrze może nie być dostępny w aptece.",
 "Zawsze potwierdź u farmaceuty lub lekarza, czy lek jest odpowiedni, zanim go przyjmiesz. Nie polegaj na tym serwisie przy podejmowaniu decyzji klinicznych, farmaceutycznych ani prawnych. W zakresie dozwolonym przez prawo medicéa® i jego operator nie ponoszą odpowiedzialności za działania podjęte na podstawie treści serwisu.",
 "W nagłym przypadku natychmiast zadzwoń pod lokalny numer alarmowy. Korzystanie z serwisu nie tworzy relacji lekarz–pacjent. medicéa® nie przechowuje dokumentacji medycznej; konto zawiera wyłącznie wyszukiwania i leki, które zdecydujesz się zapisać. Teksty interfejsu i karty dla farmaceuty są tłumaczone automatycznie."
 ],
@@ -1319,11 +1319,11 @@
 ],
 [
 "Źródła i zakres",
-"Informacje o lekach pochodzą z oficjalnych krajowych rejestrów leków i są wyświetlane wraz ze źródłem i datą. Zakres jest ograniczony do krajów wymienionych w serwisie. Jeśli źródło czegoś nie podaje, informujemy o tym, zamiast uzupełniać brak."
+"W przypadku krajów znajdujących się w bazie medicéa® informacje o lekach pochodzą z oficjalnych krajowych rejestrów leków i są wyświetlane wraz ze źródłem i datą. W przypadku pozostałych krajów wyniki pochodzą z automatycznego wyszukiwania w internecie, są odpowiednio oznaczone i mogą być niepełne. Jeśli źródło czegoś nie podaje, informujemy o tym, zamiast uzupełniać brak."
 ],
 [
 "Dokładność i ograniczenia",
-"Dokładamy starań, aby wiernie odtwarzać oficjalne źródła, ale nie gwarantujemy dokładności, kompletności ani aktualności. Rejestry się zmieniają, a wymieniony lek może nie być dostępny w aptece."
+"Dokładamy starań, aby wiernie odtwarzać oficjalne źródła, ale nie gwarantujemy dokładności, kompletności ani aktualności. Rejestry się zmieniają, a wymieniony lek może nie być dostępny w aptece. Wyniki wyszukiwania w internecie zależą od tego, co w danej chwili podają strony podmiotów trzecich, i wiążą się z większym ryzykiem błędu lub pominięcia niż wyniki z rejestrów."
 ],
 [
 "Wyszukiwanie opieki",
@@ -1335,7 +1335,7 @@
 ],
 [
 "Tłumaczenia",
-"Teksty interfejsu i karty dla farmaceuty mogą być tłumaczone automatycznie. W razie różnic między tłumaczeniem a oficjalnym źródłem pierwszeństwo ma oficjalne źródło."
+"Teksty interfejsu, karty dla farmaceuty, wiadomości w rozmowie i streszczenia ulotek mogą być tworzone lub tłumaczone automatycznie. W razie różnic między tłumaczeniem a oficjalnym źródłem pierwszeństwo ma oficjalne źródło."
 ],
 [
 "Twoja odpowiedzialność",
@@ -1363,14 +1363,14 @@
 ]
 ],
 "p": [
-"Wyszukiwane nazwy leków i kraje są sprawdzane we własnej bazie leków medicéa®. Wiadomości pisane w narzędziu do rozmowy z farmaceutą są wysyłane do dostawcy tłumaczeń AI w celu przetłumaczenia i nie są zapisywane. Nie wpisuj imion i nazwisk, danych kontaktowych ani innych informacji pozwalających zidentyfikować pacjenta.",
+"Wyszukiwane nazwy leków i kraje są sprawdzane we własnej bazie leków medicéa® albo, w przypadku krajów, których jeszcze w niej nie ma, wysyłane do naszego dostawcy AI (Anthropic, Claude) w celu przeprowadzenia wyszukiwania w internecie. Wiadomości pisane w narzędziu do rozmowy z farmaceutą są wysyłane do dostawcy tłumaczeń AI w celu przetłumaczenia i nie są zapisywane. Nie wpisuj imion i nazwisk, danych kontaktowych ani innych informacji pozwalających zidentyfikować pacjenta.",
 "medicéa® korzysta z Supabase do logowania i odrębnej bazy rozliczeniowej, z PlanetScale do bazy leków, z dostawcy tłumaczeń AI (Anthropic, Claude) do tłumaczeń, ze Stripe do płatności tam, gdzie oferowany jest płatny plan, oraz z Vercel do hostingu. Dane karty podaje się na stronach płatności hostowanych przez Stripe. Zewnętrzne linki do opieki, map i oficjalnych ulotek prowadzą do odpowiedniej usługi podmiotu trzeciego."
 ]
 },
 "pt": {
 "d": [
-"medicéa® é um serviço de informação de acesso público que ajuda os viajantes a encontrar o equivalente local de um medicamento noutro país. A informação sobre medicamentos provém dos registos nacionais oficiais de medicamentos, e cada resultado indica a sua fonte e data. Todo o conteúdo é apenas informativo.",
-"medicéa® não é um dispositivo médico e não presta aconselhamento médico, diagnóstico ou tratamento. Os resultados não são revistos por médicos ou farmacêuticos. A cobertura limita-se aos países indicados no site, e um medicamento que consta de um registo pode não estar disponível numa farmácia.",
+"medicéa® é um serviço de informação de acesso público que ajuda os viajantes a encontrar o equivalente local de um medicamento noutro país. A informação sobre medicamentos provém dos registos nacionais oficiais de medicamentos quando um país está na base de dados medicéa®, e de uma pesquisa automática na web para os restantes países. Cada resultado indica de qual dos dois casos se trata, com a sua fonte. Todo o conteúdo é apenas informativo.",
+"medicéa® não é um dispositivo médico e não presta aconselhamento médico, diagnóstico ou tratamento. Os resultados não são revistos por médicos ou farmacêuticos. Os resultados da pesquisa na web podem estar incompletos e não são verificados num registo oficial. Um medicamento que consta de um registo pode não estar disponível numa farmácia.",
 "Confirme sempre com um farmacêutico ou médico se o medicamento é adequado antes de o tomar. Não confie neste serviço para decisões clínicas, farmacêuticas ou jurídicas. Na medida permitida por lei, medicéa® e o seu operador não são responsáveis por ações tomadas com base no seu conteúdo.",
 "Em caso de emergência, ligue imediatamente para o número de emergência local. A utilização deste serviço não cria uma relação médico-doente. medicéa® não guarda registos médicos; uma conta contém apenas as pesquisas e os medicamentos que decidir guardar. É utilizada tradução automática nos textos da interface e do cartão para o farmacêutico."
 ],
@@ -1391,11 +1391,11 @@
 ],
 [
 "Fontes e cobertura",
-"A informação sobre medicamentos é retirada dos registos nacionais oficiais de medicamentos e apresentada com a sua fonte e data. A cobertura limita-se aos países indicados no site. Quando uma fonte não indica algo, dizemo-lo em vez de preencher a lacuna."
+"Para os países que estão na base de dados medicéa®, a informação sobre medicamentos é retirada dos registos nacionais oficiais de medicamentos e apresentada com a sua fonte e data. Para os restantes países, os resultados são encontrados por uma pesquisa automática na web, são identificados como tal e podem estar incompletos. Quando uma fonte não indica algo, dizemo-lo em vez de preencher a lacuna."
 ],
 [
 "Exatidão e limites",
-"Procuramos reproduzir fielmente as fontes oficiais, mas não garantimos exatidão, integralidade ou atualidade. Os registos mudam, e um medicamento listado pode não estar disponível numa farmácia."
+"Procuramos reproduzir fielmente as fontes oficiais, mas não garantimos exatidão, integralidade ou atualidade. Os registos mudam, e um medicamento listado pode não estar disponível numa farmácia. Os resultados da pesquisa na web dependem do que as páginas de terceiros indicam nesse momento e têm um risco de erro ou omissão mais elevado do que os resultados dos registos."
 ],
 [
 "Pesquisa de cuidados",
@@ -1407,7 +1407,7 @@
 ],
 [
 "Traduções",
-"Os textos da interface e os cartões para o farmacêutico podem ser traduzidos automaticamente. Se uma tradução e a fonte oficial diferirem, prevalece a fonte oficial."
+"Os textos da interface, os cartões para o farmacêutico, as mensagens de conversa e os resumos de folhetos podem ser produzidos ou traduzidos automaticamente. Se uma tradução e a fonte oficial diferirem, prevalece a fonte oficial."
 ],
 [
 "A sua responsabilidade",
@@ -1435,14 +1435,14 @@
 ]
 ],
 "p": [
-"Os nomes de medicamentos e os países que pesquisa são consultados na base de dados de medicamentos própria de medicéa®. As mensagens que escreve na ferramenta de conversa com o farmacêutico são enviadas a um fornecedor de tradução por IA para serem traduzidas e não são guardadas. Evite introduzir nomes, contactos ou outras informações que identifiquem um doente.",
+"Os nomes de medicamentos e os países que pesquisa são consultados na base de dados de medicamentos própria de medicéa® ou, para países que ainda não constam dela, enviados ao nosso fornecedor de IA (Anthropic, Claude) para efetuar uma pesquisa na web. As mensagens que escreve na ferramenta de conversa com o farmacêutico são enviadas a um fornecedor de tradução por IA para serem traduzidas e não são guardadas. Evite introduzir nomes, contactos ou outras informações que identifiquem um doente.",
 "medicéa® utiliza a Supabase para o início de sessão e a sua base de dados de faturação separada, a PlanetScale para a base de dados de medicamentos, um fornecedor de tradução por IA (Anthropic, Claude) para as traduções, a Stripe para pagamentos quando é oferecido um plano pago, e a Vercel para o alojamento. Os dados do cartão são introduzidos nas páginas de pagamento alojadas pela Stripe. As ligações externas para cuidados, mapas e folhetos oficiais levam-no ao serviço de terceiros correspondente."
 ]
 },
 "ro": {
 "d": [
-"medicéa® este un serviciu de informare accesibil publicului, care îi ajută pe călători să găsească echivalentul local al unui medicament în altă țară. Informațiile despre medicamente provin din registrele naționale oficiale ale medicamentelor, iar fiecare rezultat își indică sursa și data. Întregul conținut are doar scop informativ.",
-"medicéa® nu este un dispozitiv medical și nu oferă consultanță medicală, diagnostic sau tratament. Rezultatele nu sunt verificate de medici sau farmaciști. Acoperirea este limitată la țările indicate pe site, iar un medicament care figurează într-un registru poate să nu fie în stoc într-o farmacie.",
+"medicéa® este un serviciu de informare accesibil publicului, care îi ajută pe călători să găsească echivalentul local al unui medicament în altă țară. Informațiile despre medicamente provin din registrele naționale oficiale ale medicamentelor atunci când o țară se află în baza de date medicéa® și dintr-o căutare automată pe web pentru celelalte țări. Fiecare rezultat arată despre care dintre cele două cazuri este vorba, împreună cu sursa sa. Întregul conținut are doar scop informativ.",
+"medicéa® nu este un dispozitiv medical și nu oferă consultanță medicală, diagnostic sau tratament. Rezultatele nu sunt verificate de medici sau farmaciști. Rezultatele căutării pe web pot fi incomplete și nu sunt verificate într-un registru oficial. Un medicament care figurează într-un registru poate să nu fie în stoc într-o farmacie.",
 "Confirmați întotdeauna cu un farmacist sau medic dacă medicamentul este potrivit înainte de a-l lua. Nu vă bazați pe acest serviciu pentru decizii clinice, farmaceutice sau juridice. În măsura permisă de lege, medicéa® și operatorul său nu răspund pentru acțiunile întreprinse pe baza conținutului său.",
 "În caz de urgență, sunați imediat la numărul local de urgență. Utilizarea acestui serviciu nu creează o relație medic-pacient. medicéa® nu stochează dosare medicale; un cont conține doar căutările și medicamentele pe care alegeți să le salvați. Pentru textele interfeței și ale cardului pentru farmacist se folosește traducerea automată."
 ],
@@ -1463,11 +1463,11 @@
 ],
 [
 "Surse și acoperire",
-"Informațiile despre medicamente sunt preluate din registrele naționale oficiale ale medicamentelor și afișate cu sursa și data lor. Acoperirea este limitată la țările enumerate pe site. Atunci când o sursă nu precizează ceva, spunem acest lucru în loc să completăm lipsa."
+"Pentru țările aflate în baza de date medicéa®, informațiile despre medicamente sunt preluate din registrele naționale oficiale ale medicamentelor și afișate cu sursa și data lor. Pentru celelalte țări, rezultatele sunt găsite printr-o căutare automată pe web, sunt marcate ca atare și pot fi incomplete. Atunci când o sursă nu precizează ceva, spunem acest lucru în loc să completăm lipsa."
 ],
 [
 "Acuratețe și limite",
-"Avem grijă să reproducem fidel sursele oficiale, dar nu garantăm acuratețea, caracterul complet sau actualitatea. Registrele se schimbă, iar un medicament listat poate să nu fie disponibil într-o farmacie."
+"Avem grijă să reproducem fidel sursele oficiale, dar nu garantăm acuratețea, caracterul complet sau actualitatea. Registrele se schimbă, iar un medicament listat poate să nu fie disponibil într-o farmacie. Rezultatele căutării pe web depind de ceea ce indică paginile terților la momentul respectiv și prezintă un risc mai mare de eroare sau omisiune decât rezultatele din registre."
 ],
 [
 "Căutare de îngrijire",
@@ -1479,7 +1479,7 @@
 ],
 [
 "Traduceri",
-"Textele interfeței și cardurile pentru farmacist pot fi traduse automat. Dacă o traducere și sursa oficială diferă, prevalează sursa oficială."
+"Textele interfeței, cardurile pentru farmacist, mesajele din conversație și rezumatele prospectelor pot fi generate sau traduse automat. Dacă o traducere și sursa oficială diferă, prevalează sursa oficială."
 ],
 [
 "Responsabilitatea dumneavoastră",
@@ -1507,14 +1507,14 @@
 ]
 ],
 "p": [
-"Numele medicamentelor și țările pe care le căutați sunt verificate în baza de date de medicamente proprie a medicéa®. Mesajele pe care le scrieți în instrumentul de conversație cu farmacistul sunt trimise unui furnizor de traducere cu IA pentru a fi traduse și nu sunt salvate. Evitați să introduceți nume, date de contact sau alte informații care identifică un pacient.",
+"Numele medicamentelor și țările pe care le căutați sunt verificate în baza de date de medicamente proprie a medicéa® sau, pentru țările care nu se află încă în ea, sunt trimise furnizorului nostru de IA (Anthropic, Claude) pentru a efectua o căutare pe web. Mesajele pe care le scrieți în instrumentul de conversație cu farmacistul sunt trimise unui furnizor de traducere cu IA pentru a fi traduse și nu sunt salvate. Evitați să introduceți nume, date de contact sau alte informații care identifică un pacient.",
 "medicéa® folosește Supabase pentru autentificare și pentru baza sa de date de facturare separată, PlanetScale pentru baza de date de medicamente, un furnizor de traducere cu IA (Anthropic, Claude) pentru traduceri, Stripe pentru plăți acolo unde este oferit un plan plătit și Vercel pentru găzduire. Datele cardului se introduc pe paginile de plată găzduite de Stripe. Linkurile externe către îngrijire, hărți și prospecte oficiale vă duc la serviciul terț respectiv."
 ]
 },
 "ru": {
 "d": [
-"medicéa® — общедоступный информационный сервис, который помогает путешественникам найти местный аналог лекарства в другой стране. Сведения о лекарствах берутся из официальных национальных реестров лекарственных средств, и для каждого результата указаны источник и дата. Весь контент носит исключительно информационный характер.",
-"medicéa® не является медицинским изделием и не предоставляет медицинских консультаций, диагностики или лечения. Результаты не проверяются врачами или фармацевтами. Охват ограничен странами, указанными на сайте, а лекарство, внесённое в реестр, может отсутствовать в аптеке.",
+"medicéa® — общедоступный информационный сервис, который помогает путешественникам найти местный аналог лекарства в другой стране. Сведения о лекарствах берутся из официальных национальных реестров лекарственных средств, если страна есть в базе данных medicéa®, а для остальных стран — из автоматического поиска в интернете. Для каждого результата указано, к какому из двух случаев он относится, и его источник. Весь контент носит исключительно информационный характер.",
+"medicéa® не является медицинским изделием и не предоставляет медицинских консультаций, диагностики или лечения. Результаты не проверяются врачами или фармацевтами. Результаты поиска в интернете могут быть неполными и не сверяются с официальным реестром. Лекарство, внесённое в реестр, может отсутствовать в аптеке.",
 "Перед приёмом лекарства всегда уточняйте у фармацевта или врача, подходит ли оно вам. Не полагайтесь на этот сервис при принятии клинических, фармацевтических или юридических решений. В пределах, допускаемых законом, medicéa® и его оператор не несут ответственности за действия, предпринятые на основании его содержания.",
 "В экстренной ситуации немедленно звоните по местному номеру экстренной помощи. Использование сервиса не создаёт отношений «врач — пациент». medicéa® не хранит медицинские документы; в учётной записи содержатся только поисковые запросы и лекарства, которые вы решили сохранить. Для текстов интерфейса и карточки для фармацевта используется автоматический перевод."
 ],
@@ -1535,11 +1535,11 @@
 ],
 [
 "Источники и охват",
-"Сведения о лекарствах берутся из официальных национальных реестров лекарственных средств и показываются с указанием источника и даты. Охват ограничен странами, перечисленными на сайте. Если источник чего-либо не указывает, мы сообщаем об этом, а не заполняем пробел."
+"Для стран, которые есть в базе данных medicéa®, сведения о лекарствах берутся из официальных национальных реестров лекарственных средств и показываются с указанием источника и даты. Для остальных стран результаты находятся автоматическим поиском в интернете, помечаются соответствующим образом и могут быть неполными. Если источник чего-либо не указывает, мы сообщаем об этом, а не заполняем пробел."
 ],
 [
 "Точность и ограничения",
-"Мы стараемся точно воспроизводить официальные источники, но не гарантируем точность, полноту или актуальность. Реестры меняются, и указанное лекарство может отсутствовать в аптеке."
+"Мы стараемся точно воспроизводить официальные источники, но не гарантируем точность, полноту или актуальность. Реестры меняются, и указанное лекарство может отсутствовать в аптеке. Результаты поиска в интернете зависят от того, что в данный момент указано на сторонних страницах, и несут более высокий риск ошибки или пропуска, чем результаты из реестров."
 ],
 [
 "Поиск медицинской помощи",
@@ -1551,7 +1551,7 @@
 ],
 [
 "Переводы",
-"Тексты интерфейса и карточки для фармацевта могут переводиться автоматически. При расхождении перевода и официального источника преимущество имеет официальный источник."
+"Тексты интерфейса, карточки для фармацевта, сообщения в разговоре и краткие изложения инструкций могут создаваться или переводиться автоматически. При расхождении перевода и официального источника преимущество имеет официальный источник."
 ],
 [
 "Ваша ответственность",
@@ -1579,14 +1579,14 @@
 ]
 ],
 "p": [
-"Названия лекарств и страны, которые вы ищете, проверяются в собственной базе данных лекарств medicéa®. Сообщения, которые вы пишете в инструменте для разговора с фармацевтом, отправляются поставщику ИИ-перевода для перевода и не сохраняются. Не вводите имена, контактные данные или иные сведения, позволяющие идентифицировать пациента.",
+"Названия лекарств и страны, которые вы ищете, проверяются в собственной базе данных лекарств medicéa® либо, если страны в ней пока нет, отправляются нашему поставщику ИИ (Anthropic, Claude) для поиска в интернете. Сообщения, которые вы пишете в инструменте для разговора с фармацевтом, отправляются поставщику ИИ-перевода для перевода и не сохраняются. Не вводите имена, контактные данные или иные сведения, позволяющие идентифицировать пациента.",
 "medicéa® использует Supabase для входа и отдельной платёжной базы данных, PlanetScale для базы данных лекарств, поставщика ИИ-перевода (Anthropic, Claude) для переводов, Stripe для платежей там, где предлагается платный тариф, и Vercel для хостинга. Данные карты вводятся на платёжных страницах, размещённых Stripe. Внешние ссылки на медицинскую помощь, карты и официальные инструкции ведут на соответствующий сторонний сервис."
 ]
 },
 "sv": {
 "d": [
-"medicéa® är en allmänt tillgänglig informationstjänst som hjälper resenärer att hitta den lokala motsvarigheten till ett läkemedel i ett annat land. Läkemedelsinformationen kommer från officiella nationella läkemedelsregister, och varje resultat visar källa och datum. Allt innehåll är endast avsett som information.",
-"medicéa® är inte en medicinteknisk produkt och ger inte medicinsk rådgivning, diagnos eller behandling. Resultaten granskas inte av läkare eller farmaceuter. Täckningen är begränsad till de länder som visas på webbplatsen, och ett läkemedel som finns i ett register finns kanske inte i lager på ett apotek.",
+"medicéa® är en allmänt tillgänglig informationstjänst som hjälper resenärer att hitta den lokala motsvarigheten till ett läkemedel i ett annat land. Läkemedelsinformationen kommer från officiella nationella läkemedelsregister när ett land finns i medicéa®-databasen, och från en automatiserad webbsökning för andra länder. Varje resultat visar vilket av de två det är, med sin källa. Allt innehåll är endast avsett som information.",
+"medicéa® är inte en medicinteknisk produkt och ger inte medicinsk rådgivning, diagnos eller behandling. Resultaten granskas inte av läkare eller farmaceuter. Resultat från webbsökning kan vara ofullständiga och kontrolleras inte mot ett officiellt register. Ett läkemedel som finns i ett register finns kanske inte i lager på ett apotek.",
 "Bekräfta alltid lämpligheten med en farmaceut eller läkare innan du tar ett läkemedel. Förlita dig inte på den här tjänsten för kliniska, farmaceutiska eller juridiska beslut. I den utsträckning lagen tillåter ansvarar medicéa® och dess operatör inte för åtgärder som vidtas på grundval av innehållet.",
 "Ring omedelbart det lokala nödnumret i en nödsituation. Användning av tjänsten skapar inget läkar-patientförhållande. medicéa® lagrar inga journaler; ett konto innehåller bara de sökningar och läkemedel som du väljer att spara. Automatisk översättning används för texter i gränssnittet och på kortet till farmaceuten."
 ],
@@ -1607,11 +1607,11 @@
 ],
 [
 "Källor och täckning",
-"Läkemedelsinformation hämtas från officiella nationella läkemedelsregister och visas med källa och datum. Täckningen är begränsad till de länder som anges på webbplatsen. När en källa inte anger något säger vi det i stället för att fylla luckan."
+"För länder i medicéa®-databasen hämtas läkemedelsinformation från officiella nationella läkemedelsregister och visas med källa och datum. För andra länder hittas resultaten genom en automatiserad webbsökning, märks som sådana och kan vara ofullständiga. När en källa inte anger något säger vi det i stället för att fylla luckan."
 ],
 [
 "Noggrannhet och begränsningar",
-"Vi återger officiella källor omsorgsfullt, men garanterar inte riktighet, fullständighet eller aktualitet. Register ändras, och ett angivet läkemedel finns kanske inte på ett apotek."
+"Vi återger officiella källor omsorgsfullt, men garanterar inte riktighet, fullständighet eller aktualitet. Register ändras, och ett angivet läkemedel finns kanske inte på ett apotek. Resultat från webbsökning beror på vad tredjepartssidor anger vid tillfället och innebär en högre risk för fel eller utelämnanden än registerresultat."
 ],
 [
 "Sök vård",
@@ -1623,7 +1623,7 @@
 ],
 [
 "Översättningar",
-"Texter i gränssnittet och kort till farmaceuten kan översättas automatiskt. Om en översättning och den officiella källan skiljer sig åt gäller den officiella källan."
+"Texter i gränssnittet, kort till farmaceuten, samtalsmeddelanden och sammanfattningar av bipacksedlar kan skapas eller översättas automatiskt. Om en översättning och den officiella källan skiljer sig åt gäller den officiella källan."
 ],
 [
 "Ditt ansvar",
@@ -1651,14 +1651,14 @@
 ]
 ],
 "p": [
-"De läkemedelsnamn och länder du söker på slås upp i medicéa®:s egen läkemedelsdatabas. Meddelanden som du skriver i verktyget för samtal med farmaceuten skickas till en leverantör av AI-översättning för att översättas och sparas inte. Undvik att ange namn, kontaktuppgifter eller annan information som identifierar en patient.",
+"De läkemedelsnamn och länder du söker på slås upp i medicéa®:s egen läkemedelsdatabas eller skickas, för länder som ännu inte finns i den, till vår AI-leverantör (Anthropic, Claude) för att göra en webbsökning. Meddelanden som du skriver i verktyget för samtal med farmaceuten skickas till en leverantör av AI-översättning för att översättas och sparas inte. Undvik att ange namn, kontaktuppgifter eller annan information som identifierar en patient.",
 "medicéa® använder Supabase för inloggning och sin separata faktureringsdatabas, PlanetScale för läkemedelsdatabasen, en leverantör av AI-översättning (Anthropic, Claude) för översättningar, Stripe för betalningar där en betald plan erbjuds och Vercel för drift. Kortuppgifter anges på Stripes betalningssidor. Externa länkar till vård, kartor och officiella bipacksedlar tar dig till den aktuella tredjepartstjänsten."
 ]
 },
 "tr": {
 "d": [
-"medicéa®, yolcuların bir ilacın başka bir ülkedeki yerel eşdeğerini bulmasına yardımcı olan, herkese açık bir bilgi hizmetidir. İlaç bilgileri resmî ulusal ilaç kayıtlarından alınır ve her sonuç kaynağını ve tarihini gösterir. Tüm içerik yalnızca bilgi amaçlıdır.",
-"medicéa® bir tıbbi cihaz değildir ve tıbbi tavsiye, teşhis veya tedavi sunmaz. Sonuçlar doktorlar veya eczacılar tarafından incelenmez. Kapsam sitede gösterilen ülkelerle sınırlıdır ve bir kayıtta yer alan ilaç eczanede stokta olmayabilir.",
+"medicéa®, yolcuların bir ilacın başka bir ülkedeki yerel eşdeğerini bulmasına yardımcı olan, herkese açık bir bilgi hizmetidir. İlaç bilgileri, ülke medicéa® veritabanındaysa resmî ulusal ilaç kayıtlarından, diğer ülkeler için ise otomatik bir web aramasından alınır. Her sonuç, bu ikisinden hangisi olduğunu kaynağıyla birlikte gösterir. Tüm içerik yalnızca bilgi amaçlıdır.",
+"medicéa® bir tıbbi cihaz değildir ve tıbbi tavsiye, teşhis veya tedavi sunmaz. Sonuçlar doktorlar veya eczacılar tarafından incelenmez. Web araması sonuçları eksik olabilir ve resmî bir kayıtla karşılaştırılmaz. Bir kayıtta yer alan ilaç eczanede stokta olmayabilir.",
 "Bir ilacı almadan önce uygunluğunu mutlaka bir eczacıya veya doktora danışarak teyit edin. Klinik, farmasötik veya hukuki kararlar için bu hizmete güvenmeyin. Yasaların izin verdiği ölçüde, medicéa® ve işletmecisi, içeriğine dayanılarak yapılan işlemlerden sorumlu değildir.",
 "Acil bir durumda hemen yerel acil çağrı numarasını arayın. Bu hizmetin kullanılması doktor-hasta ilişkisi oluşturmaz. medicéa® tıbbi kayıt saklamaz; bir hesap yalnızca kaydetmeyi seçtiğiniz aramaları ve ilaçları içerir. Arayüz ve eczacı kartı metinleri için otomatik çeviri kullanılır."
 ],
@@ -1679,11 +1679,11 @@
 ],
 [
 "Kaynaklar ve kapsam",
-"İlaç bilgileri resmî ulusal ilaç kayıtlarından alınır ve kaynağı ve tarihiyle birlikte gösterilir. Kapsam sitede listelenen ülkelerle sınırlıdır. Bir kaynak bir bilgiyi belirtmiyorsa, boşluğu doldurmak yerine bunu söyleriz."
+"medicéa® veritabanındaki ülkeler için ilaç bilgileri resmî ulusal ilaç kayıtlarından alınır ve kaynağı ve tarihiyle birlikte gösterilir. Diğer ülkeler için sonuçlar otomatik bir web aramasıyla bulunur, bu şekilde etiketlenir ve eksik olabilir. Bir kaynak bir bilgiyi belirtmiyorsa, boşluğu doldurmak yerine bunu söyleriz."
 ],
 [
 "Doğruluk ve sınırlar",
-"Resmî kaynakları aslına uygun aktarmaya özen gösteririz, ancak doğruluk, eksiksizlik veya güncellik garantisi vermeyiz. Kayıtlar değişir ve listelenen bir ilaç eczanede bulunmayabilir."
+"Resmî kaynakları aslına uygun aktarmaya özen gösteririz, ancak doğruluk, eksiksizlik veya güncellik garantisi vermeyiz. Kayıtlar değişir ve listelenen bir ilaç eczanede bulunmayabilir. Web araması sonuçları, üçüncü taraf sayfalarının o anda belirttiklerine bağlıdır ve kayıt sonuçlarına göre daha yüksek hata veya eksiklik riski taşır."
 ],
 [
 "Sağlık hizmeti arama",
@@ -1695,7 +1695,7 @@
 ],
 [
 "Çeviriler",
-"Arayüz metinleri ve eczacı kartları otomatik olarak çevrilebilir. Bir çeviri ile resmî kaynak farklıysa resmî kaynak geçerlidir."
+"Arayüz metinleri, eczacı kartları, konuşma mesajları ve prospektüs özetleri otomatik olarak oluşturulabilir veya çevrilebilir. Bir çeviri ile resmî kaynak farklıysa resmî kaynak geçerlidir."
 ],
 [
 "Sizin sorumluluğunuz",
@@ -1723,14 +1723,14 @@
 ]
 ],
 "p": [
-"Aradığınız ilaç adları ve ülkeler, medicéa®'nın kendi ilaç veritabanında sorgulanır. Eczacıyla konuşma aracına yazdığınız mesajlar çevrilmek üzere bir yapay zekâ çeviri sağlayıcısına gönderilir ve kaydedilmez. Bir hastayı tanımlayan ad, iletişim bilgisi veya başka bilgiler girmekten kaçının.",
+"Aradığınız ilaç adları ve ülkeler, medicéa®'nın kendi ilaç veritabanında sorgulanır veya henüz veritabanında olmayan ülkeler için web araması yapmak üzere yapay zekâ sağlayıcımıza (Anthropic, Claude) gönderilir. Eczacıyla konuşma aracına yazdığınız mesajlar çevrilmek üzere bir yapay zekâ çeviri sağlayıcısına gönderilir ve kaydedilmez. Bir hastayı tanımlayan ad, iletişim bilgisi veya başka bilgiler girmekten kaçının.",
 "medicéa®; oturum açma ve ayrı faturalama veritabanı için Supabase'i, ilaç veritabanı için PlanetScale'i, çeviriler için bir yapay zekâ çeviri sağlayıcısını (Anthropic, Claude), ücretli plan sunulan yerlerde ödemeler için Stripe'ı ve barındırma için Vercel'i kullanır. Kart bilgileri Stripe'ın barındırdığı ödeme sayfalarında girilir. Sağlık hizmeti, harita ve resmî prospektüs için harici bağlantılar sizi ilgili üçüncü taraf hizmetine götürür."
 ]
 },
 "zh": {
 "d": [
-"medicéa® 是一项面向公众的信息服务，帮助旅行者在另一个国家找到与其药品对应的当地药品。药品信息来自各国官方药品登记册，每条结果都会显示其来源和日期。所有内容仅供参考。",
-"medicéa® 不是医疗器械，不提供医疗建议、诊断或治疗。结果未经医生或药剂师审核。覆盖范围仅限于网站上显示的国家，登记册中列出的药品在药店不一定有货。",
+"medicéa® 是一项面向公众的信息服务，帮助旅行者在另一个国家找到与其药品对应的当地药品。如果某个国家已在 medicéa® 数据库中，药品信息来自各国官方药品登记册；其他国家则来自自动网络搜索。每条结果都会注明属于哪一种，并显示其来源。所有内容仅供参考。",
+"medicéa® 不是医疗器械，不提供医疗建议、诊断或治疗。结果未经医生或药剂师审核。网络搜索结果可能不完整，且未与官方登记册核对。登记册中列出的药品在药店不一定有货。",
 "服用任何药品前，请务必向药剂师或医生确认是否适合。请勿依赖本服务作出临床、药学或法律方面的决定。在法律允许的范围内，medicéa® 及其运营方对依据其内容采取的行动不承担责任。",
 "如遇紧急情况，请立即拨打当地急救电话。使用本服务不构成医患关系。medicéa® 不存储病历；账户仅保存您选择保存的搜索和药品。界面文字和药剂师卡片文字使用自动翻译。"
 ],
@@ -1751,11 +1751,11 @@
 ],
 [
 "来源与覆盖范围",
-"药品信息取自各国官方药品登记册，并连同来源和日期一并显示。覆盖范围仅限于网站上列出的国家。来源未说明的内容，我们会如实注明，而不会自行填补。"
+"对于 medicéa® 数据库中的国家，药品信息取自各国官方药品登记册，并连同来源和日期一并显示。对于其他国家，结果通过自动网络搜索获得，会如实标注，且可能不完整。来源未说明的内容，我们会如实注明，而不会自行填补。"
 ],
 [
 "准确性与局限",
-"我们力求忠实呈现官方来源，但不保证准确性、完整性或时效性。登记册会变动，列出的药品在药店不一定能买到。"
+"我们力求忠实呈现官方来源，但不保证准确性、完整性或时效性。登记册会变动，列出的药品在药店不一定能买到。网络搜索结果取决于第三方网页当时所载的内容，与登记册结果相比，出现错误或遗漏的风险更高。"
 ],
 [
 "医疗服务搜索",
@@ -1767,7 +1767,7 @@
 ],
 [
 "翻译",
-"界面文字和药剂师卡片可能为自动翻译。如译文与官方来源不一致，以官方来源为准。"
+"界面文字、药剂师卡片、对话信息和说明书摘要可能为自动生成或自动翻译。如译文与官方来源不一致，以官方来源为准。"
 ],
 [
 "您的责任",
@@ -1795,7 +1795,7 @@
 ]
 ],
 "p": [
-"您搜索的药品名称和国家会在 medicéa® 自有的药品数据库中查询。您在药剂师对话工具中输入的信息会发送给人工智能翻译服务商进行翻译，不会被保存。请勿输入姓名、联系方式或其他可识别患者身份的信息。",
+"您搜索的药品名称和国家会在 medicéa® 自有的药品数据库中查询；对于尚未进入数据库的国家，则会发送给我们的人工智能服务商（Anthropic、Claude）以进行网络搜索。您在药剂师对话工具中输入的信息会发送给人工智能翻译服务商进行翻译，不会被保存。请勿输入姓名、联系方式或其他可识别患者身份的信息。",
 "medicéa® 使用 Supabase 进行登录并存放独立的账单数据库，使用 PlanetScale 存放药品数据库，使用人工智能翻译服务商 (Anthropic, Claude)进行翻译，在提供付费方案时使用 Stripe 处理付款，并使用 Vercel 进行托管。银行卡信息在 Stripe 托管的支付页面上输入。外部的医疗服务、地图和官方说明书链接会将您带到相应的第三方服务。"
 ]
 }

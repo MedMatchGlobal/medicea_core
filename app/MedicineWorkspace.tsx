@@ -1423,7 +1423,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
         </div>
       )}
       {SITE_FEATURES.coreLegal&&!petMode&&!isCareMode(mode)&&<p className="search-note"><a href="/terms" style={{color:'inherit'}}>{legal.accept}</a></p>}
-      {!petMode&&!isCareMode(mode)&&<p className="search-note coverage-note">{DATABASE_COUNTRIES.length>0&&core.inDatabase.replace('{countries}',DATABASE_COUNTRIES.join(', '))+' '}{core.webSearched}</p>}
+      {!petMode&&!isCareMode(mode)&&<p className="coverage-note">{DATABASE_COUNTRIES.length>0&&core.inDatabase.replace('{countries}',DATABASE_COUNTRIES.join(', '))+' '}{core.webSearched}</p>}
       {SITE_FEATURES.triage && mode === 'triage' && <SymptomTriage />}
       </section>
       {!petMode && screen==='search' && !isCareMode(mode) && <section className="how-it-works" aria-labelledby="how-title">
@@ -1624,7 +1624,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
           {/* Matches list */}
           {Array.isArray(matches) && matches.length > 0 && (
             <div style={{ marginTop: 12 }}>
-              {!petMode&&!(DATABASE_COUNTRIES.includes(originCode)&&(mode!=='international'||DATABASE_COUNTRIES.includes(targetCode)))&&<p className="search-note" role="note"><strong>{core.webResult}</strong></p>}
+              {!petMode&&!(DATABASE_COUNTRIES.includes(originCode)&&(mode!=='international'||DATABASE_COUNTRIES.includes(targetCode)))&&<p className="web-search-note" role="note">{core.webResult}</p>}
               {mode==='international'&&<p>Matching candidates for pharmacist confirmation. Excipients are compared separately and do not determine inclusion.</p>}
               {matches.map((m: any, idx: number) => {
                 const medname = m?.medicine_name ?? m?.Medicine_name ?? `Medicine ${idx + 1}`;

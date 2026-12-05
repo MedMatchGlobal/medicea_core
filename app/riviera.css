@@ -212,3 +212,21 @@ body{background:var(--riviera-paper);color:var(--riviera-ink);font-family:Inter,
 .conversation-turn-professional .conversation-patient{display:none}
 /* Result buttons on phones: one per line instead of three squeezed side by side. */
 @media(max-width:600px){.medicine-result-card .leaflet-actions > *{flex:1 1 100%}}
+
+/* Steps as one sequence with chevrons, on every screen width. */
+.medicea-shell .how-it-works ol{grid-template-columns:repeat(3,minmax(0,1fr));gap:28px}
+.medicea-shell .how-it-works li{position:relative}
+.medicea-shell .how-it-works li:not(:last-child)::after{content:'\203A';position:absolute;inset-inline-end:-20px;top:50%;transform:translateY(-52%);font-size:1.9rem;line-height:1;color:#8a9aa0;font-weight:400}
+[dir="rtl"] .medicea-shell .how-it-works li:not(:last-child)::after{content:'\2039'}
+@media(max-width:720px){
+ .medicea-shell .how-it-works ol{grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
+ .medicea-shell .how-it-works li{flex-direction:column;text-align:center;gap:6px;font-size:.82rem;align-items:center}
+ .medicea-shell .how-it-works li:not(:last-child)::after{inset-inline-end:-17px;top:15px;transform:translateY(-50%)}
+}
+/* Web-search label: a visible notice, not small print. */
+.medicea-shell .web-search-note{margin:12px 0;padding:12px 16px;border:1px solid #e0c36a;border-inline-start:5px solid #c79a1a;border-radius:12px;background:#fff6da;color:#4a3a05;font-size:1rem;font-weight:600;line-height:1.45}
+.medicea-shell .coverage-note{margin:8px 0 0;font-size:.95rem;color:#3d4f55;line-height:1.45}
+/* Conversation: what the other person said is a tinted speech panel, clearly not a typing box. */
+.conversation-message{background:#e3edea;border:0;border-inline-start:4px solid #1f5a63;border-radius:8px}
+.conversation-from{display:block;margin:0 0 4px;font-weight:700;font-size:.8rem;letter-spacing:.02em;color:#1f5a63}
+.conversation-half textarea{background:#fff;border:1.5px solid #9aa9ad}

@@ -98,6 +98,7 @@ export default function MedicineNextSteps({medicine,country,dosage,onFind,lang='
         <div className="conversation-divider"><span>{role(copy)} ↑ · ↓ {copy.you}</span>{turn==='professional'&&<button type="button" className="clear-search" onClick={()=>setTurn('both')}>↓ {copy.you}</button>}<button autoFocus type="button" className="clear-search" onClick={()=>{setTurn('both');setFacing(false);}}>{copy.close}</button></div>
         <section className="conversation-half conversation-patient" aria-label={copy.you}>
           <h2>{copy.you} · {conversationLanguageName(patientLanguage)}</h2>
+          <small className="conversation-from">{role(copy)}</small>
           <div className="conversation-message" aria-live="polite" dir="auto">{translatedReply||copy.translatedHere}</div>
           <label>{copy.yourMessage}<textarea dir="auto" disabled={!!busy} maxLength={2000} value={text} onChange={e=>{setText(e.target.value);setTranslated('');}} /></label>
           <button type="button" className="pill pill--blue" disabled={!!busy||!text.trim()||!language} onClick={()=>translate('patient')}>{busy==='patient'?copy.translating:copy.translateMessage}</button>
