@@ -313,6 +313,9 @@ function variantSteps(b:string):Record<string,string[]>{
      FROM ${P} p JOIN ${CS} cs USING(country) LEFT JOIN ${X} sp ON sp.descr=p.strength_text AND sp.status='ok'`,
    `CREATE INDEX ON ${PV}(variant_id)`,
    `CREATE INDEX ON ${PV}(country,presentation_id)`,
+   `ANALYZE ${PV}`,
+  ],
+  variants_main:[
    `DROP TABLE IF EXISTS ${V}`,
    `CREATE TABLE ${V} AS
     WITH rep AS (SELECT DISTINCT ON (pv.variant_id) pv.variant_id, p.* FROM ${PV} pv JOIN ${P} p USING(country,presentation_id) ORDER BY pv.variant_id, p.presentation_id),
@@ -369,6 +372,8 @@ function variantSteps(b:string):Record<string,string[]>{
     LEFT JOIN ln ON ln.country=rep.country AND ln.presentation_id=rep.presentation_id
     LEFT JOIN packs pk ON pk.variant_id=rep.variant_id
     LEFT JOIN ${VOC} fv ON fv.kind='form' AND fv.source_system=cs.source_system AND fv.source_term=rep.forms->0->>'text'`,
+  ],
+  variants_flags:[
    `UPDATE ${V} SET not_comparable_reason=CASE
       WHEN readiness IS NULL OR readiness NOT LIKE 'ready%' THEN coalesce(readiness,'not assessed')
       WHEN inn_key IS NULL OR n_ing=0 THEN 'a substance name is not yet standardised'
@@ -379,7 +384,9 @@ function variantSteps(b:string):Record<string,string[]>{
    `UPDATE ${V} v SET not_comparable_reason='a substance name is not yet standardised' WHERE not_comparable_reason IS NULL AND EXISTS(SELECT 1 FROM ${PV} pv JOIN ${L} l USING(country,presentation_id) WHERE pv.variant_id=v.variant_id AND (NOT l.mapped OR (l.basis='base' AND NOT l.base_mapped)))`,
    `UPDATE ${V} SET comparable=(not_comparable_reason IS NULL), not_comparable_reason=coalesce(not_comparable_reason,'none')`,
    `ALTER TABLE ${V} ADD PRIMARY KEY (variant_id)`,
-   `CREATE INDEX ON ${V}(country,inn_key,form_std,amount_key) WHERE comparable`,
+  ],
+  variants_index:[
+   `CREATE INDEX ON ${V}(country,md5(inn_key)) WHERE comparable`,
    `CREATE INDEX ON ${V}(country,name_norm text_pattern_ops)`,
    `DROP TABLE IF EXISTS ${T}`,
    `CREATE TABLE ${T} AS SELECT DISTINCT pv.country, pv.variant_id, t.term_norm FROM ${PV} pv JOIN ${L} l USING(country,presentation_id) CROSS JOIN LATERAL (VALUES (${S}.norm(l.inn)),(${S}.norm(l.substance_source))) t(term_norm) WHERE t.term_norm<>''`,
@@ -448,7 +455,7 @@ function variantSteps(b:string):Record<string,string[]>{
         ],NULL) AS notes
        FROM ${S}.current_variant c, s
        WHERE c.country=upper(p_destination_country) AND c.comparable AND c.variant_id<>s.variant_id
-        AND c.inn_key=s.inn_key AND c.form_std=s.form_std AND c.amount_key=s.amount_key
+        AND md5(c.inn_key)=md5(s.inn_key) AND c.inn_key=s.inn_key AND c.form_std=s.form_std AND c.amount_key=s.amount_key
         AND (NOT (s.pairing_stated AND c.pairing_stated) OR c.full_key=s.full_key)
         AND (c.release=s.release OR (c.release IN ('prolonged','modified','delayed') AND s.release IN ('prolonged','modified','delayed')))
         AND NOT (cardinality(s.routes)>0 AND cardinality(c.routes)>0 AND NOT (s.routes && c.routes))
