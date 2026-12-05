@@ -4,11 +4,13 @@
 export type Amount={amount:string;unit:string;per_amount:string|null;per_unit:string|null};
 export type Parsed={status:string;pattern:string|null;amounts:Amount[];matched:string|null};
 
-const UNIT_ALIASES:Record<string,string>={MG:'mg',G:'g',MCG:'mcg',MICROGRAMMI:'mcg',MICROGRAMMO:'mcg',NANOGRAMMI:'ng',NG:'ng',ML:'ml',L:'l',UI:'IU','U.I.':'IU',IU:'IU',U:'units',MEQ:'mEq',MMOL:'mmol','%':'%'};
-const UNIT_RE='(?:MICROGRAMMI|MICROGRAMMO|NANOGRAMMI|U\\.I\\.|MMOL|MCG|MEQ|MG|ML|NG|UI|IU|G|L|U|%)';
+const UNIT_ALIASES:Record<string,string>={DOSE:'dose',EROGAZIONE:'dose',SPRUZZO:'dose',INALAZIONE:'dose',ORA:'hour',ORE:'hour',H:'hour',MG:'mg',G:'g',MCG:'mcg',MICROGRAMMI:'mcg',MICROGRAMMO:'mcg',NANOGRAMMI:'ng',NG:'ng',ML:'ml',L:'l',UI:'IU','U.I.':'IU',IU:'IU',U:'units',MEQ:'mEq',MMOL:'mmol','%':'%'};
+const UNIT_RE='(?:MICROGRAMMI|MICROGRAMMO|NANOGRAMMI|EROGAZIONE|INALAZIONE|SPRUZZO|U\\.I\\.|MMOL|DOSE|MCG|MEQ|ORA|ORE|MG|ML|NG|UI|IU|G|L|U|H|%)';
 const NUM_RE='[0-9]+(?:[.,][0-9]+)?';
 const TOKEN=new RegExp(`^\\s*(${NUM_RE})?\\s*(${UNIT_RE})?`);
 const VOLUME=new Set(['ml','l']);
+// Words that can only be the "per" part of a strength (per dose, per hour), never an amount.
+const PER_ONLY=new Set(['dose','hour']);
 
 // "12,5" -> "12.5"; "0.5" -> "0.5"; "8.000" is ambiguous in Italian (eight thousand or eight) -> null.
 export function readNumber(raw:string):string|null{
@@ -20,7 +22,7 @@ export function readNumber(raw:string):string|null{
 
 function fail(status:string):Parsed{return {status,pattern:null,amounts:[],matched:null};}
 
-export function parseItalianStrength(description:string):Parsed{
+function parseLeading(description:string):Parsed{
  const text=String(description||'').toUpperCase().replace(/^[^0-9A-Z]+/,'');
  if(!/^[0-9]/.test(text))return fail('no amount at the start');
  // Take tokens separated by "/" or "+" for as long as they are number/unit tokens.
@@ -60,11 +62,12 @@ export function parseItalianStrength(description:string):Parsed{
  for(const g of groups){
   let per:Tok|null=null;
   const last=g[g.length-1],lastUnit=UNIT_ALIASES[last.unit||''];
-  if(g.length>1&&(!last.num||VOLUME.has(lastUnit))){per=last;g.pop();}
+  if(g.length>1&&(!last.num||VOLUME.has(lastUnit)||PER_ONLY.has(lastUnit))){per=last;g.pop();}
   if(!g.length)return fail('no amount before the "per" quantity');
   for(const t of g){
    if(!t.num||!t.unit)return fail('a unit has no number');
    const unit=UNIT_ALIASES[t.unit];
+   if(PER_ONLY.has(unit))return fail('no amount at the start');
    if(VOLUME.has(unit))return fail('a volume, not a strength');
    const amount=readNumber(t.num);
    if(amount===null)return fail('number format is ambiguous (thousands or decimal)');
@@ -77,4 +80,23 @@ export function parseItalianStrength(description:string):Parsed{
  }
  if(/^\s*\(/.test(rest))return fail('a second amount follows in brackets');
  return {status:'ok',pattern,amounts,matched};
+}
+
+// When no strength is written at the start, accept ONE amount in mg or micrograms stated later in the description
+// (for example "60 COMPRESSE IN BLISTER PVC/AL DA 7.5 MG"). Two or more such amounts, or an amount that is part of a
+// concentration ("/"), are refused. Grams are not accepted here because they are usually the weight of the pack.
+function parseLater(description:string):Parsed|null{
+ const text=String(description||'').toUpperCase();
+ const re=/(^|[^0-9A-Z.,\/])([0-9]+(?:[.,][0-9]+)?)\s*(MG|MCG|MICROGRAMMI|MICROGRAMMO)(?![A-Z0-9])(?!\s*\/)/g;
+ const found:RegExpExecArray[]=[];let m:RegExpExecArray|null;
+ while((m=re.exec(text)))found.push(m);
+ if(found.length!==1)return null;
+ const amount=readNumber(found[0][2]);
+ if(amount===null)return {status:'number format is ambiguous (thousands or decimal)',pattern:null,amounts:[],matched:null};
+ return {status:'ok',pattern:'amount stated later in the description',amounts:[{amount,unit:UNIT_ALIASES[found[0][3]],per_amount:null,per_unit:null}],matched:(found[0][2]+' '+found[0][3])};
+}
+export function parseItalianStrength(description:string):Parsed{
+ const first=parseLeading(description);
+ if(first.status!=='no amount at the start')return first;
+ return parseLater(description)||first;
 }

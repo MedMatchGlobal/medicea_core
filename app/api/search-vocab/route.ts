@@ -51,7 +51,7 @@ function clean(kind:string,o:any):any|null{
  const low=(v:any)=>typeof v==='string'&&v.trim()?v.trim().toLowerCase().replace(/\s+/g,' '):null;
  if(!o||typeof o!=='object')return null;
  const sure=o.sure!==false;
- if(kind==='substance'){const inn=low(o.inn);return {inn,salt:low(o.salt),kind:low(o.kind),english:low(o.english),sure:sure&&!!inn};}
+ if(kind==='substance'){const inn=low(o.inn);return {inn,salt:low(o.salt),kind:low(o.kind),english:low(o.english),sure:sure&&!!inn,standard:o.standard!==false};}
  if(kind==='form'){const form=low(o.form),release=low(o.release)||'unknown',route=low(o.route);
   if(!form||!FORMS.includes(form)||!RELEASES.includes(release)||(route&&!ROUTES.includes(route)))return null;
   return {form,release,route,english:low(o.english),sure};}
@@ -154,6 +154,82 @@ export async function GET(req:Request){
    // Substances are mapped again under the stricter naming conventions (round 2). Earlier answers are cleared.
    const n=await d.$executeRawUnsafe(`UPDATE ${V} SET pass_a=NULL, pass_b=NULL, pass_c=NULL, tries_a=0, tries_b=0, tries_c=0, std=NULL, state='pending' WHERE kind='substance'`);
    return json({step,reset:n});
+  }
+
+  if(step==='decide'){
+   // Final decision for terms still in review: Fable sees the term AND the earlier answers, and decides under the same conventions.
+   const model='claude-fable-5-2';
+   await d.$executeRawUnsafe(`ALTER TABLE ${V} ADD COLUMN IF NOT EXISTS pass_d jsonb, ADD COLUMN IF NOT EXISTS tries_d int NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS model_d text, ADD COLUMN IF NOT EXISTS made_up_as text, ADD COLUMN IF NOT EXISTS made_up_a text, ADD COLUMN IF NOT EXISTS made_up_b text`);
+   const rows:any[]=await d.$queryRawUnsafe(`SELECT kind,source_system,source_term,pass_a,pass_b,pass_c FROM ${V} WHERE state LIKE 'review%' AND pass_d IS NULL AND tries_d<2 ORDER BY kind,source_system,md5('d'||source_term)`);
+   const P=(v:any)=>typeof v==='string'?JSON.parse(v):v;
+   const groups=new Map<string,any[]>();for(const r of rows){const k=r.kind+'\u0001'+r.source_system;(groups.get(k)||groups.set(k,[]).get(k)!).push(r);}
+   const todo:{kind:string;system:string;rows:any[]}[]=[];
+   for(const [k,list] of groups){const [kind,system]=k.split('\u0001');for(let i=0;i<list.length;i+=25)todo.push({kind,system,rows:list.slice(i,i+25)});}
+   const totals={calls:0,terms:0,input:0,output:0,failed_batches:0,first_error:''};let next=0;
+   const extra=`\nAdditional task. Each item also carries "candidates": earlier answers that disagreed or were uncertain. Decide the correct answer under the conventions above; you may pick one candidate or give your own. Add "standard": false when no single standard name exists for the term (an undefined mixture, a herbal or allergen extract, a descriptively named vaccine); in that case still give the best short plain English name. Set "sure": false only if you cannot decide.`;
+   const key=process.env.ANTHROPIC_API_KEY?.trim();
+   const worker=async()=>{while(next<todo.length&&Date.now()-started<200_000){const job=todo[next++];
+    try{
+     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),110_000);
+     let payload:any;try{const response=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',cache:'no-store',signal:controller.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+key,'anthropic-version':'2023-06-01'},
+       body:JSON.stringify({model,max_tokens:8000,system:PROMPTS[job.kind].a+extra,messages:[{role:'user',content:JSON.stringify(job.rows.map((r,i)=>({n:i+1,term:r.source_term,candidates:[P(r.pass_a),P(r.pass_b),P(r.pass_c)].filter(Boolean)})))}]})});
+      payload=await response.json();if(!response.ok)throw Error('HTTP_'+response.status+' '+String(payload?.error?.type||''));}finally{clearTimeout(timer);}
+     const text=(payload.content||[]).filter((c:any)=>c.type==='text').map((c:any)=>c.text).join('');
+     let arr:any[]=[];try{arr=JSON.parse(text.slice(text.indexOf('['),text.lastIndexOf(']')+1));}catch{arr=[];}
+     const byN=new Map<number,any>();for(const o of Array.isArray(arr)?arr:[])if(o&&Number.isInteger(o.n))byN.set(o.n,o);
+     totals.calls++;totals.terms+=job.rows.length;totals.input+=payload.usage?.input_tokens||0;totals.output+=payload.usage?.output_tokens||0;
+     await d.$executeRawUnsafe(`UPDATE ${V} v SET pass_d=x.r, model_d=$4, tries_d=v.tries_d+1, updated_at=now() FROM jsonb_to_recordset($1::jsonb) AS x(t text, r jsonb) WHERE v.kind=$2 AND v.source_system=$3 AND v.source_term=x.t`,JSON.stringify(job.rows.map((r,i)=>({t:r.source_term,r:clean(job.kind,byN.get(i+1))}))),job.kind,job.system,model);
+     await d.$executeRawUnsafe(`INSERT INTO ${U}(model,kind,pass,terms,input_tokens,output_tokens) VALUES($1,$2,'d',$3,$4,$5)`,model,job.kind,job.rows.length,payload.usage?.input_tokens||0,payload.usage?.output_tokens||0);
+    }catch(e:any){totals.failed_batches++;if(!totals.first_error)totals.first_error=String(e?.message||e).slice(0,140);
+     await d.$executeRawUnsafe(`UPDATE ${V} v SET tries_d=v.tries_d+1 FROM jsonb_to_recordset($1::jsonb) AS x(t text) WHERE v.kind=$2 AND v.source_system=$3 AND v.source_term=x.t`,JSON.stringify(job.rows.map(r=>({t:r.source_term}))),job.kind,job.system).catch(()=>{});}
+   }};
+   await Promise.all(Array.from({length:6},worker));
+   const left:any[]=await d.$queryRawUnsafe(`SELECT count(*)::int AS left FROM ${V} WHERE state LIKE 'review%' AND pass_d IS NULL AND tries_d<2`);
+   return json({step,model,ms:Date.now()-started,batches_planned:todo.length,...totals,left:left[0].left});
+  }
+  if(step==='made_up'){
+   // For every form term: is the product supplied in one form to be made up into another before use? Two models, compared in code.
+   await d.$executeRawUnsafe(`ALTER TABLE ${V} ADD COLUMN IF NOT EXISTS made_up_as text, ADD COLUMN IF NOT EXISTS made_up_a text, ADD COLUMN IF NOT EXISTS made_up_b text`);
+   const system=`You receive a JSON list of numbered pharmaceutical form terms from an official medicines register (Italian or English). Reply with ONLY a JSON array, one object per term, with the term's number as "n" and "made_up_as".\n"made_up_as" is one of ${JSON.stringify(FORMS)} ONLY when the wording of the term itself says the product is supplied in one form to be prepared into another before use, and it names that other form: "powder for oral suspension" or "polvere per sospensione orale" -> "oral suspension"; "granules for oral solution" or "granulato per soluzione orale" -> "oral solution"; "powder for solution for injection", "powder and solvent for solution for injection" or "polvere per soluzione iniettabile" -> "solution for injection". In every other case, including ready-made forms, effervescent or dispersible tablets, and concentrates or powders for infusion, "made_up_as" is "none". Do not deduce anything the wording does not say.`;
+   const totals={calls:0,input:0,output:0,failed:0,first_error:''};
+   const key=process.env.ANTHROPIC_API_KEY?.trim();
+   for(const [col,model] of [['made_up_a','claude-fable-5-2'],['made_up_b',MODEL]] as const){
+    const rows:any[]=await d.$queryRawUnsafe(`SELECT source_system,source_term FROM ${V} WHERE kind='form' AND ${col} IS NULL ORDER BY source_system,${col==='made_up_a'?'source_term':'md5(source_term)'}`);
+    const jobs:any[][]=[];for(let i=0;i<rows.length;i+=40)jobs.push(rows.slice(i,i+40));
+    let next=0;
+    const worker=async()=>{while(next<jobs.length&&Date.now()-started<200_000){const job=jobs[next++];
+     try{const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),100_000);let payload:any;
+      try{const response=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',cache:'no-store',signal:controller.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+key,'anthropic-version':'2023-06-01'},
+        body:JSON.stringify({model,max_tokens:6000,system,messages:[{role:'user',content:JSON.stringify(job.map((r,i)=>({n:i+1,term:r.source_term})))}]})});
+       payload=await response.json();if(!response.ok)throw Error('HTTP_'+response.status+' '+String(payload?.error?.type||''));}finally{clearTimeout(timer);}
+      const text=(payload.content||[]).filter((c:any)=>c.type==='text').map((c:any)=>c.text).join('');
+      let arr:any[]=[];try{arr=JSON.parse(text.slice(text.indexOf('['),text.lastIndexOf(']')+1));}catch{arr=[];}
+      const byN=new Map<number,any>();for(const o of Array.isArray(arr)?arr:[])if(o&&Number.isInteger(o.n))byN.set(o.n,o);
+      totals.calls++;totals.input+=payload.usage?.input_tokens||0;totals.output+=payload.usage?.output_tokens||0;
+      const out=job.map((r,i)=>{const v=String(byN.get(i+1)?.made_up_as||'').trim().toLowerCase();return {s:r.source_system,t:r.source_term,v:v==='none'||FORMS.includes(v)?v:null};});
+      await d.$executeRawUnsafe(`UPDATE ${V} v SET ${col}=x.v FROM jsonb_to_recordset($1::jsonb) AS x(s text,t text,v text) WHERE v.kind='form' AND v.source_system=x.s AND v.source_term=x.t`,JSON.stringify(out));
+      await d.$executeRawUnsafe(`INSERT INTO ${U}(model,kind,pass,terms,input_tokens,output_tokens) VALUES($1,'form',$2,$3,$4,$5)`,model,col,job.length,payload.usage?.input_tokens||0,payload.usage?.output_tokens||0);
+     }catch(e:any){totals.failed++;if(!totals.first_error)totals.first_error=String(e?.message||e).slice(0,140);}
+    }};
+    await Promise.all(Array.from({length:6},worker));
+   }
+   await d.$executeRawUnsafe(`UPDATE ${V} SET made_up_as=CASE WHEN made_up_a IS NOT NULL AND made_up_a=made_up_b AND made_up_a<>'none' THEN made_up_a END WHERE kind='form'`);
+   const res=await d.$queryRawUnsafe(`SELECT count(*)::int AS form_terms, count(*) FILTER (WHERE made_up_a IS NULL OR made_up_b IS NULL)::int AS unanswered, count(*) FILTER (WHERE made_up_as IS NOT NULL)::int AS made_up, count(*) FILTER (WHERE made_up_a IS DISTINCT FROM made_up_b AND made_up_a IS NOT NULL AND made_up_b IS NOT NULL)::int AS models_disagree FROM ${V} WHERE kind='form'`);
+   return json({step,ms:Date.now()-started,...totals,result:res});
+  }
+  if(step==='settle3'){
+   // Apply Fable's decisions. Nothing else changes.
+   const rows:any[]=await d.$queryRawUnsafe(`SELECT kind,source_system,source_term,pass_d FROM ${V} WHERE state LIKE 'review%' AND pass_d IS NOT NULL`);
+   const P=(v:any)=>typeof v==='string'?JSON.parse(v):v;
+   const out=rows.map(r=>{const x=P(r.pass_d);const ok=x&&x.sure!==false;
+    const std=ok?(r.kind==='substance'?{inn:spell(x.inn),salt:saltSpell(x.salt),kind:x.kind,standard:x.standard!==false}:r.kind==='form'?{form:x.form,release:x.release,route:x.route}:r.kind==='route'?{route:x.route}:{legal:x.legal}):null;
+    return {k:r.kind,s:r.source_system,t:r.source_term,std,state:ok?(r.kind==='substance'&&x.standard===false?'confirmed (decided by Fable; no standard name exists)':'confirmed (decided by Fable)'):'review: undecided'};});
+   if(out.length)await d.$executeRawUnsafe(`UPDATE ${V} v SET std=x.std, state=x.state, updated_at=now() FROM jsonb_to_recordset($1::jsonb) AS x(k text,s text,t text,std jsonb,state text) WHERE v.kind=x.k AND v.source_system=x.s AND v.source_term=x.t`,JSON.stringify(out));
+   return json({step,ms:Date.now()-started,settled:out.length});
+  }
+  if(step==='decided_sample'){
+   const rows=await d.$queryRawUnsafe(`SELECT kind, source_system, source_term AS term, std, state FROM ${V} WHERE state LIKE 'confirmed (decided by Fable%' ORDER BY md5('s'||source_term) LIMIT 40`);
+   return new NextResponse((rows as any[]).map(r=>`${r.kind} | ${r.source_system} | ${r.term} => ${JSON.stringify(typeof r.std==='string'?JSON.parse(r.std):r.std)}${/no standard/.test(r.state)?' [no standard name]':''}`).join('\n'),{headers:{'content-type':'text/plain; charset=utf-8'}});
   }
   if(step==='adjudicate'){
    // Third, independent answer from a stronger model, ONLY for terms still in review. It is not shown the earlier answers.

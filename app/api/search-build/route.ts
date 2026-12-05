@@ -273,7 +273,7 @@ function variantSteps(b:string):Record<string,string[]>{
      ('IT','IT-AIFA','AIFA, Anagrafica dei farmaci (confezioni e fornitura)','Creative Commons Attribution 4.0 (CC BY 4.0), as stated by AIFA for its open data','Fonte: Agenzia Italiana del Farmaco (AIFA), dati aperti, licenza CC BY 4.0.','human medicine',true,false,ARRAY['it'],'general reference (official language of the country); not taken from the medicines source','in preparation')
     ON CONFLICT (country) DO UPDATE SET source_system=EXCLUDED.source_system, source_name=EXCLUDED.source_name, source_licence=EXCLUDED.source_licence, attribution_text=EXCLUDED.attribution_text, default_category=EXCLUDED.default_category, marks_homeopathic=EXCLUDED.marks_homeopathic, variant_is_presentation=EXCLUDED.variant_is_presentation, pharmacist_languages=EXCLUDED.pharmacist_languages, pharmacist_languages_source=EXCLUDED.pharmacist_languages_source`,
    `CREATE OR REPLACE FUNCTION ${S}.norm(t text) RETURNS text LANGUAGE sql IMMUTABLE AS $f$ SELECT trim(regexp_replace(lower(translate(coalesce(t,''),'ÀÁÂÃÄÅàáâãäåÈÉÊËèéêëÌÍÎÏìíîïÒÓÔÕÖòóôõöÙÚÛÜùúûüÇçÑñ','AAAAAAaaaaaaEEEEeeeeIIIIiiiiOOOOOoooooUUUUuuuuCcNn')),'[^a-z0-9]+',' ','g')) $f$`,
-   `CREATE OR REPLACE FUNCTION ${S}.unit_kind(u text) RETURNS text LANGUAGE sql IMMUTABLE AS $f$ SELECT CASE WHEN u IS NULL THEN NULL WHEN (CASE lower(trim(u)) ${MASS} END) IS NOT NULL THEN 'mg' WHEN (CASE lower(trim(u)) ${VOL} END) IS NOT NULL THEN 'ml' WHEN lower(trim(u))='units' THEN 'unit' ELSE lower(trim(u)) END $f$`,
+   `CREATE OR REPLACE FUNCTION ${S}.unit_kind(u text) RETURNS text LANGUAGE sql IMMUTABLE AS $f$ SELECT CASE WHEN u IS NULL THEN NULL WHEN (CASE lower(trim(u)) ${MASS} END) IS NOT NULL THEN 'mg' WHEN (CASE lower(trim(u)) ${VOL} END) IS NOT NULL THEN 'ml' WHEN lower(trim(u)) IN ('units','unit','iu','ui','u.i.') THEN 'unit' ELSE lower(trim(u)) END $f$`,
    `CREATE OR REPLACE FUNCTION ${S}.unit_factor(u text) RETURNS numeric LANGUAGE sql IMMUTABLE AS $f$ SELECT coalesce((CASE lower(trim(u)) ${MASS} END),(CASE lower(trim(u)) ${VOL} END),1)::numeric $f$`,
    `CREATE OR REPLACE FUNCTION ${S}.numtxt(n numeric) RETURNS text LANGUAGE sql IMMUTABLE AS $f$ SELECT CASE WHEN n IS NULL THEN NULL WHEN round(n,9)=trunc(n) THEN trunc(n)::text ELSE trim(trailing '0' FROM round(n,9)::text) END $f$`,
    `CREATE OR REPLACE FUNCTION ${S}.skey(amount numeric, unit text, per_amount numeric, per_unit text) RETURNS text LANGUAGE sql IMMUTABLE AS $f$ SELECT CASE WHEN amount IS NULL OR unit IS NULL THEN NULL ELSE ${S}.unit_kind(unit)||'/'||coalesce(${S}.unit_kind(per_unit),'')||':'||${S}.numtxt(amount*${S}.unit_factor(unit)/coalesce(nullif(coalesce(per_amount,1)*${S}.unit_factor(per_unit),0),1)) END $f$`,
@@ -295,6 +295,7 @@ function variantSteps(b:string):Record<string,string[]>{
      vb.std->>'inn' AS base_inn, coalesce(vb.state LIKE 'confirmed%' AND vb.std->>'inn' IS NOT NULL,false) AS base_mapped,
      i.amount, i.unit_source, i.per_amount, i.per_unit_source, i.basis, i.pairing,
      ${S}.skey(i.amount,i.unit_source,i.per_amount,i.per_unit_source) AS skey,
+     CASE WHEN lower(trim(i.unit_source)) IN ('iu','ui','u.i.') THEN 'IU' WHEN lower(trim(i.unit_source)) IN ('unit','units') THEN 'unit' END AS unit_word,
      (v.std->>'inn')||'|'||coalesce(v.std->>'salt','') AS named,
      CASE i.basis WHEN 'base' THEN (vb.std->>'inn')||'|' WHEN 'ingredient' THEN (v.std->>'inn')||'|'||coalesce(v.std->>'salt','') ELSE '?' END AS entity
     FROM ${I} i JOIN ${CS} cs USING(country)
@@ -316,7 +317,7 @@ function variantSteps(b:string):Record<string,string[]>{
    `ANALYZE ${PV}`,
   ],
   variants_main:[
-   `DROP TABLE IF EXISTS ${V}`,
+   `DROP TABLE IF EXISTS ${V} CASCADE`,
    `CREATE TABLE ${V} AS
     WITH rep AS (SELECT DISTINCT ON (pv.variant_id) pv.variant_id, p.* FROM ${PV} pv JOIN ${P} p USING(country,presentation_id) ORDER BY pv.variant_id, p.presentation_id),
     ln AS (SELECT l.country, l.presentation_id, count(*) AS n_ing, bool_and(l.mapped) AS all_mapped, bool_and(l.basis<>'base' OR l.base_mapped) AS bases_mapped,
@@ -324,6 +325,7 @@ function variantSteps(b:string):Record<string,string[]>{
         string_agg(l.inn,'+' ORDER BY l.inn) AS inn_key, string_agg(l.inn||'='||l.skey,';' ORDER BY l.inn,l.skey) AS full_key,
         string_agg(l.skey,';' ORDER BY l.skey) AS line_amount_key, count(DISTINCT l.skey) AS n_skey,
         string_agg(l.named,';' ORDER BY l.named) AS named_key, string_agg(l.entity,';' ORDER BY l.entity) AS entity_key,
+        string_agg(DISTINCT l.unit_word,'+') AS unit_words, bool_and(l.unit_source='%') AS all_pct, max(l.amount) FILTER (WHERE l.unit_source='%') AS pct_amount,
         jsonb_agg(jsonb_build_object('source_name',l.substance_source,'name',coalesce(l.inn,'not stated'),'salt',CASE WHEN NOT l.mapped THEN 'not stated' ELSE coalesce(l.salt,'none') END,
           'amount',CASE WHEN l.amount IS NULL THEN to_jsonb('not stated'::text) ELSE to_jsonb(l.amount) END,'unit',coalesce(l.unit_source,'not stated'),
           'per_amount',CASE WHEN l.per_unit_source IS NULL THEN to_jsonb('none'::text) ELSE to_jsonb(coalesce(l.per_amount,1)) END,'per_unit',coalesce(l.per_unit_source,'none'),
@@ -367,11 +369,14 @@ function variantSteps(b:string):Record<string,string[]>{
           ELSE (SELECT string_agg(k,';' ORDER BY k) FROM (SELECT ${S}.skey((a->>'amount')::numeric,a->>'unit',(a->>'per_amount')::numeric,a->>'per_unit') AS k FROM jsonb_array_elements(rep.amount_set) a) z) END AS amount_key,
      CASE WHEN ln.pairing_stated THEN ln.n_skey=1 ELSE (SELECT count(DISTINCT ${S}.skey((a->>'amount')::numeric,a->>'unit',(a->>'per_amount')::numeric,a->>'per_unit'))=1 FROM jsonb_array_elements(rep.amount_set) a) END AS amounts_all_equal,
      ln.named_key, ln.entity_key,
+     ln.unit_words, CASE WHEN ln.n_ing=1 AND ln.all_pct THEN 'mg/mg:'||${S}.numtxt(ln.pct_amount/100) END AS alt_key_w, CASE WHEN ln.n_ing=1 AND ln.all_pct THEN 'mg/ml:'||${S}.numtxt(ln.pct_amount*10) END AS alt_key_v,
+     CASE WHEN jsonb_array_length(rep.forms)=1 AND fv.state LIKE 'confirmed%' THEN fv.made_up_as END AS made_up_as, sx.pattern AS strength_pattern,
      NULL::boolean AS comparable, NULL::text AS not_comparable_reason, rep.readiness
     FROM rep JOIN ${CS} cs ON cs.country=rep.country
     LEFT JOIN ln ON ln.country=rep.country AND ln.presentation_id=rep.presentation_id
     LEFT JOIN packs pk ON pk.variant_id=rep.variant_id
-    LEFT JOIN ${VOC} fv ON fv.kind='form' AND fv.source_system=cs.source_system AND fv.source_term=rep.forms->0->>'text'`,
+    LEFT JOIN ${VOC} fv ON fv.kind='form' AND fv.source_system=cs.source_system AND fv.source_term=rep.forms->0->>'text'
+    LEFT JOIN ${X} sx ON sx.descr=rep.strength_text AND sx.status='ok'`,
   ],
   variants_flags:[
    `UPDATE ${V} SET not_comparable_reason=CASE
@@ -388,11 +393,11 @@ function variantSteps(b:string):Record<string,string[]>{
   variants_index:[
    `CREATE INDEX ON ${V}(country,md5(inn_key)) WHERE comparable`,
    `CREATE INDEX ON ${V}(country,name_norm text_pattern_ops)`,
-   `DROP TABLE IF EXISTS ${T}`,
+   `DROP TABLE IF EXISTS ${T} CASCADE`,
    `CREATE TABLE ${T} AS SELECT DISTINCT pv.country, pv.variant_id, t.term_norm FROM ${PV} pv JOIN ${L} l USING(country,presentation_id) CROSS JOIN LATERAL (VALUES (${S}.norm(l.inn)),(${S}.norm(l.substance_source))) t(term_norm) WHERE t.term_norm<>''`,
    `INSERT INTO ${T} SELECT DISTINCT pv.country, pv.variant_id, ${S}.norm(x) FROM ${PV} pv JOIN ${P} p USING(country,presentation_id), unnest(string_to_array(p.substance_text,'/')) x WHERE p.substance_text IS NOT NULL AND p.category='homeopathic' AND ${S}.norm(x) NOT IN ('','n d')`,
    `CREATE INDEX ON ${T}(country,term_norm text_pattern_ops)`,
-   `DROP TABLE IF EXISTS ${S}.vname_${b}`,
+   `DROP TABLE IF EXISTS ${S}.vname_${b} CASCADE`,
    `CREATE TABLE ${S}.vname_${b} AS SELECT v.country, v.variant_id, left(array_to_string(w.a[i:],' '),60) AS suffix FROM ${V} v CROSS JOIN LATERAL (SELECT string_to_array(v.name_norm,' ') AS a) w CROSS JOIN LATERAL generate_subscripts(w.a,1) AS i WHERE i<=6 AND v.name_norm<>''`,
    `CREATE INDEX ON ${S}.vname_${b}(country,suffix text_pattern_ops)`,
    `ANALYZE ${S}.vname_${b}`,
@@ -417,13 +422,23 @@ function variantSteps(b:string):Record<string,string[]>{
       LEFT JOIN ${S}.category_map m ON m.source_system='GB-dmd' AND m.source_term=t.description
       WHERE v.country='GB' AND v.variant_id='GB:'||l.amp`,
   ],
+  // Set the UK category on a rebuilt variant table from the stored licensing codes (fast; no scan of the raw records).
+  uk_category_set:[
+   `ALTER TABLE ${V} ADD COLUMN IF NOT EXISTS category_source text`,
+   `UPDATE ${V} v SET category_source=coalesce(t.description,'not stated'), category=coalesce(m.category,'not stated')
+      FROM ${S}.uk_lic_${b} l
+      LEFT JOIN (SELECT o.payload->>'code' AS code, trim(o.payload->>'description') AS description FROM ${C}.dmd_versioned_record tv JOIN ${C}.dmd_record_object o USING(object_sha256)
+                 WHERE tv.release_sha256=(SELECT sources->'gb'->>'release_sha256' FROM ${S}.build_log WHERE build_id='${b}') AND tv.record_kind='terminology' AND o.payload->>'domain'='LICENSING_AUTHORITY') t ON t.code=l.code
+      LEFT JOIN ${S}.category_map m ON m.source_system='GB-dmd' AND m.source_term=t.description
+      WHERE v.country='GB' AND v.variant_id='GB:'||l.amp`,
+  ],
   // Re-apply the category map to the stored NHS wording (light; no scan of the raw records).
   uk_category_apply:[
    `INSERT INTO ${S}.category_map VALUES ('GB-dmd','Traditional Herbal Medicines','human medicine') ON CONFLICT DO NOTHING`,
    `UPDATE ${V} v SET category=m.category FROM ${S}.category_map m WHERE v.country='GB' AND m.source_system='GB-dmd' AND m.source_term=v.category_source AND v.category IS DISTINCT FROM m.category`,
   ],
   name_index:[
-   `DROP TABLE IF EXISTS ${S}.vname_${b}`,
+   `DROP TABLE IF EXISTS ${S}.vname_${b} CASCADE`,
    `CREATE TABLE ${S}.vname_${b} AS SELECT v.country, v.variant_id, left(array_to_string(w.a[i:],' '),60) AS suffix FROM ${V} v CROSS JOIN LATERAL (SELECT string_to_array(v.name_norm,' ') AS a) w CROSS JOIN LATERAL generate_subscripts(w.a,1) AS i WHERE i<=6 AND v.name_norm<>''`,
    `CREATE INDEX ON ${S}.vname_${b}(country,suffix text_pattern_ops)`,
    `ANALYZE ${S}.vname_${b}`,
@@ -459,20 +474,28 @@ function variantSteps(b:string):Record<string,string[]>{
      c AS (SELECT c.*,
         array_remove(ARRAY[
           CASE WHEN NOT (s.pairing_stated AND c.pairing_stated) AND NOT s.amounts_all_equal THEN 'pairing of amounts to substances not stated by the '||CASE WHEN NOT c.pairing_stated THEN c.country ELSE s.country END||' source' END,
-          CASE WHEN s.basis_stated AND c.basis_stated THEN CASE WHEN s.entity_key<>c.entity_key THEN 'the two sources express the amount on different bases (salt or base)' END
-               WHEN s.basis_stated THEN CASE WHEN c.named_key<>s.entity_key THEN 'salt or base not stated by the '||c.country||' source' END
-               WHEN c.basis_stated THEN CASE WHEN s.named_key<>c.entity_key THEN 'salt or base not stated by the '||s.country||' source' END
-               ELSE CASE WHEN s.named_key<>c.named_key THEN 'salt or base not stated by either source, and the salts named differ' END END,
-          CASE WHEN c.release<>s.release THEN 'release wording differs: '||s.release||' and '||c.release END
+          CASE WHEN s.named_key=c.named_key THEN NULL
+               WHEN s.basis_stated AND c.named_key=s.entity_key THEN NULL
+               WHEN c.basis_stated AND s.named_key=c.entity_key THEN NULL
+               WHEN s.basis_stated AND c.basis_stated AND s.entity_key=c.entity_key THEN 'a different salt is named by each source; both amounts refer to the same base'
+               WHEN s.basis_stated AND c.basis_stated THEN 'the two sources express the amount on different bases (salt or base)'
+               ELSE 'the salts named differ, and '||CASE WHEN NOT s.basis_stated AND NOT c.basis_stated THEN 'neither source states' WHEN NOT c.basis_stated THEN 'the '||c.country||' source does not state' ELSE 'the '||s.country||' source does not state' END||' whether the amount is of the salt or the base' END,
+          CASE WHEN c.release<>s.release THEN 'release wording differs: '||s.release||' and '||c.release END,
+          CASE WHEN coalesce(s.unit_words,'')<>coalesce(c.unit_words,'') THEN 'the unit is named differently by the two sources (unit and IU)' END,
+          CASE WHEN c.amount_key<>s.amount_key THEN 'one source gives the strength as a percentage; compared on the basis 1% = 10 mg per gram or per ml' END,
+          CASE WHEN c.form_std<>s.form_std THEN 'the form as supplied differs ('||s.form_source||' and '||c.form_source||'): one is supplied to be made up before use' END,
+          CASE WHEN s.strength_pattern='amount stated later in the description' THEN 'strength read from the end of the pack description in the '||s.country||' source' WHEN c.strength_pattern='amount stated later in the description' THEN 'strength read from the end of the pack description in the '||c.country||' source' END
         ],NULL) AS partial_diffs,
         array_remove(ARRAY[
           CASE WHEN cardinality(s.routes)=0 AND cardinality(c.routes)=0 THEN 'route not stated by either source' WHEN cardinality(c.routes)=0 THEN 'route not stated by the '||c.country||' source' WHEN cardinality(s.routes)=0 THEN 'route not stated by the '||s.country||' source' END,
-          CASE WHEN s.basis_stated AND c.basis_stated AND s.entity_key=c.entity_key AND s.named_key<>c.named_key THEN 'a different salt is named; the amounts refer to the same base' END
+          CASE WHEN s.named_key=c.named_key AND s.named_key ~ '\\|[^;]' AND NOT (s.basis_stated AND c.basis_stated) THEN 'same salt named by both; '||CASE WHEN NOT s.basis_stated AND NOT c.basis_stated THEN 'neither source states' WHEN NOT c.basis_stated THEN 'the '||c.country||' source does not state' ELSE 'the '||s.country||' source does not state' END||' whether the amount is of the salt or the base' END
         ],NULL) AS notes
        FROM ${S}.current_variant c, s
        WHERE c.country=upper(p_destination_country) AND c.comparable AND c.variant_id<>s.variant_id
-        AND md5(c.inn_key)=md5(s.inn_key) AND c.inn_key=s.inn_key AND c.form_std=s.form_std AND c.amount_key=s.amount_key
-        AND (NOT (s.pairing_stated AND c.pairing_stated) OR c.full_key=s.full_key)
+        AND md5(c.inn_key)=md5(s.inn_key) AND c.inn_key=s.inn_key
+        AND (c.form_std=s.form_std OR c.made_up_as=s.form_std OR s.made_up_as=c.form_std)
+        AND (c.amount_key=s.amount_key OR (s.n_ing=1 AND (c.amount_key IN (s.alt_key_w,s.alt_key_v) OR s.amount_key IN (c.alt_key_w,c.alt_key_v))))
+        AND (NOT (s.pairing_stated AND c.pairing_stated) OR c.full_key=s.full_key OR c.amount_key<>s.amount_key)
         AND (c.release=s.release OR (c.release IN ('prolonged','modified','delayed') AND s.release IN ('prolonged','modified','delayed')))
         AND NOT (cardinality(s.routes)>0 AND cardinality(c.routes)>0 AND NOT (s.routes && c.routes))
         AND (p_categories IS NULL OR c.category=ANY(p_categories)) AND (p_include_homeopathic OR c.homeopathic<>'yes')),
@@ -510,6 +533,12 @@ function tests2(b:string):Record<string,string>{
   category_filter:`SELECT (SELECT count(*) FROM ${S}.v1_variants('IT','rosuvastatina',ARRAY['veterinary medicine']))::int AS veterinary_rows, (SELECT count(*) FROM ${S}.v1_variants('IT','rosuvastatina',ARRAY['human medicine']))::int AS human_rows`,
   homeopathic:`SELECT brand_name, category, homeopathic, comparable, not_comparable_reason FROM ${S}.v1_variants('IT','arnica') LIMIT 3`,
   short_name:`SELECT count(*)::int AS rows_for_two_letters FROM ${S}.v1_variants('GB','pa')`,
+  rule_counts:`SELECT country, count(*) FILTER (WHERE comparable)::int AS comparable, count(*) FILTER (WHERE strength_pattern='amount stated later in the description')::int AS strength_read_later, count(*) FILTER (WHERE made_up_as IS NOT NULL)::int AS supplied_to_be_made_up, count(*) FILTER (WHERE alt_key_w IS NOT NULL)::int AS percentage_strengths, count(*) FILTER (WHERE unit_words IS NOT NULL)::int AS dosed_in_units FROM ${V} GROUP BY 1 ORDER BY 1`,
+  insulin_gb_to_it:`WITH s AS (SELECT variant_id, brand_name FROM ${V} WHERE country='GB' AND comparable AND unit_words='unit' AND inn_key LIKE 'insulin%' ORDER BY variant_id LIMIT 1) SELECT s.brand_name AS source, e.brand_name, e.match, e.differences FROM s LEFT JOIN LATERAL ${S}.v1_equivalents(s.variant_id,'IT') e ON true LIMIT 4`,
+  percent_it_to_gb:`WITH s AS (SELECT variant_id, brand_name, form_source FROM ${V} WHERE country='IT' AND comparable AND alt_key_w IS NOT NULL AND form_std='cream' ORDER BY variant_id LIMIT 1) SELECT s.brand_name AS source, s.form_source, e.brand_name, e.match, e.differences FROM s LEFT JOIN LATERAL ${S}.v1_equivalents(s.variant_id,'GB') e ON true LIMIT 3`,
+  made_up_gb_to_it:`WITH s AS (SELECT variant_id FROM ${V} WHERE variant_id='GB:19876911000001100') SELECT e.brand_name, e.form_source, e.match, e.differences FROM s LEFT JOIN LATERAL ${S}.v1_equivalents(s.variant_id,'IT') e ON true LIMIT 4`,
+  later_strength_example:`SELECT v.brand_name, v.packs->0->>'description' AS description, v.ingredients->0->>'amount' AS amount, v.ingredients->0->>'unit' AS unit FROM ${V} v WHERE v.country='IT' AND v.strength_pattern='amount stated later in the description' ORDER BY md5(v.variant_id) LIMIT 8`,
+  crestor20_summary_again:`WITH s AS (SELECT variant_id FROM ${S}.v1_variants('GB','crestor') WHERE brand_name ILIKE '%20mg%' LIMIT 1) SELECT e.match, count(*)::int AS n, count(*) FILTER (WHERE e.ingredients->0->>'amount'<>'20')::int AS not_20mg, (array_agg(e.differences))[1] AS example_differences FROM s, ${S}.v1_equivalents(s.variant_id,'IT') e GROUP BY 1`,
   coamoxiclav_keys:`SELECT variant_id, brand_name, form_source, form_std, release, inn_key, amount_key, pairing_stated, comparable, not_comparable_reason FROM ${V} WHERE variant_id='GB:19876911000001100' OR (country='IT' AND variant_id LIKE 'IT:037165:%') LIMIT 8`,
   speed_brand:`SELECT count(*)::int AS n FROM ${S}.v1_variants('GB','crestor')`,
   speed_ingredient:`SELECT count(*)::int AS n FROM ${S}.v1_variants('GB','paracetamol')`,
