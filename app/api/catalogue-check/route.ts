@@ -143,6 +143,24 @@ export async function GET(req:Request){
   const shape=(v?:string)=>{const t=(v||'').trim().replace(/^['"]|['"]$/g,'');return {present:!!t,starts_with_postgres_url:/^postgres(ql)?:\/\//.test(t),looks_like_password_only:/^pscale_pw_/.test(t),contains_at_sign:t.includes('@'),url_found_inside:/postgres(ql)?:\/\//.test(t),looks_like_user_password_host:/^[^\s:@\/]+:[^\s@]+@[^\s\/]+/.test(t),has_port:/:\d{4,5}(\/|$|\?)/.test(t),has_spaces_or_line_breaks:/\s/.test(t)};};
   return NextResponse.json({catalogue:shape(process.env.MEDICEA_CATALOGUE_DATABASE_URL),search:shape(process.env.MEDICEA_SEARCH_LAYER_DATABASE_URL)});
  }
+ if(name==='country'){ // read-only first look at one loaded country (market code as two capital letters)
+  const m=(new URL(req.url).searchParams.get('market')||'').toUpperCase();
+  if(!/^[A-Z]{2}$/.test(m))return NextResponse.json({error:'market must be two letters'},{status:400});
+  const SN=`(SELECT snapshot_id FROM medicine_catalogue.source_snapshot WHERE market_code='${m}')`;
+  const list:Record<string,string>={
+   tables:`SELECT table_name, string_agg(column_name,', ' ORDER BY ordinal_position) AS columns FROM information_schema.columns WHERE table_schema='medicine_catalogue' AND table_name NOT LIKE 'dmd%' GROUP BY 1 ORDER BY 1`,
+   snapshots:`SELECT snapshot_id, dataset, source_effective_date::text, retrieved_at::text, import_verified FROM medicine_catalogue.source_snapshot WHERE market_code='${m}' ORDER BY retrieved_at`,
+   products:`SELECT snapshot_id, count(*)::int AS n FROM medicine_catalogue.product WHERE snapshot_id IN ${SN} GROUP BY 1`,
+   packs:`SELECT snapshot_id, count(*)::int AS n FROM medicine_catalogue.pack WHERE snapshot_id IN ${SN} GROUP BY 1`,
+   composition:`SELECT snapshot_id, count(*)::int AS n FROM medicine_catalogue.composition WHERE snapshot_id IN ${SN} GROUP BY 1`,
+   product_sample:`SELECT left(to_jsonb(x)::text,1300) AS row FROM medicine_catalogue.product x WHERE snapshot_id IN ${SN} ORDER BY md5(product_key) LIMIT 2`,
+   pack_sample:`SELECT left(to_jsonb(x)::text,1300) AS row FROM medicine_catalogue.pack x WHERE snapshot_id IN ${SN} ORDER BY md5(pack_key) LIMIT 2`,
+   composition_sample:`SELECT left(to_jsonb(x)::text,900) AS row FROM medicine_catalogue.composition x WHERE snapshot_id IN ${SN} LIMIT 3`,
+  };
+  const d=await db(),out:Record<string,any>={};
+  for(const [k,sql] of Object.entries(list)){try{out[k]=await d.$transaction(async(tx:any)=>{await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY');await tx.$executeRawUnsafe(`SET LOCAL statement_timeout='40s'`);return tx.$queryRawUnsafe(sql);},{timeout:45000,maxWait:8000});}catch(e:any){out[k]={error:String(e?.message||e).slice(-200)};}}
+  return new NextResponse(JSON.stringify({market:m,out},(_k,v)=>typeof v==='bigint'?v.toString():v),{headers:{'content-type':'application/json'}});
+ }
  const sqls=CHECKS[name];
  if(!sqls)return NextResponse.json({checks:Object.keys(CHECKS)});
  const started=Date.now();
