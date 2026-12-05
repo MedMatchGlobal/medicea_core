@@ -129,6 +129,10 @@ const CHECKS:Record<string,string[]>={
   `SELECT o.payload->>'record_tag' AS tag, o.payload->>'source_file' AS file, count(*)::int AS n FROM medicine_catalogue.dmd_versioned_record v JOIN medicine_catalogue.dmd_record_object o USING(object_sha256) WHERE v.release_sha256=${HEAD} AND v.record_kind='source_record' GROUP BY 1,2 ORDER BY 3 DESC LIMIT 40`,
   `SELECT lower(unit_source) AS unit, lower(per_unit_source) AS per_unit, count(*)::int AS n FROM medicea_search.ingredient_b1204a WHERE country='GB' GROUP BY 1,2 ORDER BY 3 DESC LIMIT 45`,
   `SELECT unit_source AS unit, per_unit_source AS per_unit, count(*)::int AS n FROM medicea_search.ingredient_b1204a WHERE country='IT' AND amount IS NOT NULL GROUP BY 1,2 ORDER BY 3 DESC LIMIT 25`],
+ units:[`SELECT lower(unit_source) AS unit, lower(per_unit_source) AS per_unit, count(*)::int AS n FROM medicea_search.ingredient_b1204a WHERE country='GB' GROUP BY 1,2 ORDER BY 3 DESC LIMIT 40`,
+  `SELECT unit_source AS unit, per_unit_source AS per_unit, count(*)::int AS n FROM medicea_search.ingredient_b1204a WHERE country='IT' AND amount IS NOT NULL GROUP BY 1,2 ORDER BY 3 DESC LIMIT 20`],
+ rawsample:[`SELECT v.record_key, left(o.payload::text,700) AS payload FROM medicine_catalogue.dmd_versioned_record v JOIN medicine_catalogue.dmd_record_object o USING(object_sha256) WHERE v.release_sha256=${HEAD} AND v.record_kind='source_record' AND v.record_key LIKE '%AMP%' LIMIT 3`,
+  `SELECT v.record_key, left(o.payload::text,300) AS payload FROM medicine_catalogue.dmd_versioned_record v JOIN medicine_catalogue.dmd_record_object o USING(object_sha256) WHERE v.release_sha256=${HEAD} AND v.record_kind='source_record' LIMIT 3`],
  size:[`SELECT pg_size_pretty(pg_database_size(current_database())) AS database_size`],
 };
 
