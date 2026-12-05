@@ -60,7 +60,7 @@ import SpecialtyPicker from './components/SpecialtyPicker';
 import SymptomTriage from './components/SymptomTriage';
 import {useMembershipPreview,useAccountHref} from './components/MembershipAccess';
 import MembershipFooter from './components/MembershipFooter';
-import {SITE_FEATURES,COVERED_COUNTRIES,modeVisible} from './lib/site-features';
+import {SITE_FEATURES,DATABASE_COUNTRIES,modeVisible} from './lib/site-features';
 import {coreSiteCopy} from './i18n/core-site';
 import {legalCore} from './i18n/legal-core';
 import {useMembershipCopy} from './i18n/membership';
@@ -567,11 +567,6 @@ function Home({ petMode = false, originVariantSelectionEnabled=false }: { petMod
   const [screen, setScreen] = useState<'search' | 'tools' | 'care' | 'results'>('search');
   const [activeSection, setActiveSection] = useState<'search' | 'tools' | 'care'>('search');
   const [pharmacistHint,setPharmacistHint]=useState(false);
-  // Medicine searches run only between covered countries; a remembered or restored country outside them is cleared.
-  useEffect(()=>{if(petMode)return;
-    if(originCode&&!COVERED_COUNTRIES.includes(originCode))setOriginCode('');
-    if(targetCode&&!COVERED_COUNTRIES.includes(targetCode))setTargetCode('');
-  },[petMode,originCode,targetCode]);
   const [searched, setSearched] = useState(false);
   const searchVersion = useRef(0);
   const [searchFailed, setSearchFailed] = useState(false);
@@ -1275,7 +1270,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
           {mode !== 'condition' && !isCareMode(mode) && (
             <div>
               <div style={{ fontWeight: 600, marginBottom: 4 }}>{F(ui, 'phHome', 'Please select your Home Country')}</div>
-              <CountryPicker rememberHome allowed={petMode?undefined:COVERED_COUNTRIES} label={F(ui, 'phHome', 'Home country')} value={originCode} onChange={setOriginCode} searchLabel={F(ui, 'searchCountry', 'Search countries')} regionLabel={F(ui, 'allRegions', 'All continents')} emptyLabel={F(ui, 'noCountries', 'No countries found')} />
+              <CountryPicker rememberHome label={F(ui, 'phHome', 'Home country')} value={originCode} onChange={setOriginCode} searchLabel={F(ui, 'searchCountry', 'Search countries')} regionLabel={F(ui, 'allRegions', 'All continents')} emptyLabel={F(ui, 'noCountries', 'No countries found')} />
             </div>
           )}
 
@@ -1283,7 +1278,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
           {(mode === 'international' || mode === 'condition' || mode === 'pets') && (
             <div>
               <div style={{ fontWeight: 600, marginBottom: 4 }}>{F(ui, 'phTarget', 'Please select the Country to search')}</div>
-              <CountryPicker allowed={petMode?undefined:COVERED_COUNTRIES} label={F(ui, 'phTarget', 'Destination country')} value={targetCode} onChange={setTargetCode} searchLabel={F(ui, 'searchCountry', 'Search countries')} regionLabel={F(ui, 'allRegions', 'All continents')} emptyLabel={F(ui, 'noCountries', 'No countries found')} />
+              <CountryPicker label={F(ui, 'phTarget', 'Destination country')} value={targetCode} onChange={setTargetCode} searchLabel={F(ui, 'searchCountry', 'Search countries')} regionLabel={F(ui, 'allRegions', 'All continents')} emptyLabel={F(ui, 'noCountries', 'No countries found')} />
             </div>
           )}
 
@@ -1428,7 +1423,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
         </div>
       )}
       {SITE_FEATURES.coreLegal&&!petMode&&!isCareMode(mode)&&<p className="search-note"><a href="/terms" style={{color:'inherit'}}>{legal.accept}</a></p>}
-      {!petMode&&!isCareMode(mode)&&<p className="search-note coverage-note">{core.coveredToday.replace('{countries}',COVERED_COUNTRIES.join(', '))}</p>}
+      {!petMode&&!isCareMode(mode)&&<p className="search-note coverage-note">{DATABASE_COUNTRIES.length>0&&core.inDatabase.replace('{countries}',DATABASE_COUNTRIES.join(', '))+' '}{core.webSearched}</p>}
       {SITE_FEATURES.triage && mode === 'triage' && <SymptomTriage />}
       </section>
       {!petMode && screen==='search' && !isCareMode(mode) && <section className="how-it-works" aria-labelledby="how-title">
@@ -1629,6 +1624,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
           {/* Matches list */}
           {Array.isArray(matches) && matches.length > 0 && (
             <div style={{ marginTop: 12 }}>
+              {!petMode&&!(DATABASE_COUNTRIES.includes(originCode)&&(mode!=='international'||DATABASE_COUNTRIES.includes(targetCode)))&&<p className="search-note" role="note"><strong>{core.webResult}</strong></p>}
               {mode==='international'&&<p>Matching candidates for pharmacist confirmation. Excipients are compared separately and do not determine inclusion.</p>}
               {matches.map((m: any, idx: number) => {
                 const medname = m?.medicine_name ?? m?.Medicine_name ?? `Medicine ${idx + 1}`;
