@@ -59,15 +59,17 @@ function clean(kind:string,o:any):any|null{
  if(kind==='legal'){const legal=low(o.legal);return legal&&LEGAL.includes(legal)?{legal,sure}:null;}
  return null;
 }
-const KEY:Record<string,(x:any)=>string>={substance:x=>`${x.inn}|${x.salt||''}`,form:x=>`${x.form}|${x.release}|${x.route||''}`,route:x=>x.route,legal:x=>x.legal};
+// Spelling variants of the same word are made identical before answers are compared (no meaning is changed).
+const spell=(v:string|null)=>v?v.replace(/sulph/g,'sulf').replace(/\b(me|be|to|e|cam|nap|ed|i)sylate\b/g,'$1silate').replace(/\bhcl\b/g,'hydrochloride').replace(/\s+/g,' ').trim():v;
+const KEY:Record<string,(x:any)=>string>={substance:x=>`${spell(x.inn)}|${spell(x.salt)||''}`,form:x=>`${x.form}|${x.release}|${x.route||''}`,route:x=>x.route,legal:x=>x.legal};
 
-async function askHaiku(kind:string,pass:'a'|'b',terms:string[]):Promise<{results:(any|null)[];input:number;output:number}>{
+async function askHaiku(kind:string,pass:'a'|'b',terms:string[],model=MODEL):Promise<{results:(any|null)[];input:number;output:number}>{
  const key=process.env.ANTHROPIC_API_KEY?.trim();if(!key)throw Error('ANTHROPIC_API_KEY missing');
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),90_000);
  try{
   const response=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',cache:'no-store',signal:controller.signal,
    headers:{'Content-Type':'application/json','Authorization':'Bearer '+key,'anthropic-version':'2023-06-01'},
-   body:JSON.stringify({model:MODEL,max_tokens:8000,system:PROMPTS[kind][pass],messages:[{role:'user',content:JSON.stringify(terms.map((t,i)=>({n:i+1,term:t})))}]})});
+   body:JSON.stringify({model,max_tokens:8000,system:PROMPTS[kind][pass],messages:[{role:'user',content:JSON.stringify(terms.map((t,i)=>({n:i+1,term:t})))}]})});
   const payload:any=await response.json();
   if(!response.ok)throw Error('HAIKU_HTTP_'+response.status+' '+String(payload?.error?.type||''));
   const text=(payload.content||[]).filter((c:any)=>c.type==='text').map((c:any)=>c.text).join('');
@@ -146,7 +148,64 @@ export async function GET(req:Request){
    const rows=await d.$queryRawUnsafe(`SELECT source_term,std,pass_a,pass_b,state FROM ${V} WHERE kind=$1 AND source_system=$2 AND state LIKE $3 ORDER BY md5(source_term) LIMIT ${n}`,kind,system,state+'%');
    return json({step,kind,system,rows});
   }
-  return json({steps:['init','run','settle','status','sample']});
+
+  if(step==='adjudicate'){
+   // Third, independent answer from a stronger model, ONLY for terms still in review. It is not shown the earlier answers.
+   const model=q.get('model')==='sonnet'?'claude-sonnet-5-5':'claude-opus-5-5';
+   await d.$executeRawUnsafe(`ALTER TABLE ${V} ADD COLUMN IF NOT EXISTS pass_c jsonb, ADD COLUMN IF NOT EXISTS tries_c int NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS model_c text`);
+   const rows:any[]=await d.$queryRawUnsafe(`SELECT kind,source_system,source_term FROM ${V} WHERE state LIKE 'review%' AND pass_c IS NULL AND tries_c<2 ORDER BY kind,source_system,md5('c'||source_term)`);
+   const groups=new Map<string,string[]>();for(const r of rows){const k=r.kind+'\u0001'+r.source_system;(groups.get(k)||groups.set(k,[]).get(k)!).push(r.source_term);}
+   const todo:{kind:string;system:string;terms:string[]}[]=[];
+   for(const [k,terms] of groups){const [kind,system]=k.split('\u0001');for(let i=0;i<terms.length;i+=30)todo.push({kind,system,terms:terms.slice(i,i+30)});}
+   const totals={calls:0,terms:0,input:0,output:0,failed_batches:0,first_error:''};let next=0;
+   const worker=async()=>{while(next<todo.length&&Date.now()-started<200_000){const job=todo[next++];
+    try{const r=await askHaiku(job.kind,'a',job.terms,model);totals.calls++;totals.terms+=job.terms.length;totals.input+=r.input;totals.output+=r.output;
+     await d.$executeRawUnsafe(`UPDATE ${V} v SET pass_c=x.r, model_c=$4, tries_c=v.tries_c+1, updated_at=now() FROM jsonb_to_recordset($1::jsonb) AS x(t text, r jsonb) WHERE v.kind=$2 AND v.source_system=$3 AND v.source_term=x.t`,JSON.stringify(job.terms.map((t,i)=>({t,r:r.results[i]}))),job.kind,job.system,model);
+     await d.$executeRawUnsafe(`INSERT INTO ${U}(model,kind,pass,terms,input_tokens,output_tokens) VALUES($1,$2,'c',$3,$4,$5)`,model,job.kind,job.terms.length,r.input,r.output);
+    }catch(e:any){totals.failed_batches++;if(!totals.first_error)totals.first_error=String(e?.message||e).slice(0,120);
+     await d.$executeRawUnsafe(`UPDATE ${V} v SET tries_c=v.tries_c+1 FROM jsonb_to_recordset($1::jsonb) AS x(t text) WHERE v.kind=$2 AND v.source_system=$3 AND v.source_term=x.t`,JSON.stringify(job.terms.map(t=>({t}))),job.kind,job.system).catch(()=>{});}
+   }};
+   await Promise.all(Array.from({length:6},worker));
+   const left:any[]=await d.$queryRawUnsafe(`SELECT count(*)::int AS left FROM ${V} WHERE state LIKE 'review%' AND pass_c IS NULL AND tries_c<2`);
+   return json({step,model,ms:Date.now()-started,batches_planned:todo.length,...totals,left:left[0].left});
+  }
+  if(step==='settle2'){
+   // Final comparison in code. Confirmed when the two Haiku passes agree, or when the stronger model's independent
+   // answer agrees with one of them. Anything else stays in review and is never used for matching.
+   const rows:any[]=await d.$queryRawUnsafe(`SELECT kind,source_system,source_term,pass_a,pass_b,pass_c FROM ${V} WHERE state<>'reviewed'`);
+   const P=(v:any)=>typeof v==='string'?JSON.parse(v):v;
+   const out=rows.map(r=>{const a=P(r.pass_a),bb=P(r.pass_b),c=P(r.pass_c),key=KEY[r.kind];
+    let pick:any=null,how='';
+    if(a&&bb&&a.sure!==false&&bb.sure!==false&&key(a)===key(bb)){pick=a;how='confirmed';}
+    else if(c&&c.sure!==false&&((a&&key(a)===key(c))||(bb&&key(bb)===key(c)))){pick=c;how='confirmed (third answer agreed)';}
+    const std=pick?(r.kind==='substance'?{inn:spell(pick.inn),salt:spell(pick.salt),kind:pick.kind}:r.kind==='form'?{form:pick.form,release:pick.release,route:pick.route}:r.kind==='route'?{route:pick.route}:{legal:pick.legal}):null;
+    const why=pick?how:(c?(c.sure===false?'review: stronger model also unsure':'review: three different answers'):'review: no third answer');
+    return {k:r.kind,s:r.source_system,t:r.source_term,std,state:why};});
+   for(let i=0;i<out.length;i+=3000)await d.$executeRawUnsafe(`UPDATE ${V} v SET std=x.std, state=x.state, updated_at=now() FROM jsonb_to_recordset($1::jsonb) AS x(k text,s text,t text,std jsonb,state text) WHERE v.kind=x.k AND v.source_system=x.s AND v.source_term=x.t`,JSON.stringify(out.slice(i,i+3000)));
+   return json({step,ms:Date.now()-started,settled:out.length});
+  }
+  if(step==='crosscheck'){
+   // Official check: where the NHS itself names the base substance of an ingredient, the mapping must agree with it.
+   if(!/^[a-z0-9]{3,12}$/.test(b))return json({error:'build id needed'},400);
+   const I=`${S}.ingredient_${b}`,P2=`${S}.presentation_${b}`;
+   const pairs=`(SELECT DISTINCT substance_source s, basis_substance_source bs FROM ${I} WHERE country='GB' AND basis_substance_source IS NOT NULL)`;
+   const join=`FROM ${pairs} p LEFT JOIN ${V} vs ON vs.kind='substance' AND vs.source_system='GB-dmd' AND vs.source_term=p.s LEFT JOIN ${V} vb ON vb.kind='substance' AND vb.source_system='GB-dmd' AND vb.source_term=p.bs`;
+   const summary=await d.$queryRawUnsafe(`SELECT count(*)::int AS official_pairs, count(*) FILTER (WHERE vs.state LIKE 'confirmed%' AND vb.state LIKE 'confirmed%')::int AS both_mapped, count(*) FILTER (WHERE vs.state LIKE 'confirmed%' AND vb.state LIKE 'confirmed%' AND vs.std->>'inn'=vb.std->>'inn')::int AS mapping_agrees_with_nhs ${join}`);
+   const disagree=await d.$queryRawUnsafe(`SELECT p.s AS ingredient, p.bs AS nhs_base, vs.std->>'inn' AS mapped_ingredient_to, vb.std->>'inn' AS mapped_base_to ${join} WHERE vs.state LIKE 'confirmed%' AND vb.state LIKE 'confirmed%' AND vs.std->>'inn'<>vb.std->>'inn' ORDER BY 1 LIMIT 40`);
+   const overlap=await d.$queryRawUnsafe(`SELECT count(*)::int AS italian_substances_confirmed, count(*) FILTER (WHERE EXISTS(SELECT 1 FROM ${V} g WHERE g.kind='substance' AND g.source_system='GB-dmd' AND g.state LIKE 'confirmed%' AND g.std->>'inn'=i.std->>'inn'))::int AS also_found_in_uk FROM ${V} i WHERE i.kind='substance' AND i.source_system='IT-AIFA' AND i.state LIKE 'confirmed%'`);
+   const impact=await d.$queryRawUnsafe(`SELECT v.source_system, v.kind, count(DISTINCT v.source_term)::int AS terms_in_review FROM ${V} v WHERE v.state LIKE 'review%' GROUP BY 1,2 ORDER BY 1,2`);
+   const itImpact=await d.$queryRawUnsafe(`SELECT count(*)::int AS ready_italian_packs, count(*) FILTER (WHERE EXISTS(SELECT 1 FROM unnest(string_to_array(p.substance_text,'/')) x JOIN ${V} v ON v.kind='substance' AND v.source_system='IT-AIFA' AND v.source_term=trim(x) WHERE v.state LIKE 'review%'))::int AS blocked_by_a_substance_in_review, count(*) FILTER (WHERE EXISTS(SELECT 1 FROM ${V} v WHERE v.kind='form' AND v.source_system='IT-AIFA' AND v.source_term=p.forms->0->>'text' AND v.state LIKE 'review%'))::int AS blocked_by_a_form_in_review FROM ${P2} p WHERE p.country='IT' AND p.readiness LIKE 'ready%'`);
+   return json({step,summary,disagree,overlap,impact,itImpact});
+  }
+  if(step==='owner_sample'){
+   // A fixed random sample of confirmed Italian mappings for the owner to read.
+   const subs=await d.$queryRawUnsafe(`SELECT source_term AS term, std->>'inn' AS inn, std->>'salt' AS salt FROM ${V} WHERE kind='substance' AND source_system='IT-AIFA' AND state LIKE 'confirmed%' ORDER BY md5('owner'||source_term) LIMIT 70`);
+   const forms=await d.$queryRawUnsafe(`SELECT source_term AS term, std->>'form' AS form, std->>'release' AS release, std->>'route' AS route FROM ${V} WHERE kind='form' AND source_system='IT-AIFA' AND state LIKE 'confirmed%' ORDER BY md5('owner'||source_term) LIMIT 30`);
+   const legal=await d.$queryRawUnsafe(`SELECT source_system, source_term AS term, std->>'legal' AS legal FROM ${V} WHERE kind='legal' ORDER BY 1,2`);
+   const fmt=(rows:any[],cols:string[])=>rows.map(r=>cols.map(c=>r[c]??'-').join(' | ')).join('\n');
+   return new NextResponse('SUBSTANCES\n'+fmt(subs as any[],['term','inn','salt'])+'\n\nFORMS\n'+fmt(forms as any[],['term','form','release','route'])+'\n\nLEGAL\n'+fmt(legal as any[],['source_system','term','legal']),{headers:{'content-type':'text/plain; charset=utf-8'}});
+  }
+  return json({steps:['init','run','settle','status','sample','adjudicate','settle2','crosscheck','owner_sample']});
  }catch(error:any){
   return json({step,ms:Date.now()-started,error:String(error?.message||error).replace(/\S*:\/\/\S+/g,'<url>').slice(-600)},500);
  }
