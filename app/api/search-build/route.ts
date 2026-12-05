@@ -273,7 +273,7 @@ function variantSteps(b:string):Record<string,string[]>{
      ('IT','IT-AIFA','AIFA, Anagrafica dei farmaci (confezioni e fornitura)','Creative Commons Attribution 4.0 (CC BY 4.0), as stated by AIFA for its open data','Fonte: Agenzia Italiana del Farmaco (AIFA), dati aperti, licenza CC BY 4.0.','human medicine',true,false,ARRAY['it'],'general reference (official language of the country); not taken from the medicines source','in preparation')
     ON CONFLICT (country) DO UPDATE SET source_system=EXCLUDED.source_system, source_name=EXCLUDED.source_name, source_licence=EXCLUDED.source_licence, attribution_text=EXCLUDED.attribution_text, default_category=EXCLUDED.default_category, marks_homeopathic=EXCLUDED.marks_homeopathic, variant_is_presentation=EXCLUDED.variant_is_presentation, pharmacist_languages=EXCLUDED.pharmacist_languages, pharmacist_languages_source=EXCLUDED.pharmacist_languages_source`,
    `CREATE OR REPLACE FUNCTION ${S}.norm(t text) RETURNS text LANGUAGE sql IMMUTABLE AS $f$ SELECT trim(regexp_replace(lower(translate(coalesce(t,''),'ÀÁÂÃÄÅàáâãäåÈÉÊËèéêëÌÍÎÏìíîïÒÓÔÕÖòóôõöÙÚÛÜùúûüÇçÑñ','AAAAAAaaaaaaEEEEeeeeIIIIiiiiOOOOOoooooUUUUuuuuCcNn')),'[^a-z0-9]+',' ','g')) $f$`,
-   `CREATE OR REPLACE FUNCTION ${S}.unit_kind(u text) RETURNS text LANGUAGE sql IMMUTABLE AS $f$ SELECT CASE WHEN u IS NULL THEN NULL WHEN (CASE lower(trim(u)) ${MASS} END) IS NOT NULL THEN 'mg' WHEN (CASE lower(trim(u)) ${VOL} END) IS NOT NULL THEN 'ml' ELSE lower(trim(u)) END $f$`,
+   `CREATE OR REPLACE FUNCTION ${S}.unit_kind(u text) RETURNS text LANGUAGE sql IMMUTABLE AS $f$ SELECT CASE WHEN u IS NULL THEN NULL WHEN (CASE lower(trim(u)) ${MASS} END) IS NOT NULL THEN 'mg' WHEN (CASE lower(trim(u)) ${VOL} END) IS NOT NULL THEN 'ml' WHEN lower(trim(u))='units' THEN 'unit' ELSE lower(trim(u)) END $f$`,
    `CREATE OR REPLACE FUNCTION ${S}.unit_factor(u text) RETURNS numeric LANGUAGE sql IMMUTABLE AS $f$ SELECT coalesce((CASE lower(trim(u)) ${MASS} END),(CASE lower(trim(u)) ${VOL} END),1)::numeric $f$`,
    `CREATE OR REPLACE FUNCTION ${S}.numtxt(n numeric) RETURNS text LANGUAGE sql IMMUTABLE AS $f$ SELECT CASE WHEN n IS NULL THEN NULL WHEN round(n,9)=trunc(n) THEN trunc(n)::text ELSE trim(trailing '0' FROM round(n,9)::text) END $f$`,
    `CREATE OR REPLACE FUNCTION ${S}.skey(amount numeric, unit text, per_amount numeric, per_unit text) RETURNS text LANGUAGE sql IMMUTABLE AS $f$ SELECT CASE WHEN amount IS NULL OR unit IS NULL THEN NULL ELSE ${S}.unit_kind(unit)||'/'||coalesce(${S}.unit_kind(per_unit),'')||':'||${S}.numtxt(amount*${S}.unit_factor(unit)/coalesce(nullif(coalesce(per_amount,1)*${S}.unit_factor(per_unit),0),1)) END $f$`,
@@ -388,6 +388,24 @@ function variantSteps(b:string):Record<string,string[]>{
    `ANALYZE ${V}`,
    `ANALYZE ${T}`,
   ],
+
+  // UK category: read from the NHS "licensing authority" of each product (raw record), not guessed.
+  uk_category:[
+   `CREATE TABLE IF NOT EXISTS ${S}.category_map(source_system text NOT NULL, source_term text NOT NULL, category text NOT NULL, PRIMARY KEY(source_system,source_term))`,
+   `INSERT INTO ${S}.category_map VALUES ('GB-dmd','Medicines - MHRA/EMA','human medicine'),('GB-dmd','Devices','medical device'),('GB-dmd','Traditional Herbal Medicines - MHRA','human medicine'),('GB-dmd','Unknown','not stated'),('GB-dmd','None','not stated') ON CONFLICT DO NOTHING`,
+   `DROP TABLE IF EXISTS ${S}.uk_lic_${b}`,
+   `CREATE TABLE ${S}.uk_lic_${b} AS SELECT o.payload->'fields'->>'APID' AS amp, o.payload->'fields'->>'LIC_AUTHCD' AS code
+      FROM ${C}.dmd_versioned_record v JOIN ${C}.dmd_record_object o USING(object_sha256)
+      WHERE v.release_sha256=(SELECT sources->'gb'->>'release_sha256' FROM ${S}.build_log WHERE build_id='${b}') AND v.record_kind='source_record' AND o.payload->>'xml_path'='ACTUAL_MEDICINAL_PRODUCTS/AMPS/AMP'`,
+   `CREATE INDEX ON ${S}.uk_lic_${b}(amp)`,
+   `ALTER TABLE ${V} ADD COLUMN IF NOT EXISTS category_source text`,
+   `UPDATE ${V} v SET category_source=coalesce(t.description,'not stated'), category=coalesce(m.category,'not stated')
+      FROM ${S}.uk_lic_${b} l
+      LEFT JOIN (SELECT o.payload->>'code' AS code, trim(o.payload->>'description') AS description FROM ${C}.dmd_versioned_record tv JOIN ${C}.dmd_record_object o USING(object_sha256)
+                 WHERE tv.release_sha256=(SELECT sources->'gb'->>'release_sha256' FROM ${S}.build_log WHERE build_id='${b}') AND tv.record_kind='terminology' AND o.payload->>'domain'='LICENSING_AUTHORITY') t ON t.code=l.code
+      LEFT JOIN ${S}.category_map m ON m.source_system='GB-dmd' AND m.source_term=t.description
+      WHERE v.country='GB' AND v.variant_id='GB:'||l.amp`,
+  ],
   // The website interface, version 1. Views point at this build; functions read the views.
   interface:[
    `CREATE OR REPLACE VIEW ${S}.current_variant AS SELECT * FROM ${V}`,
@@ -397,8 +415,11 @@ function variantSteps(b:string):Record<string,string[]>{
       comparable, not_comparable_reason, source_name, source_date, source_retrieved, source_licence, coalesce(amounts_unpaired,'[]'::jsonb) AS amounts_unpaired FROM ${S}.current_variant`,
    `CREATE OR REPLACE VIEW ${S}.v1_variants_result AS SELECT v.*, NULL::text AS matched_on, NULL::boolean AS truncated FROM ${S}.v1_variant v WHERE false`,
    `CREATE OR REPLACE VIEW ${S}.v1_equivalents_result AS SELECT v.*, NULL::text AS match, NULL::jsonb AS differences, NULL::boolean AS truncated FROM ${S}.v1_variant v WHERE false`,
+   `DROP FUNCTION IF EXISTS ${S}.v1_variants(text,text,text[])`,
+   `DROP FUNCTION IF EXISTS ${S}.v1_equivalents(text,text,text[])`,
+   `DROP FUNCTION IF EXISTS ${S}.v1_generics(text,text[])`,
    `CREATE OR REPLACE FUNCTION ${S}.v1_product(p_variant_id text) RETURNS SETOF ${S}.v1_variant LANGUAGE sql STABLE AS $f$ SELECT * FROM ${S}.v1_variant WHERE variant_id=p_variant_id $f$`,
-   `CREATE OR REPLACE FUNCTION ${S}.v1_variants(p_country text, p_typed_name text, p_categories text[] DEFAULT NULL) RETURNS SETOF ${S}.v1_variants_result LANGUAGE sql STABLE AS $f$
+   `CREATE OR REPLACE FUNCTION ${S}.v1_variants(p_country text, p_typed_name text, p_categories text[] DEFAULT NULL, p_include_homeopathic boolean DEFAULT true) RETURNS SETOF ${S}.v1_variants_result LANGUAGE sql STABLE AS $f$
      WITH q AS (SELECT ${S}.norm(p_typed_name) AS t, upper(p_country) AS c),
      hits AS (
        SELECT vt.variant_id, 0 AS ord FROM ${S}.current_vterm vt, q WHERE length(q.t)>=3 AND vt.country=q.c AND vt.term_norm LIKE q.t||'%'
@@ -406,11 +427,11 @@ function variantSteps(b:string):Record<string,string[]>{
        SELECT cv.variant_id, 1 FROM ${S}.current_variant cv, q WHERE length(q.t)>=3 AND cv.country=q.c AND (cv.name_norm LIKE q.t||'%' OR cv.name_norm LIKE '% '||q.t||'%')),
      best AS (SELECT variant_id, min(ord) AS ord FROM hits GROUP BY 1),
      rows AS (SELECT cv.variant_id, b.ord, cv.n_ing, cv.brand_name, count(*) OVER () AS total
-       FROM best b JOIN ${S}.current_variant cv USING(variant_id) WHERE p_categories IS NULL OR cv.category=ANY(p_categories)
+       FROM best b JOIN ${S}.current_variant cv USING(variant_id) WHERE (p_categories IS NULL OR cv.category=ANY(p_categories)) AND (p_include_homeopathic OR cv.homeopathic<>'yes')
        ORDER BY b.ord, (cv.n_ing<>1), cv.brand_name, cv.variant_id LIMIT 200)
      SELECT v.*, CASE r.ord WHEN 0 THEN 'ingredient' ELSE 'brand' END, (r.total>200)
      FROM rows r JOIN ${S}.v1_variant v USING(variant_id) ORDER BY r.ord, (r.n_ing<>1), r.brand_name, r.variant_id $f$`,
-   `CREATE OR REPLACE FUNCTION ${S}.v1_equivalents(p_variant_id text, p_destination_country text, p_categories text[] DEFAULT NULL) RETURNS SETOF ${S}.v1_equivalents_result LANGUAGE sql STABLE AS $f$
+   `CREATE OR REPLACE FUNCTION ${S}.v1_equivalents(p_variant_id text, p_destination_country text, p_categories text[] DEFAULT NULL, p_include_homeopathic boolean DEFAULT true) RETURNS SETOF ${S}.v1_equivalents_result LANGUAGE sql STABLE AS $f$
      WITH s AS (SELECT * FROM ${S}.current_variant WHERE variant_id=p_variant_id AND comparable),
      c AS (SELECT c.*,
         array_remove(ARRAY[
@@ -431,12 +452,12 @@ function variantSteps(b:string):Record<string,string[]>{
         AND (NOT (s.pairing_stated AND c.pairing_stated) OR c.full_key=s.full_key)
         AND (c.release=s.release OR (c.release IN ('prolonged','modified','delayed') AND s.release IN ('prolonged','modified','delayed')))
         AND NOT (cardinality(s.routes)>0 AND cardinality(c.routes)>0 AND NOT (s.routes && c.routes))
-        AND (p_categories IS NULL OR c.category=ANY(p_categories))),
+        AND (p_categories IS NULL OR c.category=ANY(p_categories)) AND (p_include_homeopathic OR c.homeopathic<>'yes')),
      rows AS (SELECT c.variant_id, c.legal_rank, c.brand_name, c.partial_diffs, c.notes, count(*) OVER () AS total FROM c ORDER BY c.legal_rank, cardinality(c.partial_diffs), c.brand_name, c.variant_id LIMIT 200)
      SELECT v.*, CASE WHEN cardinality(r.partial_diffs)=0 THEN 'full' ELSE 'partial' END, to_jsonb(r.partial_diffs||r.notes), (r.total>200)
      FROM rows r JOIN ${S}.v1_variant v USING(variant_id) ORDER BY r.legal_rank, cardinality(r.partial_diffs), r.brand_name, r.variant_id $f$`,
-   `CREATE OR REPLACE FUNCTION ${S}.v1_generics(p_variant_id text, p_categories text[] DEFAULT NULL) RETURNS SETOF ${S}.v1_equivalents_result LANGUAGE sql STABLE AS $f$
-     SELECT * FROM ${S}.v1_equivalents(p_variant_id,(SELECT country FROM ${S}.current_variant WHERE variant_id=p_variant_id),p_categories) $f$`,
+   `CREATE OR REPLACE FUNCTION ${S}.v1_generics(p_variant_id text, p_categories text[] DEFAULT NULL, p_include_homeopathic boolean DEFAULT true) RETURNS SETOF ${S}.v1_equivalents_result LANGUAGE sql STABLE AS $f$
+     SELECT * FROM ${S}.v1_equivalents(p_variant_id,(SELECT country FROM ${S}.current_variant WHERE variant_id=p_variant_id),p_categories,p_include_homeopathic) $f$`,
    `CREATE OR REPLACE FUNCTION ${S}.v1_countries() RETURNS TABLE(country text, status text, source_name text, source_date text, source_retrieved text, source_licence text, attribution_text text, categories_present text[], homeopathic_present boolean, variants bigint, variants_comparable bigint, pharmacist_languages text[], pharmacist_languages_source text, data_last_changed text) LANGUAGE sql STABLE AS $f$
      SELECT cs.country, cs.status, cs.source_name, max(v.source_date), max(v.source_retrieved), cs.source_licence, cs.attribution_text, array_agg(DISTINCT v.category), cs.marks_homeopathic, count(*), count(*) FILTER (WHERE v.comparable), cs.pharmacist_languages, cs.pharmacist_languages_source,
       (SELECT left(coalesce(finished_at,started_at)::text,10) FROM ${S}.build_log WHERE build_id='${b}')
@@ -461,6 +482,8 @@ function tests2(b:string):Record<string,string>{
   paracetamol_it_to_gb:`WITH s AS (SELECT variant_id, brand_name FROM ${S}.v1_variants('IT','tachipirina') WHERE form='tablet' AND ingredients->0->>'amount'='500' LIMIT 1) SELECT s.brand_name AS source, e.match, count(*)::int AS n, min(e.brand_name) AS example, (array_agg(e.differences))[1] AS example_differences, min(e.legal_status) AS a_legal_status FROM s LEFT JOIN LATERAL ${S}.v1_equivalents(s.variant_id,'GB') e ON true GROUP BY 1,2`,
   not_comparable_returns_nothing:`WITH s AS (SELECT variant_id FROM ${V} WHERE NOT comparable LIMIT 50) SELECT count(e.variant_id)::int AS rows_returned FROM s LEFT JOIN LATERAL ${S}.v1_equivalents(s.variant_id,'IT') e ON true`,
   symmetry:`WITH s AS (SELECT variant_id FROM ${V} WHERE country='GB' AND comparable ORDER BY md5(variant_id) LIMIT 150), pairs AS (SELECT s.variant_id AS a, e.variant_id AS b, e.match FROM s, ${S}.v1_equivalents(s.variant_id,'IT') e) SELECT count(*)::int AS pairs, count(*) FILTER (WHERE EXISTS(SELECT 1 FROM ${S}.v1_equivalents(p.b,'GB') r WHERE r.variant_id=p.a AND r.match=p.match))::int AS same_in_reverse FROM pairs p`,
+  gb_categories:`SELECT category, category_source, count(*)::int AS n FROM ${V} WHERE country='GB' GROUP BY 1,2 ORDER BY 3 DESC`,
+  homeopathic_switch:`SELECT (SELECT count(*) FROM ${S}.v1_variants('IT','arnica'))::int AS with_homeopathic, (SELECT count(*) FROM ${S}.v1_variants('IT','arnica',NULL,false))::int AS without_homeopathic`,
   category_filter:`SELECT (SELECT count(*) FROM ${S}.v1_variants('IT','rosuvastatina',ARRAY['veterinary medicine']))::int AS veterinary_rows, (SELECT count(*) FROM ${S}.v1_variants('IT','rosuvastatina',ARRAY['human medicine']))::int AS human_rows`,
   homeopathic:`SELECT brand_name, category, homeopathic, comparable, not_comparable_reason FROM ${S}.v1_variants('IT','arnica') LIMIT 3`,
   short_name:`SELECT count(*)::int AS rows_for_two_letters FROM ${S}.v1_variants('GB','pa')`,
