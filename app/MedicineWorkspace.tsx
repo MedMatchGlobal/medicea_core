@@ -1427,7 +1427,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
           <p className="search-note"><ShieldCheck size={17} />{(mode === 'pets' || mode === 'pet-generic') ? searchFeedback(lang).petNotice : isCareMode(mode) ? searchFeedback(lang).careNotice : F(ui, 'educationalNote', 'Medicine information is educational. Confirm suitability with a pharmacist.')}</p>
         </div>
       )}
-      {SITE_FEATURES.coreLegal&&!petMode&&!isCareMode(mode)&&<p className="search-note">{legal.accept} <a href="/terms">{F((t as any).ui, 'termsLink', 'Terms & Conditions')}</a></p>}
+      {SITE_FEATURES.coreLegal&&!petMode&&!isCareMode(mode)&&<p className="search-note"><a href="/terms" style={{color:'inherit'}}>{legal.accept}</a></p>}
       {!petMode&&!isCareMode(mode)&&<p className="search-note coverage-note">{core.coveredToday.replace('{countries}',COVERED_COUNTRIES.join(', '))}</p>}
       {SITE_FEATURES.triage && mode === 'triage' && <SymptomTriage />}
       </section>
@@ -1916,7 +1916,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
       <div style={{ textAlign: 'center', margin: '20px 0', color: '#6b7280', fontSize: '0.85rem' }}>
         {hydrated && visits !== null && <div>{F(ui, 'visitsLabel', 'Visits')}: {visits.toLocaleString()}</div>}
         <div style={{ marginTop: 6 }}>
-          © {new Date().getFullYear()} <strong><span className="brand1">medi</span><span className="brand2">céa</span>®</strong> by GES Consultancy Ltd. {F(t as any, 'footerAllRights', 'All rights reserved.')}
+          © {new Date().getFullYear()} <strong><span className="brand1">medi</span><span className="brand2">céa</span>®</strong> by G.E.S. Consultancy Limited. {F(t as any, 'footerAllRights', 'All rights reserved.')}
         </div>
         <div>
           {(!membershipEnabled||SITE_FEATURES.coreLegal)&&<a href="/terms" style={{ color: '#0b74de' }}>

@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import {conversationLanguages,conversationLanguageName} from '../lib/conversation-languages';
+import {conversationCopy,hasConversationCopy,PROFESSIONAL_KEYS,type ConversationCopy} from '../i18n/conversation';
 
 function LanguageOptions() {
   return <>{conversationLanguages.map(language=><option key={language.code} value={language.code}>{language.name}</option>)}</>;
@@ -9,8 +10,10 @@ function LanguageOptions() {
 export default function MedicineNextSteps({medicine,country,dosage,onFind,lang='en'}: {
   medicine:string;country:string;dosage:string;onFind:(service:'pharmacy'|'gp')=>void;lang?:string;
 }) {
+  // The patient's side is written in the app language; the professional's side in the conversation language.
+  const copy=conversationCopy(lang);
   const [recipient,setRecipient]=useState('pharmacist');
-  const [text,setText]=useState(`Hello, I would like to ask about ${medicine}${dosage ? ` (my entered dosage: ${dosage})` : ''}. Can you confirm the ingredients, strength and suitability, and whether a prescription is required?`);
+  const [text,setText]=useState(copy.defaultMessage.replace('{medicine}',medicine+(dosage?(lang==='en'?` (my entered dosage: ${dosage})`:` (${dosage})`):'')));
   const [patientLanguage,setPatientLanguage]=useState(conversationLanguageName(lang)?lang:'en');
   const [language,setLanguage]=useState('');
   const [translated,setTranslated]=useState('');
@@ -19,10 +22,23 @@ export default function MedicineNextSteps({medicine,country,dosage,onFind,lang='
   const [error,setError]=useState('');
   const [busy,setBusy]=useState<'patient'|'professional'|null>(null);
   const [facing,setFacing]=useState(false);
+  const [labels,setLabels]=useState<Record<string,ConversationCopy>>({});
   const dialog=useRef<HTMLDialogElement>(null);
   const request=useRef<AbortController|null>(null);
   useEffect(()=>()=>request.current?.abort(),[]);
   useEffect(()=>{if(facing)dialog.current?.showModal();else if(dialog.current?.open)dialog.current.close();},[facing]);
+  // Labels for a conversation language outside the app's own languages are translated once, when the view opens.
+  useEffect(()=>{
+    if(!facing||!language||hasConversationCopy(language)||labels[language])return;
+    const english=conversationCopy('en');let active=true;
+    fetch('/api/translate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:PROFESSIONAL_KEYS.map(key=>english[key]).join('\n'),target:conversationLanguageName(language)})})
+      .then(response=>response.ok?response.json():null).then(body=>{
+        const lines=typeof body?.result==='string'?body.result.split('\n').map((line:string)=>line.trim()).filter(Boolean):[];
+        if(!active||lines.length!==PROFESSIONAL_KEYS.length)return;   // anything unexpected: keep English labels
+        setLabels(current=>({...current,[language]:{...english,...Object.fromEntries(PROFESSIONAL_KEYS.map((key,index)=>[key,lines[index]]))}}));
+      }).catch(()=>{});
+    return()=>{active=false;};
+  },[facing,language,labels]);
   function resetLanguages() {setTranslated('');setTranslatedReply('');setError('');}
   async function translate(side:'patient'|'professional') {
     if(busy)return;
@@ -37,55 +53,56 @@ export default function MedicineNextSteps({medicine,country,dosage,onFind,lang='
       const body=await response.json();
       if(!response.ok || typeof body.result!=='string' || !body.result.trim()) throw new Error();
       if(side==='patient')setTranslated(body.result);else setTranslatedReply(body.result);
-    } catch {if(!controller.signal.aborted)setError('Translation is unavailable. Please retry.');}
+    } catch {if(!controller.signal.aborted)setError(copy.unavailable);}
     finally {if(request.current===controller){request.current=null;setBusy(null);}}
   }
-  const professional=recipient==='GP'?'GP':'pharmacist';
-  const note='AI translation: check medicine names, numbers and units with the professional. This conversation is not saved.';
-  return <section className="medicine-next-steps" aria-label={`Next steps for ${medicine}`}>
-    <h3>Next steps · {medicine}</h3>
-    <p>{country} · A candidate to discuss with a professional, not a confirmed interchangeable medicine.</p>
+  const pro=language?(hasConversationCopy(language)?conversationCopy(language):labels[language]||conversationCopy('en')):copy;
+  const role=(c:ConversationCopy)=>recipient==='GP'?c.doctor:c.pharmacist;
+  return <section className="medicine-next-steps" aria-label={`${copy.nextSteps} · ${medicine}`}>
+    <h3>{copy.nextSteps} · {medicine}</h3>
+    <p>{country} · {copy.candidate}</p>
     <div className="medicine-next-actions">
-      <button type="button" className="pill pill--blue" onClick={()=>onFind('pharmacy')}>1. Find a pharmacy</button>
-      <button type="button" className="clear-search" onClick={()=>onFind('gp')}>2. Find a GP</button>
+      <button type="button" className="pill pill--blue" onClick={()=>onFind('pharmacy')}>1. {copy.findPharmacy}</button>
+      <button type="button" className="clear-search" onClick={()=>onFind('gp')}>2. {copy.findDoctor}</button>
     </div>
-    <p className="search-note">Check stock with the pharmacy. If a prescription is required, consult a locally authorised clinician. Prescription status has not been verified here.</p>
+    <p className="search-note">{copy.stockNote}</p>
     <details>
-      <summary>3. Prepare a conversation</summary>
-      <label>Speak with<select disabled={!!busy} value={recipient} onChange={e=>setRecipient(e.target.value)}><option value="pharmacist">Pharmacist</option><option value="GP">GP</option></select></label>
+      <summary>3. {copy.prepare}</summary>
+      <label>{copy.speakWith}<select disabled={!!busy} value={recipient} onChange={e=>setRecipient(e.target.value)}><option value="pharmacist">{copy.pharmacist}</option><option value="GP">{copy.doctor}</option></select></label>
       <div className="conversation-languages">
-        <label>Your language<select disabled={!!busy} value={patientLanguage} onChange={e=>{setPatientLanguage(e.target.value);resetLanguages();}}><LanguageOptions /></select></label>
-        <label>Translate into<select disabled={!!busy} value={language} onChange={e=>{setLanguage(e.target.value);resetLanguages();}}><option value="" disabled>Choose a language</option><LanguageOptions /></select></label>
+        <label>{copy.yourLanguage}<select disabled={!!busy} value={patientLanguage} onChange={e=>{setPatientLanguage(e.target.value);resetLanguages();}}><LanguageOptions /></select></label>
+        <label>{copy.translateInto}<select disabled={!!busy} value={language} onChange={e=>{setLanguage(e.target.value);resetLanguages();}}><option value="" disabled>{copy.chooseLanguage}</option><LanguageOptions /></select></label>
       </div>
-      <label>Your message to the {professional}<textarea dir="auto" disabled={!!busy} maxLength={2000} value={text} onChange={e=>{setText(e.target.value);setTranslated('');}} /></label>
+      <label>{copy.yourMessage}<textarea dir="auto" disabled={!!busy} maxLength={2000} value={text} onChange={e=>{setText(e.target.value);setTranslated('');}} /></label>
       <div className="medicine-next-actions">
-        <button type="button" className="pill pill--blue" disabled={!!busy||!text.trim()||!language} onClick={()=>translate('patient')}>{busy==='patient'?'Translating…':'Translate message'}</button>
-        <button type="button" className="clear-search" disabled={!language} onClick={()=>setFacing(true)}>Open face-to-face conversation</button>
+        <button type="button" className="pill pill--blue" disabled={!!busy||!text.trim()||!language} onClick={()=>translate('patient')}>{busy==='patient'?copy.translating:copy.translateMessage}</button>
+        <button type="button" className="clear-search" disabled={!language} onClick={()=>setFacing(true)}>{copy.openFacing}</button>
       </div>
-      <p className="search-note">Face-to-face view turns the top half towards the {professional} and keeps your half facing you. Both people can type and translate replies.</p>
+      <p className="search-note">{copy.facingNote}</p>
       {error&&!facing&&<p role="alert">{error}</p>}
-      {translated&&<div className="conversation-translation" aria-live="polite"><strong>For the {professional} · {conversationLanguageName(language)}</strong><p dir="auto">{translated}</p></div>}
-      <p className="search-note">{note}</p>
+      {translated&&<div className="conversation-translation" aria-live="polite"><strong>{role(copy)} · {conversationLanguageName(language)}</strong><p dir="auto">{translated}</p></div>}
+      <p className="search-note">{copy.note}</p>
     </details>
-    <dialog ref={dialog} className="conversation-dialog" aria-label="Face-to-face conversation" onCancel={()=>setFacing(false)} onClose={()=>setFacing(false)}>
+    <dialog ref={dialog} className="conversation-dialog" aria-label={copy.openFacing} onCancel={()=>setFacing(false)} onClose={()=>setFacing(false)}>
       <div className="conversation-facing">
-        <section className="conversation-half conversation-professional" aria-label={`${professional} side`}>
-          <h2>{recipient==='GP'?'GP':'Pharmacist'} · {conversationLanguageName(language)}</h2>
-          <div className="conversation-message" aria-live="polite" dir="auto">{translated||'The patient’s translated message will appear here.'}</div>
-          <label>Your reply<textarea dir="auto" disabled={!!busy} maxLength={2000} value={reply} onChange={e=>{setReply(e.target.value);setTranslatedReply('');}} /></label>
-          <button type="button" className="pill pill--blue" disabled={!!busy||!reply.trim()} onClick={()=>translate('professional')}>{busy==='professional'?'Translating…':`Translate reply into ${conversationLanguageName(patientLanguage)}`}</button>
+        <section className="conversation-half conversation-professional" aria-label={role(pro)} lang={language||undefined} dir="auto">
+          <h2>{role(pro)} · {conversationLanguageName(language)}</h2>
+          <div className="conversation-message" aria-live="polite" dir="auto">{translated||pro.translatedHere}</div>
+          <label>{pro.yourReply}<textarea dir="auto" disabled={!!busy} maxLength={2000} value={reply} onChange={e=>{setReply(e.target.value);setTranslatedReply('');}} /></label>
+          <button type="button" className="pill pill--blue" disabled={!!busy||!reply.trim()} onClick={()=>translate('professional')}>{busy==='professional'?pro.translating:pro.translateReply}</button>
+          <small>{pro.note}</small>
         </section>
-        <div className="conversation-divider"><span>Face-to-face conversation</span><button autoFocus type="button" className="clear-search" onClick={()=>setFacing(false)}>Close conversation</button></div>
-        <section className="conversation-half conversation-patient" aria-label="Patient side">
-          <h2>You · {conversationLanguageName(patientLanguage)}</h2>
-          <div className="conversation-message" aria-live="polite" dir="auto">{translatedReply||`The ${professional}’s translated reply will appear here.`}</div>
-          <label>Your message<textarea dir="auto" disabled={!!busy} maxLength={2000} value={text} onChange={e=>{setText(e.target.value);setTranslated('');}} /></label>
-          <button type="button" className="pill pill--blue" disabled={!!busy||!text.trim()||!language} onClick={()=>translate('patient')}>{busy==='patient'?'Translating…':`Translate message into ${conversationLanguageName(language)}`}</button>
+        <div className="conversation-divider"><span>{copy.openFacing}</span><button autoFocus type="button" className="clear-search" onClick={()=>setFacing(false)}>{copy.close}</button></div>
+        <section className="conversation-half conversation-patient" aria-label={copy.you}>
+          <h2>{copy.you} · {conversationLanguageName(patientLanguage)}</h2>
+          <div className="conversation-message" aria-live="polite" dir="auto">{translatedReply||copy.translatedHere}</div>
+          <label>{copy.yourMessage}<textarea dir="auto" disabled={!!busy} maxLength={2000} value={text} onChange={e=>{setText(e.target.value);setTranslated('');}} /></label>
+          <button type="button" className="pill pill--blue" disabled={!!busy||!text.trim()||!language} onClick={()=>translate('patient')}>{busy==='patient'?copy.translating:copy.translateMessage}</button>
           {error&&<p role="alert">{error}</p>}
-          <small>{note}</small>
+          <small>{copy.note}</small>
         </section>
       </div>
     </dialog>
-    <p><strong>4. Complete your purchase with the pharmacy</strong><br/>The pharmacist must confirm suitability and any prescription before dispensing. Medicea® does not sell or reserve medicines.</p>
+    <p><strong>4. {copy.complete}</strong><br/>{copy.completeNote}</p>
   </section>;
 }

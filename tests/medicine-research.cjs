@@ -91,4 +91,12 @@ t('core-first legal text: 25 languages, four disclaimer paragraphs, fourteen ter
  for(const [l,v] of Object.entries(legal)){assert.strictEqual(v.d.length,4,l);assert.strictEqual(v.t.length,14,l);assert.ok(v.accept.length>20&&v.details.length>3,l);
   for(const [title,body] of v.t)assert.ok(title.length>=2&&body.length>=10,l+' '+title);
   assert.ok(!/triage|AI-assisted/i.test(JSON.stringify(v)),l+' mentions a hidden feature');}});
+t('conversation panel wording exists in all 25 languages with the medicine placeholder',()=>{
+ require('child_process').execSync("npx esbuild app/i18n/conversation.ts --format=cjs --outdir=/tmp/i18n-test",{stdio:'pipe'});const c=require('/tmp/i18n-test/conversation.js');
+ assert.strictEqual(c.CONVERSATION_COPY_LANGUAGES.length,25);
+ for(const l of c.CONVERSATION_COPY_LANGUAGES){const row=c.conversationCopy(l);for(const k of c.CONVERSATION_KEYS)assert.ok(row[k]&&row[k].length>0,l+' '+k);assert.ok(row.defaultMessage.includes('{medicine}'),l);}});
+t('translation routes use Claude, not OpenAI, and keep their wording',()=>{
+ for(const f of ['app/api/translate/route.ts','app/api/translate-json/route.ts']){const src=fs.readFileSync(__dirname+'/../'+f,'utf8');
+  assert.ok(src.includes('claudeTranslate')&&!/openai/i.test(src),f);}
+ assert.ok(fs.readFileSync(__dirname+'/../app/api/translate/route.ts','utf8').includes('You are a precise technical translator. Preserve all HTML/Markdown, bullets, line breaks, punctuation, numbers, and units.'));});
 console.log(`medicine-research: ${ok} passed, ${bad} failed`);process.exit(bad?1:0);

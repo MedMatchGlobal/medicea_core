@@ -220,4 +220,10 @@ export async function claudeWriteFromText(system:string,messages:any[],deadline:
  const text=answerText(payload);if(!text)throw Error('CLAUDE_EMPTY_RESPONSE');
  return text;
 }
+// Translation: no web access, medium effort, Haiku unless MEDICEA_AI_MODEL_TRANSLATE names another model.
+export const TRANSLATE_MODEL=()=>(process.env.MEDICEA_AI_MODEL_TRANSLATE||'').trim()||'claude-haiku-5-5';
+export async function claudeTranslate(system:string,prompt:string,deadline:number,maxTokens=4000):Promise<string>{
+ const payload=await claudeMessage(system,[{role:'user',content:prompt}],false,deadline,maxTokens,undefined,false,undefined,'medium',0,undefined,TRANSLATE_MODEL());
+ return answerText(payload)||'';
+}
 export const claudeModelFor=(step?:AiStep)=>claudeModel(step);

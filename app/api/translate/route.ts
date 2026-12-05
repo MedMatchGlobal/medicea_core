@@ -1,10 +1,10 @@
 export const maxDuration = 60;
-import { openaiFetch } from "@/app/lib/openaiClient";
+import { claudeTranslate } from "@/app/lib/claude-preview";
 // app/api/translate/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import {helperAccess} from '@/lib/membership/helper-access';
 
-const MODEL = process.env.OPENAI_MODEL || "gpt-4o-mini";
+// Translation runs on Claude Haiku at medium effort (owner decision, 5 December 2026). The wording below is unchanged.
 
 /**
  * POST body: { text: string, target: string }
@@ -31,31 +31,8 @@ export async function POST(req: NextRequest) {
 
     const prompt = `Translate the following text into ${target}. Keep any HTML/Markdown exactly as-is.\n\n${text}`;
 
-    const resp = await openaiFetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        temperature: 0.2,
-        messages: [
-          { role: "system", content: system },
-          { role: "user", content: prompt },
-        ],
-      }),
-    });
-
-    if (!resp.ok) {
-      return NextResponse.json({ error: 'TRANSLATION_UNAVAILABLE' }, { status: 503 });
-    }
-
-    const data = await resp.json();
-    const translated: string =
-      data?.choices?.[0]?.message?.content?.trim() ||
-      data?.choices?.[0]?.message?.content ||
-      "";
+    const translated=(await claudeTranslate(system,prompt,Date.now()+50_000)).trim();
+    if(!translated)return NextResponse.json({ error: 'TRANSLATION_UNAVAILABLE' }, { status: 503 });
 
     return NextResponse.json({ result: translated });
   } catch (err: any) {

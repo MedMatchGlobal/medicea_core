@@ -11,7 +11,7 @@
 "t": [
 [
 "About medicéa®",
-"medicéa® is an information service operated by GES Consultancy Ltd, a company registered in England and Wales (details below). It helps you find the local equivalent of a medicine in another country, generic alternatives, official leaflets and nearby care. We do not provide medical, pharmaceutical or legal advice."
+"medicéa® is an information service operated by G.E.S. Consultancy Limited, a company registered in England and Wales (details below). It helps you find the local equivalent of a medicine in another country, generic alternatives, official leaflets and nearby care. We do not provide medical, pharmaceutical or legal advice."
 ],
 [
 "No medical advice",
@@ -68,7 +68,7 @@
 ],
 "p": [
 "Medicine names and countries you search are looked up in medicéa®'s own medicine database. Messages you write in the pharmacist conversation tool are sent to an AI translation provider to be translated and are not saved. Avoid entering names, contact details or other information that identifies a patient.",
-"medicéa® uses Supabase for sign-in and its separate billing database, PlanetScale for the medicine database, an AI translation provider for translations, Stripe for payments where a paid plan is offered, and Vercel for hosting. Card details are entered on Stripe's hosted payment pages. External care, map and official-leaflet links take you to the relevant third-party service."
+"medicéa® uses Supabase for sign-in and its separate billing database, PlanetScale for the medicine database, an AI translation provider (Anthropic, Claude) for translations, Stripe for payments where a paid plan is offered, and Vercel for hosting. Card details are entered on Stripe's hosted payment pages. External care, map and official-leaflet links take you to the relevant third-party service."
 ]
 },
 "af": {
@@ -83,7 +83,7 @@
 "t": [
 [
 "Oor medicéa®",
-"medicéa® is 'n inligtingsdiens wat bedryf word deur GES Consultancy Ltd, 'n maatskappy wat in Engeland en Wallis geregistreer is (besonderhede hieronder). Dit help jou om die plaaslike ekwivalent van 'n medisyne in 'n ander land, generiese alternatiewe, amptelike voubiljette en sorg naby jou te vind. Ons verskaf nie mediese, farmaseutiese of regsadvies nie."
+"medicéa® is 'n inligtingsdiens wat bedryf word deur G.E.S. Consultancy Limited, 'n maatskappy wat in Engeland en Wallis geregistreer is (besonderhede hieronder). Dit help jou om die plaaslike ekwivalent van 'n medisyne in 'n ander land, generiese alternatiewe, amptelike voubiljette en sorg naby jou te vind. Ons verskaf nie mediese, farmaseutiese of regsadvies nie."
 ],
 [
 "Geen mediese advies",
@@ -140,7 +140,7 @@
 ],
 "p": [
 "Medisynename en lande waarna jy soek, word in medicéa® se eie medisynedatabasis opgesoek. Boodskappe wat jy in die aptekersgesprek-hulpmiddel skryf, word na 'n KI-vertaalverskaffer gestuur om vertaal te word en word nie gestoor nie. Moenie name, kontakbesonderhede of ander inligting invoer wat 'n pasiënt identifiseer nie.",
-"medicéa® gebruik Supabase vir aanmelding en sy afsonderlike rekeningdatabasis, PlanetScale vir die medisynedatabasis, 'n KI-vertaalverskaffer vir vertalings, Stripe vir betalings waar 'n betaalde plan aangebied word, en Vercel vir gasheerdienste. Kaartbesonderhede word op Stripe se gehuisveste betaalbladsye ingevoer. Eksterne skakels na sorg, kaarte en amptelike voubiljette neem jou na die betrokke derdepartydiens."
+"medicéa® gebruik Supabase vir aanmelding en sy afsonderlike rekeningdatabasis, PlanetScale vir die medisynedatabasis, 'n KI-vertaalverskaffer (Anthropic, Claude) vir vertalings, Stripe vir betalings waar 'n betaalde plan aangebied word, en Vercel vir gasheerdienste. Kaartbesonderhede word op Stripe se gehuisveste betaalbladsye ingevoer. Eksterne skakels na sorg, kaarte en amptelike voubiljette neem jou na die betrokke derdepartydiens."
 ]
 },
 "ar": {
@@ -155,7 +155,7 @@
 "t": [
 [
 "حول medicéa®",
-"medicéa® خدمة معلومات تشغّلها شركة GES Consultancy Ltd، وهي شركة مسجّلة في إنجلترا وويلز (البيانات أدناه). تساعدك في العثور على المكافئ المحلي لدواء في بلد آخر، والبدائل الجنيسة، والنشرات الرسمية، والرعاية القريبة. لا نقدّم مشورة طبية أو صيدلانية أو قانونية."
+"medicéa® خدمة معلومات تشغّلها شركة G.E.S. Consultancy Limited، وهي شركة مسجّلة في إنجلترا وويلز (البيانات أدناه). تساعدك في العثور على المكافئ المحلي لدواء في بلد آخر، والبدائل الجنيسة، والنشرات الرسمية، والرعاية القريبة. لا نقدّم مشورة طبية أو صيدلانية أو قانونية."
 ],
 [
 "ليست مشورة طبية",
@@ -212,7 +212,7 @@
 ],
 "p": [
 "أسماء الأدوية والبلدان التي تبحث عنها يُبحث عنها في قاعدة بيانات الأدوية الخاصة بـ medicéa®. الرسائل التي تكتبها في أداة المحادثة مع الصيدلي تُرسل إلى مزوّد ترجمة بالذكاء الاصطناعي لترجمتها ولا تُحفظ. تجنّب إدخال أسماء أو بيانات اتصال أو أي معلومات أخرى تحدد هوية مريض.",
-"يستخدم medicéa® خدمة Supabase لتسجيل الدخول ولقاعدة بيانات الفوترة المنفصلة، وPlanetScale لقاعدة بيانات الأدوية، ومزوّد ترجمة بالذكاء الاصطناعي للترجمات، وStripe للمدفوعات عند عرض خطة مدفوعة، وVercel للاستضافة. تُدخل بيانات البطاقة في صفحات الدفع التي تستضيفها Stripe. روابط الرعاية والخرائط والنشرات الرسمية الخارجية تنقلك إلى خدمة الطرف الثالث المعنية."
+"يستخدم medicéa® خدمة Supabase لتسجيل الدخول ولقاعدة بيانات الفوترة المنفصلة، وPlanetScale لقاعدة بيانات الأدوية، ومزوّد ترجمة بالذكاء الاصطناعي (Anthropic, Claude) للترجمات، وStripe للمدفوعات عند عرض خطة مدفوعة، وVercel للاستضافة. تُدخل بيانات البطاقة في صفحات الدفع التي تستضيفها Stripe. روابط الرعاية والخرائط والنشرات الرسمية الخارجية تنقلك إلى خدمة الطرف الثالث المعنية."
 ]
 },
 "cs": {
@@ -227,7 +227,7 @@
 "t": [
 [
 "O službě medicéa®",
-"medicéa® je informační služba provozovaná společností GES Consultancy Ltd, registrovanou v Anglii a Walesu (údaje níže). Pomáhá najít místní ekvivalent léku v jiné zemi, generické alternativy, oficiální příbalové informace a péči v okolí. Neposkytujeme lékařské, farmaceutické ani právní poradenství."
+"medicéa® je informační služba provozovaná společností G.E.S. Consultancy Limited, registrovanou v Anglii a Walesu (údaje níže). Pomáhá najít místní ekvivalent léku v jiné zemi, generické alternativy, oficiální příbalové informace a péči v okolí. Neposkytujeme lékařské, farmaceutické ani právní poradenství."
 ],
 [
 "Žádné lékařské poradenství",
@@ -284,7 +284,7 @@
 ],
 "p": [
 "Názvy léků a země, které vyhledáváte, se hledají ve vlastní databázi léků služby medicéa®. Zprávy, které napíšete v nástroji pro rozhovor s lékárníkem, se odesílají poskytovateli překladu s umělou inteligencí k přeložení a neukládají se. Nezadávejte jména, kontaktní údaje ani jiné informace, které identifikují pacienta.",
-"medicéa® používá Supabase pro přihlášení a samostatnou fakturační databázi, PlanetScale pro databázi léků, poskytovatele překladu s umělou inteligencí pro překlady, Stripe pro platby tam, kde je nabízen placený tarif, a Vercel pro hosting. Údaje o kartě se zadávají na platebních stránkách hostovaných společností Stripe. Externí odkazy na péči, mapy a oficiální příbalové informace vás přesměrují na příslušnou službu třetí strany."
+"medicéa® používá Supabase pro přihlášení a samostatnou fakturační databázi, PlanetScale pro databázi léků, poskytovatele překladu s umělou inteligencí (Anthropic, Claude) pro překlady, Stripe pro platby tam, kde je nabízen placený tarif, a Vercel pro hosting. Údaje o kartě se zadávají na platebních stránkách hostovaných společností Stripe. Externí odkazy na péči, mapy a oficiální příbalové informace vás přesměrují na příslušnou službu třetí strany."
 ]
 },
 "da": {
@@ -299,7 +299,7 @@
 "t": [
 [
 "Om medicéa®",
-"medicéa® er en informationstjeneste, der drives af GES Consultancy Ltd, et selskab registreret i England og Wales (oplysninger nedenfor). Den hjælper dig med at finde det lokale tilsvarende præparat til et lægemiddel i et andet land, generiske alternativer, officielle indlægssedler og behandling i nærheden. Vi yder ikke lægelig, farmaceutisk eller juridisk rådgivning."
+"medicéa® er en informationstjeneste, der drives af G.E.S. Consultancy Limited, et selskab registreret i England og Wales (oplysninger nedenfor). Den hjælper dig med at finde det lokale tilsvarende præparat til et lægemiddel i et andet land, generiske alternativer, officielle indlægssedler og behandling i nærheden. Vi yder ikke lægelig, farmaceutisk eller juridisk rådgivning."
 ],
 [
 "Ingen lægelig rådgivning",
@@ -356,7 +356,7 @@
 ],
 "p": [
 "De lægemiddelnavne og lande, du søger på, slås op i medicéa®s egen lægemiddeldatabase. Beskeder, du skriver i værktøjet til samtale med farmaceuten, sendes til en AI-oversættelsesudbyder for at blive oversat og gemmes ikke. Undgå at indtaste navne, kontaktoplysninger eller andre oplysninger, der identificerer en patient.",
-"medicéa® bruger Supabase til login og sin separate faktureringsdatabase, PlanetScale til lægemiddeldatabasen, en AI-oversættelsesudbyder til oversættelser, Stripe til betalinger, hvor der tilbydes en betalt plan, og Vercel til hosting. Kortoplysninger indtastes på Stripes hostede betalingssider. Eksterne links til behandling, kort og officielle indlægssedler fører dig til den relevante tredjepartstjeneste."
+"medicéa® bruger Supabase til login og sin separate faktureringsdatabase, PlanetScale til lægemiddeldatabasen, en AI-oversættelsesudbyder (Anthropic, Claude) til oversættelser, Stripe til betalinger, hvor der tilbydes en betalt plan, og Vercel til hosting. Kortoplysninger indtastes på Stripes hostede betalingssider. Eksterne links til behandling, kort og officielle indlægssedler fører dig til den relevante tredjepartstjeneste."
 ]
 },
 "de": {
@@ -371,7 +371,7 @@
 "t": [
 [
 "Über medicéa®",
-"medicéa® ist ein Informationsdienst, betrieben von GES Consultancy Ltd, einer in England und Wales eingetragenen Gesellschaft (Angaben unten). Er hilft Ihnen, das lokale Gegenstück eines Medikaments in einem anderen Land, Generika, offizielle Packungsbeilagen und Versorgung in der Nähe zu finden. Wir bieten keine medizinische, pharmazeutische oder rechtliche Beratung."
+"medicéa® ist ein Informationsdienst, betrieben von G.E.S. Consultancy Limited, einer in England und Wales eingetragenen Gesellschaft (Angaben unten). Er hilft Ihnen, das lokale Gegenstück eines Medikaments in einem anderen Land, Generika, offizielle Packungsbeilagen und Versorgung in der Nähe zu finden. Wir bieten keine medizinische, pharmazeutische oder rechtliche Beratung."
 ],
 [
 "Keine medizinische Beratung",
@@ -428,7 +428,7 @@
 ],
 "p": [
 "Die von Ihnen gesuchten Medikamentennamen und Länder werden in der eigenen Arzneimitteldatenbank von medicéa® nachgeschlagen. Nachrichten, die Sie im Gesprächswerkzeug für die Apotheke schreiben, werden zur Übersetzung an einen KI-Übersetzungsanbieter gesendet und nicht gespeichert. Geben Sie keine Namen, Kontaktdaten oder andere Informationen ein, die einen Patienten identifizieren.",
-"medicéa® nutzt Supabase für die Anmeldung und die getrennte Abrechnungsdatenbank, PlanetScale für die Arzneimitteldatenbank, einen KI-Übersetzungsanbieter für Übersetzungen, Stripe für Zahlungen, sofern ein kostenpflichtiger Tarif angeboten wird, und Vercel für das Hosting. Kartendaten werden auf den von Stripe gehosteten Zahlungsseiten eingegeben. Externe Links zu Versorgung, Karten und offiziellen Packungsbeilagen führen Sie zum jeweiligen Drittanbieterdienst."
+"medicéa® nutzt Supabase für die Anmeldung und die getrennte Abrechnungsdatenbank, PlanetScale für die Arzneimitteldatenbank, einen KI-Übersetzungsanbieter (Anthropic, Claude) für Übersetzungen, Stripe für Zahlungen, sofern ein kostenpflichtiger Tarif angeboten wird, und Vercel für das Hosting. Kartendaten werden auf den von Stripe gehosteten Zahlungsseiten eingegeben. Externe Links zu Versorgung, Karten und offiziellen Packungsbeilagen führen Sie zum jeweiligen Drittanbieterdienst."
 ]
 },
 "el": {
@@ -443,7 +443,7 @@
 "t": [
 [
 "Σχετικά με το medicéa®",
-"Το medicéa® είναι υπηρεσία πληροφόρησης που λειτουργεί από την GES Consultancy Ltd, εταιρεία εγγεγραμμένη στην Αγγλία και την Ουαλία (στοιχεία παρακάτω). Σας βοηθά να βρείτε το τοπικό αντίστοιχο ενός φαρμάκου σε άλλη χώρα, γενόσημες εναλλακτικές, επίσημα φύλλα οδηγιών και φροντίδα κοντά σας. Δεν παρέχουμε ιατρικές, φαρμακευτικές ή νομικές συμβουλές."
+"Το medicéa® είναι υπηρεσία πληροφόρησης που λειτουργεί από την G.E.S. Consultancy Limited, εταιρεία εγγεγραμμένη στην Αγγλία και την Ουαλία (στοιχεία παρακάτω). Σας βοηθά να βρείτε το τοπικό αντίστοιχο ενός φαρμάκου σε άλλη χώρα, γενόσημες εναλλακτικές, επίσημα φύλλα οδηγιών και φροντίδα κοντά σας. Δεν παρέχουμε ιατρικές, φαρμακευτικές ή νομικές συμβουλές."
 ],
 [
 "Όχι ιατρικές συμβουλές",
@@ -500,7 +500,7 @@
 ],
 "p": [
 "Τα ονόματα φαρμάκων και οι χώρες που αναζητάτε αναζητούνται στη δική του βάση δεδομένων φαρμάκων του medicéa®. Τα μηνύματα που γράφετε στο εργαλείο συνομιλίας με τον φαρμακοποιό αποστέλλονται σε πάροχο μετάφρασης τεχνητής νοημοσύνης για να μεταφραστούν και δεν αποθηκεύονται. Αποφύγετε να εισάγετε ονόματα, στοιχεία επικοινωνίας ή άλλες πληροφορίες που ταυτοποιούν έναν ασθενή.",
-"Το medicéa® χρησιμοποιεί το Supabase για τη σύνδεση και τη χωριστή βάση δεδομένων χρεώσεων, το PlanetScale για τη βάση δεδομένων φαρμάκων, έναν πάροχο μετάφρασης τεχνητής νοημοσύνης για τις μεταφράσεις, το Stripe για πληρωμές όπου προσφέρεται πρόγραμμα επί πληρωμή και το Vercel για τη φιλοξενία. Τα στοιχεία κάρτας εισάγονται στις σελίδες πληρωμής που φιλοξενεί το Stripe. Οι εξωτερικοί σύνδεσμοι για φροντίδα, χάρτες και επίσημα φύλλα οδηγιών σάς μεταφέρουν στην αντίστοιχη υπηρεσία τρίτου."
+"Το medicéa® χρησιμοποιεί το Supabase για τη σύνδεση και τη χωριστή βάση δεδομένων χρεώσεων, το PlanetScale για τη βάση δεδομένων φαρμάκων, έναν πάροχο μετάφρασης τεχνητής νοημοσύνης (Anthropic, Claude) για τις μεταφράσεις, το Stripe για πληρωμές όπου προσφέρεται πρόγραμμα επί πληρωμή και το Vercel για τη φιλοξενία. Τα στοιχεία κάρτας εισάγονται στις σελίδες πληρωμής που φιλοξενεί το Stripe. Οι εξωτερικοί σύνδεσμοι για φροντίδα, χάρτες και επίσημα φύλλα οδηγιών σάς μεταφέρουν στην αντίστοιχη υπηρεσία τρίτου."
 ]
 },
 "es": {
@@ -515,7 +515,7 @@
 "t": [
 [
 "Acerca de medicéa®",
-"medicéa® es un servicio de información operado por GES Consultancy Ltd, sociedad registrada en Inglaterra y Gales (datos más abajo). Le ayuda a encontrar el equivalente local de un medicamento en otro país, alternativas genéricas, prospectos oficiales y atención cercana. No ofrecemos asesoramiento médico, farmacéutico ni legal."
+"medicéa® es un servicio de información operado por G.E.S. Consultancy Limited, sociedad registrada en Inglaterra y Gales (datos más abajo). Le ayuda a encontrar el equivalente local de un medicamento en otro país, alternativas genéricas, prospectos oficiales y atención cercana. No ofrecemos asesoramiento médico, farmacéutico ni legal."
 ],
 [
 "Sin asesoramiento médico",
@@ -572,7 +572,7 @@
 ],
 "p": [
 "Los nombres de medicamentos y los países que busca se consultan en la base de datos de medicamentos propia de medicéa®. Los mensajes que escribe en la herramienta de conversación con el farmacéutico se envían a un proveedor de traducción con IA para ser traducidos y no se guardan. Evite introducir nombres, datos de contacto u otra información que identifique a un paciente.",
-"medicéa® utiliza Supabase para el inicio de sesión y su base de datos de facturación separada, PlanetScale para la base de datos de medicamentos, un proveedor de traducción con IA para las traducciones, Stripe para los pagos cuando se ofrece un plan de pago, y Vercel para el alojamiento. Los datos de la tarjeta se introducen en las páginas de pago alojadas por Stripe. Los enlaces externos de atención, mapas y prospectos oficiales le llevan al servicio de terceros correspondiente."
+"medicéa® utiliza Supabase para el inicio de sesión y su base de datos de facturación separada, PlanetScale para la base de datos de medicamentos, un proveedor de traducción con IA (Anthropic, Claude) para las traducciones, Stripe para los pagos cuando se ofrece un plan de pago, y Vercel para el alojamiento. Los datos de la tarjeta se introducen en las páginas de pago alojadas por Stripe. Los enlaces externos de atención, mapas y prospectos oficiales le llevan al servicio de terceros correspondiente."
 ]
 },
 "fi": {
@@ -587,7 +587,7 @@
 "t": [
 [
 "Tietoa medicéa®-palvelusta",
-"medicéa® on tietopalvelu, jota ylläpitää GES Consultancy Ltd, Englannissa ja Walesissa rekisteröity yhtiö (tiedot alla). Se auttaa löytämään lääkkeen paikallisen vastineen toisessa maassa, rinnakkaislääkkeet, viralliset pakkausselosteet ja lähellä olevan hoidon. Emme anna lääketieteellistä, farmaseuttista tai oikeudellista neuvontaa."
+"medicéa® on tietopalvelu, jota ylläpitää G.E.S. Consultancy Limited, Englannissa ja Walesissa rekisteröity yhtiö (tiedot alla). Se auttaa löytämään lääkkeen paikallisen vastineen toisessa maassa, rinnakkaislääkkeet, viralliset pakkausselosteet ja lähellä olevan hoidon. Emme anna lääketieteellistä, farmaseuttista tai oikeudellista neuvontaa."
 ],
 [
 "Ei lääketieteellistä neuvontaa",
@@ -644,7 +644,7 @@
 ],
 "p": [
 "Hakemasi lääkkeiden nimet ja maat haetaan medicéa®-palvelun omasta lääketietokannasta. Farmaseutin kanssa käytävän keskustelun työkaluun kirjoittamasi viestit lähetetään tekoälykäännöspalvelun tarjoajalle käännettäviksi, eikä niitä tallenneta. Älä syötä nimiä, yhteystietoja tai muita tietoja, joista potilas voidaan tunnistaa.",
-"medicéa® käyttää Supabasea kirjautumiseen ja erilliseen laskutustietokantaansa, PlanetScalea lääketietokantaan, tekoälykäännöspalvelun tarjoajaa käännöksiin, Stripeä maksuihin silloin, kun maksullinen tilaus on tarjolla, ja Verceliä isännöintiin. Korttitiedot syötetään Stripen ylläpitämillä maksusivuilla. Ulkoiset hoito-, kartta- ja pakkausselostelinkit vievät sinut kyseiseen kolmannen osapuolen palveluun."
+"medicéa® käyttää Supabasea kirjautumiseen ja erilliseen laskutustietokantaansa, PlanetScalea lääketietokantaan, tekoälykäännöspalvelun tarjoajaa (Anthropic, Claude) käännöksiin, Stripeä maksuihin silloin, kun maksullinen tilaus on tarjolla, ja Verceliä isännöintiin. Korttitiedot syötetään Stripen ylläpitämillä maksusivuilla. Ulkoiset hoito-, kartta- ja pakkausselostelinkit vievät sinut kyseiseen kolmannen osapuolen palveluun."
 ]
 },
 "fr": {
@@ -659,7 +659,7 @@
 "t": [
 [
 "À propos de medicéa®",
-"medicéa® est un service d'information exploité par GES Consultancy Ltd, société immatriculée en Angleterre et au pays de Galles (coordonnées ci-dessous). Il vous aide à trouver l'équivalent local d'un médicament dans un autre pays, les alternatives génériques, les notices officielles et des soins à proximité. Nous ne fournissons pas de conseils médicaux, pharmaceutiques ou juridiques."
+"medicéa® est un service d'information exploité par G.E.S. Consultancy Limited, société immatriculée en Angleterre et au pays de Galles (coordonnées ci-dessous). Il vous aide à trouver l'équivalent local d'un médicament dans un autre pays, les alternatives génériques, les notices officielles et des soins à proximité. Nous ne fournissons pas de conseils médicaux, pharmaceutiques ou juridiques."
 ],
 [
 "Pas d'avis médical",
@@ -716,7 +716,7 @@
 ],
 "p": [
 "Les noms de médicaments et les pays que vous recherchez sont consultés dans la base de données de médicaments propre à medicéa®. Les messages que vous écrivez dans l'outil de conversation avec le pharmacien sont envoyés à un prestataire de traduction par IA pour être traduits et ne sont pas enregistrés. Évitez de saisir des noms, des coordonnées ou toute autre information permettant d'identifier un patient.",
-"medicéa® utilise Supabase pour la connexion et sa base de données de facturation distincte, PlanetScale pour la base de données de médicaments, un prestataire de traduction par IA pour les traductions, Stripe pour les paiements lorsqu'une offre payante est proposée, et Vercel pour l'hébergement. Les données de carte sont saisies sur les pages de paiement hébergées par Stripe. Les liens externes vers des soins, des cartes et des notices officielles vous dirigent vers le service tiers concerné."
+"medicéa® utilise Supabase pour la connexion et sa base de données de facturation distincte, PlanetScale pour la base de données de médicaments, un prestataire de traduction par IA (Anthropic, Claude) pour les traductions, Stripe pour les paiements lorsqu'une offre payante est proposée, et Vercel pour l'hébergement. Les données de carte sont saisies sur les pages de paiement hébergées par Stripe. Les liens externes vers des soins, des cartes et des notices officielles vous dirigent vers le service tiers concerné."
 ]
 },
 "he": {
@@ -731,7 +731,7 @@
 "t": [
 [
 "אודות medicéa®",
-"medicéa® הוא שירות מידע המופעל על ידי GES Consultancy Ltd, חברה הרשומה באנגליה ובוויילס (פרטים להלן). הוא מסייע למצוא את המקבילה המקומית של תרופה במדינה אחרת, חלופות גנריות, עלונים רשמיים וטיפול בקרבת מקום. איננו מספקים ייעוץ רפואי, רוקחי או משפטי."
+"medicéa® הוא שירות מידע המופעל על ידי G.E.S. Consultancy Limited, חברה הרשומה באנגליה ובוויילס (פרטים להלן). הוא מסייע למצוא את המקבילה המקומית של תרופה במדינה אחרת, חלופות גנריות, עלונים רשמיים וטיפול בקרבת מקום. איננו מספקים ייעוץ רפואי, רוקחי או משפטי."
 ],
 [
 "אין זה ייעוץ רפואי",
@@ -788,7 +788,7 @@
 ],
 "p": [
 "שמות התרופות והמדינות שאתם מחפשים נבדקים במאגר התרופות של medicéa® עצמו. הודעות שאתם כותבים בכלי השיחה עם הרוקח נשלחות לספק תרגום מבוסס בינה מלאכותית לצורך תרגום ואינן נשמרות. הימנעו מהזנת שמות, פרטי קשר או מידע אחר המזהה מטופל.",
-"medicéa® משתמש ב-Supabase לכניסה ולמסד נתוני החיוב הנפרד שלו, ב-PlanetScale למאגר התרופות, בספק תרגום מבוסס בינה מלאכותית לתרגומים, ב-Stripe לתשלומים כאשר מוצעת תוכנית בתשלום, וב-Vercel לאירוח. פרטי הכרטיס מוזנים בדפי התשלום המתארחים אצל Stripe. קישורים חיצוניים לטיפול, למפות ולעלונים רשמיים מעבירים אתכם לשירות הצד השלישי הרלוונטי."
+"medicéa® משתמש ב-Supabase לכניסה ולמסד נתוני החיוב הנפרד שלו, ב-PlanetScale למאגר התרופות, בספק תרגום מבוסס בינה מלאכותית (Anthropic, Claude) לתרגומים, ב-Stripe לתשלומים כאשר מוצעת תוכנית בתשלום, וב-Vercel לאירוח. פרטי הכרטיס מוזנים בדפי התשלום המתארחים אצל Stripe. קישורים חיצוניים לטיפול, למפות ולעלונים רשמיים מעבירים אתכם לשירות הצד השלישי הרלוונטי."
 ]
 },
 "hi": {
@@ -803,7 +803,7 @@
 "t": [
 [
 "medicéa® के बारे में",
-"medicéa® एक सूचना सेवा है जिसे GES Consultancy Ltd संचालित करती है, जो इंग्लैंड और वेल्स में पंजीकृत कंपनी है (विवरण नीचे)। यह किसी दूसरे देश में दवा का स्थानीय समकक्ष, जेनेरिक विकल्प, आधिकारिक पत्रक और आस-पास की देखभाल खोजने में मदद करती है। हम चिकित्सीय, औषधीय या कानूनी सलाह नहीं देते।"
+"medicéa® एक सूचना सेवा है जिसे G.E.S. Consultancy Limited संचालित करती है, जो इंग्लैंड और वेल्स में पंजीकृत कंपनी है (विवरण नीचे)। यह किसी दूसरे देश में दवा का स्थानीय समकक्ष, जेनेरिक विकल्प, आधिकारिक पत्रक और आस-पास की देखभाल खोजने में मदद करती है। हम चिकित्सीय, औषधीय या कानूनी सलाह नहीं देते।"
 ],
 [
 "चिकित्सीय सलाह नहीं",
@@ -860,7 +860,7 @@
 ],
 "p": [
 "आप जिन दवाओं के नाम और देश खोजते हैं, उन्हें medicéa® के अपने दवा डेटाबेस में खोजा जाता है। फार्मासिस्ट वार्तालाप टूल में आप जो संदेश लिखते हैं, वे अनुवाद के लिए एक एआई अनुवाद प्रदाता को भेजे जाते हैं और सहेजे नहीं जाते। ऐसे नाम, संपर्क विवरण या अन्य जानकारी दर्ज न करें जिससे किसी मरीज़ की पहचान हो।",
-"medicéa® साइन-इन और अपने अलग बिलिंग डेटाबेस के लिए Supabase, दवा डेटाबेस के लिए PlanetScale, अनुवादों के लिए एक एआई अनुवाद प्रदाता, जहाँ सशुल्क योजना उपलब्ध हो वहाँ भुगतान के लिए Stripe, और होस्टिंग के लिए Vercel का उपयोग करता है। कार्ड का विवरण Stripe के होस्ट किए गए भुगतान पृष्ठों पर दर्ज किया जाता है। देखभाल, मानचित्र और आधिकारिक पत्रक के बाहरी लिंक आपको संबंधित तृतीय-पक्ष सेवा पर ले जाते हैं।"
+"medicéa® साइन-इन और अपने अलग बिलिंग डेटाबेस के लिए Supabase, दवा डेटाबेस के लिए PlanetScale, अनुवादों के लिए एक एआई अनुवाद प्रदाता (Anthropic, Claude), जहाँ सशुल्क योजना उपलब्ध हो वहाँ भुगतान के लिए Stripe, और होस्टिंग के लिए Vercel का उपयोग करता है। कार्ड का विवरण Stripe के होस्ट किए गए भुगतान पृष्ठों पर दर्ज किया जाता है। देखभाल, मानचित्र और आधिकारिक पत्रक के बाहरी लिंक आपको संबंधित तृतीय-पक्ष सेवा पर ले जाते हैं।"
 ]
 },
 "hu": {
@@ -875,7 +875,7 @@
 "t": [
 [
 "A medicéa®-ról",
-"A medicéa® tájékoztató szolgáltatás, amelyet az Angliában és Walesben bejegyzett GES Consultancy Ltd üzemeltet (adatok lent). Segít megtalálni egy gyógyszer helyi megfelelőjét egy másik országban, a generikus alternatívákat, a hivatalos betegtájékoztatókat és a közeli ellátást. Nem nyújtunk orvosi, gyógyszerészeti vagy jogi tanácsadást."
+"A medicéa® tájékoztató szolgáltatás, amelyet az Angliában és Walesben bejegyzett G.E.S. Consultancy Limited üzemeltet (adatok lent). Segít megtalálni egy gyógyszer helyi megfelelőjét egy másik országban, a generikus alternatívákat, a hivatalos betegtájékoztatókat és a közeli ellátást. Nem nyújtunk orvosi, gyógyszerészeti vagy jogi tanácsadást."
 ],
 [
 "Nem orvosi tanácsadás",
@@ -932,7 +932,7 @@
 ],
 "p": [
 "Az Ön által keresett gyógyszerneveket és országokat a medicéa® saját gyógyszer-adatbázisában keressük. A gyógyszerésszel folytatott beszélgetés eszközében írt üzeneteit fordítás céljából egy MI-alapú fordítási szolgáltatónak küldjük el, és nem mentjük el. Ne adjon meg neveket, elérhetőségeket vagy más, beteget azonosító adatot.",
-"A medicéa® a Supabase-t használja a bejelentkezéshez és a különálló számlázási adatbázishoz, a PlanetScale-t a gyógyszer-adatbázishoz, egy MI-alapú fordítási szolgáltatót a fordításokhoz, a Stripe-ot a fizetésekhez, ahol fizetős csomag érhető el, és a Vercelt a tárhelyhez. A kártyaadatokat a Stripe által üzemeltetett fizetési oldalakon kell megadni. Az ellátásra, térképekre és hivatalos betegtájékoztatókra mutató külső hivatkozások az adott harmadik fél szolgáltatásához vezetnek."
+"A medicéa® a Supabase-t használja a bejelentkezéshez és a különálló számlázási adatbázishoz, a PlanetScale-t a gyógyszer-adatbázishoz, egy MI-alapú fordítási szolgáltatót (Anthropic, Claude) a fordításokhoz, a Stripe-ot a fizetésekhez, ahol fizetős csomag érhető el, és a Vercelt a tárhelyhez. A kártyaadatokat a Stripe által üzemeltetett fizetési oldalakon kell megadni. Az ellátásra, térképekre és hivatalos betegtájékoztatókra mutató külső hivatkozások az adott harmadik fél szolgáltatásához vezetnek."
 ]
 },
 "it": {
@@ -947,7 +947,7 @@
 "t": [
 [
 "Informazioni su medicéa®",
-"medicéa® è un servizio informativo gestito da GES Consultancy Ltd, società registrata in Inghilterra e Galles (dati riportati sotto). Ti aiuta a trovare l'equivalente locale di un farmaco in un altro paese, le alternative generiche, i foglietti illustrativi ufficiali e l'assistenza nelle vicinanze. Non forniamo consulenza medica, farmaceutica o legale."
+"medicéa® è un servizio informativo gestito da G.E.S. Consultancy Limited, società registrata in Inghilterra e Galles (dati riportati sotto). Ti aiuta a trovare l'equivalente locale di un farmaco in un altro paese, le alternative generiche, i foglietti illustrativi ufficiali e l'assistenza nelle vicinanze. Non forniamo consulenza medica, farmaceutica o legale."
 ],
 [
 "Nessuna consulenza medica",
@@ -1004,7 +1004,7 @@
 ],
 "p": [
 "I nomi dei farmaci e i paesi che cerchi vengono consultati nella banca dati dei farmaci di medicéa®. I messaggi che scrivi nello strumento di conversazione con il farmacista vengono inviati a un fornitore di traduzione basato su IA per essere tradotti e non vengono salvati. Evita di inserire nomi, recapiti o altre informazioni che identifichino un paziente.",
-"medicéa® utilizza Supabase per l'accesso e per la sua banca dati di fatturazione separata, PlanetScale per la banca dati dei farmaci, un fornitore di traduzione basato su IA per le traduzioni, Stripe per i pagamenti quando è offerto un piano a pagamento, e Vercel per l'hosting. I dati della carta vengono inseriti nelle pagine di pagamento ospitate da Stripe. I link esterni ad assistenza, mappe e foglietti illustrativi ufficiali portano al relativo servizio di terzi."
+"medicéa® utilizza Supabase per l'accesso e per la sua banca dati di fatturazione separata, PlanetScale per la banca dati dei farmaci, un fornitore di traduzione basato su IA (Anthropic, Claude) per le traduzioni, Stripe per i pagamenti quando è offerto un piano a pagamento, e Vercel per l'hosting. I dati della carta vengono inseriti nelle pagine di pagamento ospitate da Stripe. I link esterni ad assistenza, mappe e foglietti illustrativi ufficiali portano al relativo servizio di terzi."
 ]
 },
 "ja": {
@@ -1019,7 +1019,7 @@
 "t": [
 [
 "medicéa®について",
-"medicéa®は、イングランドおよびウェールズで登記された会社であるGES Consultancy Ltdが運営する情報サービスです（詳細は下記）。他国で服用中の薬に相当する現地の薬、ジェネリック、公式の添付文書、近くの医療機関を探すお手伝いをします。当社は医学的、薬学的、法律的な助言を提供しません。"
+"medicéa®は、イングランドおよびウェールズで登記された会社であるG.E.S. Consultancy Limitedが運営する情報サービスです（詳細は下記）。他国で服用中の薬に相当する現地の薬、ジェネリック、公式の添付文書、近くの医療機関を探すお手伝いをします。当社は医学的、薬学的、法律的な助言を提供しません。"
 ],
 [
 "医学的助言ではありません",
@@ -1076,7 +1076,7 @@
 ],
 "p": [
 "検索した薬の名前と国は、medicéa®独自の医薬品データベースで照会されます。薬剤師との会話ツールに入力したメッセージは、翻訳のためにAI翻訳プロバイダーに送信され、保存されません。患者を特定できる氏名、連絡先、その他の情報は入力しないでください。",
-"medicéa®は、サインインと別個の課金データベースにSupabase、医薬品データベースにPlanetScale、翻訳にAI翻訳プロバイダー、有料プランを提供する場合の支払いにStripe、ホスティングにVercelを使用しています。カード情報はStripeがホストする決済ページで入力されます。医療機関、地図、公式添付文書への外部リンクは、該当する第三者のサービスに移動します。"
+"medicéa®は、サインインと別個の課金データベースにSupabase、医薬品データベースにPlanetScale、翻訳にAI翻訳プロバイダー (Anthropic, Claude)、有料プランを提供する場合の支払いにStripe、ホスティングにVercelを使用しています。カード情報はStripeがホストする決済ページで入力されます。医療機関、地図、公式添付文書への外部リンクは、該当する第三者のサービスに移動します。"
 ]
 },
 "ko": {
@@ -1091,7 +1091,7 @@
 "t": [
 [
 "medicéa® 소개",
-"medicéa®는 잉글랜드와 웨일스에 등록된 회사인 GES Consultancy Ltd가 운영하는 정보 서비스입니다(세부 정보는 아래 참조). 다른 나라에서 복용 중인 약에 해당하는 현지 약, 제네릭 대안, 공식 설명서, 가까운 의료 서비스를 찾도록 돕습니다. 당사는 의학적, 약학적 또는 법적 조언을 제공하지 않습니다."
+"medicéa®는 잉글랜드와 웨일스에 등록된 회사인 G.E.S. Consultancy Limited가 운영하는 정보 서비스입니다(세부 정보는 아래 참조). 다른 나라에서 복용 중인 약에 해당하는 현지 약, 제네릭 대안, 공식 설명서, 가까운 의료 서비스를 찾도록 돕습니다. 당사는 의학적, 약학적 또는 법적 조언을 제공하지 않습니다."
 ],
 [
 "의학적 조언이 아님",
@@ -1148,7 +1148,7 @@
 ],
 "p": [
 "검색한 의약품 이름과 국가는 medicéa® 자체 의약품 데이터베이스에서 조회됩니다. 약사와의 대화 도구에 작성한 메시지는 번역을 위해 AI 번역 제공업체로 전송되며 저장되지 않습니다. 환자를 식별할 수 있는 이름, 연락처 또는 기타 정보는 입력하지 마십시오.",
-"medicéa®는 로그인과 별도의 결제 데이터베이스에 Supabase를, 의약품 데이터베이스에 PlanetScale을, 번역에 AI 번역 제공업체를, 유료 요금제가 제공되는 경우 결제에 Stripe를, 호스팅에 Vercel을 사용합니다. 카드 정보는 Stripe가 호스팅하는 결제 페이지에서 입력됩니다. 의료 서비스, 지도, 공식 설명서로 연결되는 외부 링크는 해당 제3자 서비스로 이동합니다."
+"medicéa®는 로그인과 별도의 결제 데이터베이스에 Supabase를, 의약품 데이터베이스에 PlanetScale을, 번역에 AI 번역 제공업체 (Anthropic, Claude)를, 유료 요금제가 제공되는 경우 결제에 Stripe를, 호스팅에 Vercel을 사용합니다. 카드 정보는 Stripe가 호스팅하는 결제 페이지에서 입력됩니다. 의료 서비스, 지도, 공식 설명서로 연결되는 외부 링크는 해당 제3자 서비스로 이동합니다."
 ]
 },
 "nl": {
@@ -1163,7 +1163,7 @@
 "t": [
 [
 "Over medicéa®",
-"medicéa® is een informatiedienst die wordt geëxploiteerd door GES Consultancy Ltd, een in Engeland en Wales geregistreerde vennootschap (gegevens hieronder). De dienst helpt u het lokale equivalent van een medicijn in een ander land, generieke alternatieven, officiële bijsluiters en zorg in de buurt te vinden. Wij geven geen medisch, farmaceutisch of juridisch advies."
+"medicéa® is een informatiedienst die wordt geëxploiteerd door G.E.S. Consultancy Limited, een in Engeland en Wales geregistreerde vennootschap (gegevens hieronder). De dienst helpt u het lokale equivalent van een medicijn in een ander land, generieke alternatieven, officiële bijsluiters en zorg in de buurt te vinden. Wij geven geen medisch, farmaceutisch of juridisch advies."
 ],
 [
 "Geen medisch advies",
@@ -1220,7 +1220,7 @@
 ],
 "p": [
 "De medicijnnamen en landen waarop u zoekt, worden opgezocht in de eigen medicijndatabase van medicéa®. Berichten die u in het gesprekshulpmiddel voor de apotheker schrijft, worden voor vertaling naar een AI-vertaalaanbieder gestuurd en worden niet opgeslagen. Voer geen namen, contactgegevens of andere informatie in waarmee een patiënt kan worden geïdentificeerd.",
-"medicéa® gebruikt Supabase voor het inloggen en de afzonderlijke factureringsdatabase, PlanetScale voor de medicijndatabase, een AI-vertaalaanbieder voor vertalingen, Stripe voor betalingen wanneer een betaald abonnement wordt aangeboden, en Vercel voor hosting. Kaartgegevens worden ingevoerd op de door Stripe gehoste betaalpagina's. Externe links naar zorg, kaarten en officiële bijsluiters brengen u naar de betreffende dienst van derden."
+"medicéa® gebruikt Supabase voor het inloggen en de afzonderlijke factureringsdatabase, PlanetScale voor de medicijndatabase, een AI-vertaalaanbieder (Anthropic, Claude) voor vertalingen, Stripe voor betalingen wanneer een betaald abonnement wordt aangeboden, en Vercel voor hosting. Kaartgegevens worden ingevoerd op de door Stripe gehoste betaalpagina's. Externe links naar zorg, kaarten en officiële bijsluiters brengen u naar de betreffende dienst van derden."
 ]
 },
 "no": {
@@ -1235,7 +1235,7 @@
 "t": [
 [
 "Om medicéa®",
-"medicéa® er en informasjonstjeneste som drives av GES Consultancy Ltd, et selskap registrert i England og Wales (opplysninger nedenfor). Den hjelper deg med å finne det lokale tilsvarende preparatet til et legemiddel i et annet land, generiske alternativer, offisielle pakningsvedlegg og helsehjelp i nærheten. Vi gir ikke medisinske, farmasøytiske eller juridiske råd."
+"medicéa® er en informasjonstjeneste som drives av G.E.S. Consultancy Limited, et selskap registrert i England og Wales (opplysninger nedenfor). Den hjelper deg med å finne det lokale tilsvarende preparatet til et legemiddel i et annet land, generiske alternativer, offisielle pakningsvedlegg og helsehjelp i nærheten. Vi gir ikke medisinske, farmasøytiske eller juridiske råd."
 ],
 [
 "Ingen medisinske råd",
@@ -1292,7 +1292,7 @@
 ],
 "p": [
 "Legemiddelnavnene og landene du søker på, slås opp i medicéa® sin egen legemiddeldatabase. Meldinger du skriver i verktøyet for samtale med farmasøyten, sendes til en leverandør av KI-oversettelse for å bli oversatt og lagres ikke. Unngå å oppgi navn, kontaktopplysninger eller annen informasjon som identifiserer en pasient.",
-"medicéa® bruker Supabase til pålogging og sin separate faktureringsdatabase, PlanetScale til legemiddeldatabasen, en leverandør av KI-oversettelse til oversettelser, Stripe til betalinger der en betalt plan tilbys, og Vercel til drift. Kortopplysninger oppgis på Stripes betalingssider. Eksterne lenker til helsehjelp, kart og offisielle pakningsvedlegg tar deg til den aktuelle tredjepartstjenesten."
+"medicéa® bruker Supabase til pålogging og sin separate faktureringsdatabase, PlanetScale til legemiddeldatabasen, en leverandør av KI-oversettelse (Anthropic, Claude) til oversettelser, Stripe til betalinger der en betalt plan tilbys, og Vercel til drift. Kortopplysninger oppgis på Stripes betalingssider. Eksterne lenker til helsehjelp, kart og offisielle pakningsvedlegg tar deg til den aktuelle tredjepartstjenesten."
 ]
 },
 "pl": {
@@ -1307,7 +1307,7 @@
 "t": [
 [
 "O medicéa®",
-"medicéa® to serwis informacyjny prowadzony przez GES Consultancy Ltd, spółkę zarejestrowaną w Anglii i Walii (dane poniżej). Pomaga znaleźć lokalny odpowiednik leku w innym kraju, odpowiedniki generyczne, oficjalne ulotki i opiekę w pobliżu. Nie udzielamy porad medycznych, farmaceutycznych ani prawnych."
+"medicéa® to serwis informacyjny prowadzony przez G.E.S. Consultancy Limited, spółkę zarejestrowaną w Anglii i Walii (dane poniżej). Pomaga znaleźć lokalny odpowiednik leku w innym kraju, odpowiedniki generyczne, oficjalne ulotki i opiekę w pobliżu. Nie udzielamy porad medycznych, farmaceutycznych ani prawnych."
 ],
 [
 "Brak porad medycznych",
@@ -1364,7 +1364,7 @@
 ],
 "p": [
 "Wyszukiwane nazwy leków i kraje są sprawdzane we własnej bazie leków medicéa®. Wiadomości pisane w narzędziu do rozmowy z farmaceutą są wysyłane do dostawcy tłumaczeń AI w celu przetłumaczenia i nie są zapisywane. Nie wpisuj imion i nazwisk, danych kontaktowych ani innych informacji pozwalających zidentyfikować pacjenta.",
-"medicéa® korzysta z Supabase do logowania i odrębnej bazy rozliczeniowej, z PlanetScale do bazy leków, z dostawcy tłumaczeń AI do tłumaczeń, ze Stripe do płatności tam, gdzie oferowany jest płatny plan, oraz z Vercel do hostingu. Dane karty podaje się na stronach płatności hostowanych przez Stripe. Zewnętrzne linki do opieki, map i oficjalnych ulotek prowadzą do odpowiedniej usługi podmiotu trzeciego."
+"medicéa® korzysta z Supabase do logowania i odrębnej bazy rozliczeniowej, z PlanetScale do bazy leków, z dostawcy tłumaczeń AI (Anthropic, Claude) do tłumaczeń, ze Stripe do płatności tam, gdzie oferowany jest płatny plan, oraz z Vercel do hostingu. Dane karty podaje się na stronach płatności hostowanych przez Stripe. Zewnętrzne linki do opieki, map i oficjalnych ulotek prowadzą do odpowiedniej usługi podmiotu trzeciego."
 ]
 },
 "pt": {
@@ -1379,7 +1379,7 @@
 "t": [
 [
 "Sobre medicéa®",
-"medicéa® é um serviço de informação operado pela GES Consultancy Ltd, sociedade registada em Inglaterra e no País de Gales (dados abaixo). Ajuda a encontrar o equivalente local de um medicamento noutro país, alternativas genéricas, folhetos oficiais e cuidados nas proximidades. Não prestamos aconselhamento médico, farmacêutico ou jurídico."
+"medicéa® é um serviço de informação operado pela G.E.S. Consultancy Limited, sociedade registada em Inglaterra e no País de Gales (dados abaixo). Ajuda a encontrar o equivalente local de um medicamento noutro país, alternativas genéricas, folhetos oficiais e cuidados nas proximidades. Não prestamos aconselhamento médico, farmacêutico ou jurídico."
 ],
 [
 "Sem aconselhamento médico",
@@ -1436,7 +1436,7 @@
 ],
 "p": [
 "Os nomes de medicamentos e os países que pesquisa são consultados na base de dados de medicamentos própria de medicéa®. As mensagens que escreve na ferramenta de conversa com o farmacêutico são enviadas a um fornecedor de tradução por IA para serem traduzidas e não são guardadas. Evite introduzir nomes, contactos ou outras informações que identifiquem um doente.",
-"medicéa® utiliza a Supabase para o início de sessão e a sua base de dados de faturação separada, a PlanetScale para a base de dados de medicamentos, um fornecedor de tradução por IA para as traduções, a Stripe para pagamentos quando é oferecido um plano pago, e a Vercel para o alojamento. Os dados do cartão são introduzidos nas páginas de pagamento alojadas pela Stripe. As ligações externas para cuidados, mapas e folhetos oficiais levam-no ao serviço de terceiros correspondente."
+"medicéa® utiliza a Supabase para o início de sessão e a sua base de dados de faturação separada, a PlanetScale para a base de dados de medicamentos, um fornecedor de tradução por IA (Anthropic, Claude) para as traduções, a Stripe para pagamentos quando é oferecido um plano pago, e a Vercel para o alojamento. Os dados do cartão são introduzidos nas páginas de pagamento alojadas pela Stripe. As ligações externas para cuidados, mapas e folhetos oficiais levam-no ao serviço de terceiros correspondente."
 ]
 },
 "ro": {
@@ -1451,7 +1451,7 @@
 "t": [
 [
 "Despre medicéa®",
-"medicéa® este un serviciu de informare operat de GES Consultancy Ltd, societate înregistrată în Anglia și Țara Galilor (date mai jos). Vă ajută să găsiți echivalentul local al unui medicament în altă țară, alternative generice, prospecte oficiale și îngrijire în apropiere. Nu oferim consultanță medicală, farmaceutică sau juridică."
+"medicéa® este un serviciu de informare operat de G.E.S. Consultancy Limited, societate înregistrată în Anglia și Țara Galilor (date mai jos). Vă ajută să găsiți echivalentul local al unui medicament în altă țară, alternative generice, prospecte oficiale și îngrijire în apropiere. Nu oferim consultanță medicală, farmaceutică sau juridică."
 ],
 [
 "Fără consultanță medicală",
@@ -1508,7 +1508,7 @@
 ],
 "p": [
 "Numele medicamentelor și țările pe care le căutați sunt verificate în baza de date de medicamente proprie a medicéa®. Mesajele pe care le scrieți în instrumentul de conversație cu farmacistul sunt trimise unui furnizor de traducere cu IA pentru a fi traduse și nu sunt salvate. Evitați să introduceți nume, date de contact sau alte informații care identifică un pacient.",
-"medicéa® folosește Supabase pentru autentificare și pentru baza sa de date de facturare separată, PlanetScale pentru baza de date de medicamente, un furnizor de traducere cu IA pentru traduceri, Stripe pentru plăți acolo unde este oferit un plan plătit și Vercel pentru găzduire. Datele cardului se introduc pe paginile de plată găzduite de Stripe. Linkurile externe către îngrijire, hărți și prospecte oficiale vă duc la serviciul terț respectiv."
+"medicéa® folosește Supabase pentru autentificare și pentru baza sa de date de facturare separată, PlanetScale pentru baza de date de medicamente, un furnizor de traducere cu IA (Anthropic, Claude) pentru traduceri, Stripe pentru plăți acolo unde este oferit un plan plătit și Vercel pentru găzduire. Datele cardului se introduc pe paginile de plată găzduite de Stripe. Linkurile externe către îngrijire, hărți și prospecte oficiale vă duc la serviciul terț respectiv."
 ]
 },
 "ru": {
@@ -1523,7 +1523,7 @@
 "t": [
 [
 "О сервисе medicéa®",
-"medicéa® — информационный сервис, оператором которого является GES Consultancy Ltd, компания, зарегистрированная в Англии и Уэльсе (сведения ниже). Он помогает найти местный аналог лекарства в другой стране, дженерики, официальные инструкции и медицинскую помощь поблизости. Мы не предоставляем медицинских, фармацевтических или юридических консультаций."
+"medicéa® — информационный сервис, оператором которого является G.E.S. Consultancy Limited, компания, зарегистрированная в Англии и Уэльсе (сведения ниже). Он помогает найти местный аналог лекарства в другой стране, дженерики, официальные инструкции и медицинскую помощь поблизости. Мы не предоставляем медицинских, фармацевтических или юридических консультаций."
 ],
 [
 "Не медицинская консультация",
@@ -1580,7 +1580,7 @@
 ],
 "p": [
 "Названия лекарств и страны, которые вы ищете, проверяются в собственной базе данных лекарств medicéa®. Сообщения, которые вы пишете в инструменте для разговора с фармацевтом, отправляются поставщику ИИ-перевода для перевода и не сохраняются. Не вводите имена, контактные данные или иные сведения, позволяющие идентифицировать пациента.",
-"medicéa® использует Supabase для входа и отдельной платёжной базы данных, PlanetScale для базы данных лекарств, поставщика ИИ-перевода для переводов, Stripe для платежей там, где предлагается платный тариф, и Vercel для хостинга. Данные карты вводятся на платёжных страницах, размещённых Stripe. Внешние ссылки на медицинскую помощь, карты и официальные инструкции ведут на соответствующий сторонний сервис."
+"medicéa® использует Supabase для входа и отдельной платёжной базы данных, PlanetScale для базы данных лекарств, поставщика ИИ-перевода (Anthropic, Claude) для переводов, Stripe для платежей там, где предлагается платный тариф, и Vercel для хостинга. Данные карты вводятся на платёжных страницах, размещённых Stripe. Внешние ссылки на медицинскую помощь, карты и официальные инструкции ведут на соответствующий сторонний сервис."
 ]
 },
 "sv": {
@@ -1595,7 +1595,7 @@
 "t": [
 [
 "Om medicéa®",
-"medicéa® är en informationstjänst som drivs av GES Consultancy Ltd, ett bolag registrerat i England och Wales (uppgifter nedan). Den hjälper dig att hitta den lokala motsvarigheten till ett läkemedel i ett annat land, generiska alternativ, officiella bipacksedlar och vård i närheten. Vi ger inte medicinsk, farmaceutisk eller juridisk rådgivning."
+"medicéa® är en informationstjänst som drivs av G.E.S. Consultancy Limited, ett bolag registrerat i England och Wales (uppgifter nedan). Den hjälper dig att hitta den lokala motsvarigheten till ett läkemedel i ett annat land, generiska alternativ, officiella bipacksedlar och vård i närheten. Vi ger inte medicinsk, farmaceutisk eller juridisk rådgivning."
 ],
 [
 "Ingen medicinsk rådgivning",
@@ -1652,7 +1652,7 @@
 ],
 "p": [
 "De läkemedelsnamn och länder du söker på slås upp i medicéa®:s egen läkemedelsdatabas. Meddelanden som du skriver i verktyget för samtal med farmaceuten skickas till en leverantör av AI-översättning för att översättas och sparas inte. Undvik att ange namn, kontaktuppgifter eller annan information som identifierar en patient.",
-"medicéa® använder Supabase för inloggning och sin separata faktureringsdatabas, PlanetScale för läkemedelsdatabasen, en leverantör av AI-översättning för översättningar, Stripe för betalningar där en betald plan erbjuds och Vercel för drift. Kortuppgifter anges på Stripes betalningssidor. Externa länkar till vård, kartor och officiella bipacksedlar tar dig till den aktuella tredjepartstjänsten."
+"medicéa® använder Supabase för inloggning och sin separata faktureringsdatabas, PlanetScale för läkemedelsdatabasen, en leverantör av AI-översättning (Anthropic, Claude) för översättningar, Stripe för betalningar där en betald plan erbjuds och Vercel för drift. Kortuppgifter anges på Stripes betalningssidor. Externa länkar till vård, kartor och officiella bipacksedlar tar dig till den aktuella tredjepartstjänsten."
 ]
 },
 "tr": {
@@ -1667,7 +1667,7 @@
 "t": [
 [
 "medicéa® hakkında",
-"medicéa®, İngiltere ve Galler'de kayıtlı bir şirket olan GES Consultancy Ltd tarafından işletilen bir bilgi hizmetidir (bilgiler aşağıdadır). Bir ilacın başka bir ülkedeki yerel eşdeğerini, jenerik alternatifleri, resmî prospektüsleri ve yakındaki sağlık hizmetlerini bulmanıza yardımcı olur. Tıbbi, farmasötik veya hukuki tavsiye vermeyiz."
+"medicéa®, İngiltere ve Galler'de kayıtlı bir şirket olan G.E.S. Consultancy Limited tarafından işletilen bir bilgi hizmetidir (bilgiler aşağıdadır). Bir ilacın başka bir ülkedeki yerel eşdeğerini, jenerik alternatifleri, resmî prospektüsleri ve yakındaki sağlık hizmetlerini bulmanıza yardımcı olur. Tıbbi, farmasötik veya hukuki tavsiye vermeyiz."
 ],
 [
 "Tıbbi tavsiye değildir",
@@ -1724,7 +1724,7 @@
 ],
 "p": [
 "Aradığınız ilaç adları ve ülkeler, medicéa®'nın kendi ilaç veritabanında sorgulanır. Eczacıyla konuşma aracına yazdığınız mesajlar çevrilmek üzere bir yapay zekâ çeviri sağlayıcısına gönderilir ve kaydedilmez. Bir hastayı tanımlayan ad, iletişim bilgisi veya başka bilgiler girmekten kaçının.",
-"medicéa®; oturum açma ve ayrı faturalama veritabanı için Supabase'i, ilaç veritabanı için PlanetScale'i, çeviriler için bir yapay zekâ çeviri sağlayıcısını, ücretli plan sunulan yerlerde ödemeler için Stripe'ı ve barındırma için Vercel'i kullanır. Kart bilgileri Stripe'ın barındırdığı ödeme sayfalarında girilir. Sağlık hizmeti, harita ve resmî prospektüs için harici bağlantılar sizi ilgili üçüncü taraf hizmetine götürür."
+"medicéa®; oturum açma ve ayrı faturalama veritabanı için Supabase'i, ilaç veritabanı için PlanetScale'i, çeviriler için bir yapay zekâ çeviri sağlayıcısını (Anthropic, Claude), ücretli plan sunulan yerlerde ödemeler için Stripe'ı ve barındırma için Vercel'i kullanır. Kart bilgileri Stripe'ın barındırdığı ödeme sayfalarında girilir. Sağlık hizmeti, harita ve resmî prospektüs için harici bağlantılar sizi ilgili üçüncü taraf hizmetine götürür."
 ]
 },
 "zh": {
@@ -1739,7 +1739,7 @@
 "t": [
 [
 "关于 medicéa®",
-"medicéa® 是由 GES Consultancy Ltd 运营的信息服务，该公司在英格兰和威尔士注册（详情见下）。它帮助您在另一个国家找到与您药品对应的当地药品、仿制药替代品、官方说明书和附近的医疗服务。我们不提供医疗、药学或法律建议。"
+"medicéa® 是由 G.E.S. Consultancy Limited 运营的信息服务，该公司在英格兰和威尔士注册（详情见下）。它帮助您在另一个国家找到与您药品对应的当地药品、仿制药替代品、官方说明书和附近的医疗服务。我们不提供医疗、药学或法律建议。"
 ],
 [
 "非医疗建议",
@@ -1796,7 +1796,7 @@
 ],
 "p": [
 "您搜索的药品名称和国家会在 medicéa® 自有的药品数据库中查询。您在药剂师对话工具中输入的信息会发送给人工智能翻译服务商进行翻译，不会被保存。请勿输入姓名、联系方式或其他可识别患者身份的信息。",
-"medicéa® 使用 Supabase 进行登录并存放独立的账单数据库，使用 PlanetScale 存放药品数据库，使用人工智能翻译服务商进行翻译，在提供付费方案时使用 Stripe 处理付款，并使用 Vercel 进行托管。银行卡信息在 Stripe 托管的支付页面上输入。外部的医疗服务、地图和官方说明书链接会将您带到相应的第三方服务。"
+"medicéa® 使用 Supabase 进行登录并存放独立的账单数据库，使用 PlanetScale 存放药品数据库，使用人工智能翻译服务商 (Anthropic, Claude)进行翻译，在提供付费方案时使用 Stripe 处理付款，并使用 Vercel 进行托管。银行卡信息在 Stripe 托管的支付页面上输入。外部的医疗服务、地图和官方说明书链接会将您带到相应的第三方服务。"
 ]
 }
 }

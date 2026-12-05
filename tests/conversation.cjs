@@ -18,20 +18,20 @@ test('conversation has language dropdowns and two facing sides without typed lan
  assert.equal(h.label('Your language').type,'select');
  const options=h.nodes().filter(n=>n.type==='option');assert.ok(options.length>=369);
  for(const code of ['it','ar','zh','sw','uk','ur'])assert.ok(options.some(n=>n.props.value===code));
- assert.ok(h.nodes().some(n=>n.type==='dialog'&&n.props['aria-label']==='Face-to-face conversation'));
+ assert.ok(h.nodes().some(n=>n.type==='dialog'&&n.props['aria-label']==='Open face-to-face conversation'));
  assert.ok(h.nodes().some(n=>n.props?.className==='conversation-half conversation-professional'));
- assert.ok(h.nodes().some(n=>n.props?.['aria-label']==='Patient side'));
+ assert.ok(h.nodes().some(n=>n.props?.['aria-label']==='You'));
  assert.equal(h.nodes().filter(n=>n.type==='input').length,0);
 });
 test('forward and reply translations target the other person and changing language clears old results',async()=>{
  const calls=[];const h=harness(async(url,init)=>{calls.push({url,...JSON.parse(init.body)});return {ok:true,json:async()=>({result:calls.length===1?'Buongiorno':'Hello again'})};});
  h.label('Translate into').props.onChange({target:{value:'it'}});
- h.label('Your message to the pharmacist').props.onChange({target:{value:'Hello, 5 mg'}});
+ h.label('Your message').props.onChange({target:{value:'Hello, 5 mg'}});
  await h.button('Translate message').props.onClick();
  assert.equal(calls[0].target,'Italian');assert.equal(calls[0].text,'Hello, 5 mg');assert.equal(calls[0].url,'/api/translate');
  assert.ok(h.nodes().some(n=>n.props?.children==='Buongiorno'));
- h.label('Your reply').props.onChange({target:{value:'Buongiorno, 5 mg'}});
- await h.button('Translate reply into English').props.onClick();
+ h.label('La tua risposta').props.onChange({target:{value:'Buongiorno, 5 mg'}});
+ await h.button('Traduci risposta').props.onClick();
  assert.equal(calls[1].target,'English');assert.equal(calls[1].text,'Buongiorno, 5 mg');
  assert.ok(h.nodes().some(n=>n.props?.children==='Hello again'));
  h.label('Translate into').props.onChange({target:{value:'fr'}});

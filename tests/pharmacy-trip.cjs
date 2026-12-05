@@ -46,7 +46,7 @@ test('selected medicine offers pharmacy, GP and conversation steps without claim
   const html=renderToStaticMarkup(React.createElement(Panel,{medicine:'Example <name>',country:'Italy',dosage:'5 mg',onFind(){}}));
   assert.match(html,/Find a pharmacy/);assert.match(html,/Find a GP/);assert.match(html,/Prepare a conversation/);
   assert.match(html,/my entered dosage: 5 mg/);assert.match(html,/not a confirmed interchangeable medicine/);
-  assert.match(html,/Medicea® does not sell or reserve medicines/);assert.doesNotMatch(html,/<name>/);
+  assert.match(html,/medicéa® does not sell or reserve medicines/);assert.doesNotMatch(html,/<name>/);
 });
 
 test('GP handoff keeps medicine context out of the external location search',()=>{
