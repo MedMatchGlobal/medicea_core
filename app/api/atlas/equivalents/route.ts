@@ -1,0 +1,20 @@
+import {NextResponse} from 'next/server';
+import {atlasCountryCode,atlasEnabled,atlasEquivalents,atlasGenerics,atlasProduct} from '@/app/lib/atlas';
+export const dynamic='force-dynamic';export const maxDuration=30;
+// Equivalents in another Atlas country (v1_equivalents) or generics in the product's own country (v1_generics).
+export async function POST(req:Request){
+ const body=await req.json().catch(()=>null);
+ const variantId=typeof body?.variantId==='string'?body.variantId.trim().slice(0,200):'';
+ const destination=body?.destination?atlasCountryCode(body.destination):null;
+ if(!variantId||(body?.destination&&!destination))return NextResponse.json({error:'INVALID_REQUEST'},{status:400});
+ try{
+  const product=await atlasProduct(variantId);
+  if(!product)return NextResponse.json({error:'PRODUCT_NOT_FOUND'},{status:404});
+  const diagnostic=body?.diagnostic===true;
+  if(!diagnostic&&(!(await atlasEnabled(String(product.country)))||(destination&&!(await atlasEnabled(destination)))))return NextResponse.json({error:'COUNTRY_NOT_IN_ATLAS'},{status:404});
+  const started=Date.now();
+  const rows=destination&&destination!==product.country?await atlasEquivalents(variantId,destination):await atlasGenerics(variantId);
+  console.info('[Atlas] equivalents',{from:product.country,to:destination||product.country,rows:rows.length,ms:Date.now()-started});
+  return NextResponse.json({product,rows,truncated:rows.some((r:any)=>r.truncated===true)});
+ }catch(error){console.error('[Atlas] equivalents',(error as Error)?.message?.slice(0,200));return NextResponse.json({error:'ATLAS_UNAVAILABLE'},{status:503});}
+}
