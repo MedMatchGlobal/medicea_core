@@ -65,6 +65,10 @@
 "Governing law",
 "These Terms are governed by the laws of England and Wales. If you are a consumer living in another country, you also keep the protection of the mandatory consumer laws of that country."
 ]
+],
+"p": [
+"Medicine names and countries you search are looked up in medicéa®'s own medicine database. Messages you write in the pharmacist conversation tool are sent to an AI translation provider to be translated and are not saved. Avoid entering names, contact details or other information that identifies a patient.",
+"medicéa® uses Supabase for sign-in and its separate billing database, PlanetScale for the medicine database, an AI translation provider for translations, Stripe for payments where a paid plan is offered, and Vercel for hosting. Card details are entered on Stripe's hosted payment pages. External care, map and official-leaflet links take you to the relevant third-party service."
 ]
 },
 "af": {
@@ -133,6 +137,10 @@
 "Toepaslike reg",
 "Hierdie Bepalings word deur die reg van Engeland en Wallis beheers. As jy 'n verbruiker is wat in 'n ander land woon, behou jy ook die beskerming van daardie land se dwingende verbruikerswette."
 ]
+],
+"p": [
+"Medisynename en lande waarna jy soek, word in medicéa® se eie medisynedatabasis opgesoek. Boodskappe wat jy in die aptekersgesprek-hulpmiddel skryf, word na 'n KI-vertaalverskaffer gestuur om vertaal te word en word nie gestoor nie. Moenie name, kontakbesonderhede of ander inligting invoer wat 'n pasiënt identifiseer nie.",
+"medicéa® gebruik Supabase vir aanmelding en sy afsonderlike rekeningdatabasis, PlanetScale vir die medisynedatabasis, 'n KI-vertaalverskaffer vir vertalings, Stripe vir betalings waar 'n betaalde plan aangebied word, en Vercel vir gasheerdienste. Kaartbesonderhede word op Stripe se gehuisveste betaalbladsye ingevoer. Eksterne skakels na sorg, kaarte en amptelike voubiljette neem jou na die betrokke derdepartydiens."
 ]
 },
 "ar": {
@@ -201,6 +209,10 @@
 "القانون الحاكم",
 "تخضع هذه الشروط لقوانين إنجلترا وويلز. إذا كنت مستهلكًا مقيمًا في بلد آخر، فإنك تحتفظ أيضًا بحماية قوانين المستهلك الإلزامية في ذلك البلد."
 ]
+],
+"p": [
+"أسماء الأدوية والبلدان التي تبحث عنها يُبحث عنها في قاعدة بيانات الأدوية الخاصة بـ medicéa®. الرسائل التي تكتبها في أداة المحادثة مع الصيدلي تُرسل إلى مزوّد ترجمة بالذكاء الاصطناعي لترجمتها ولا تُحفظ. تجنّب إدخال أسماء أو بيانات اتصال أو أي معلومات أخرى تحدد هوية مريض.",
+"يستخدم medicéa® خدمة Supabase لتسجيل الدخول ولقاعدة بيانات الفوترة المنفصلة، وPlanetScale لقاعدة بيانات الأدوية، ومزوّد ترجمة بالذكاء الاصطناعي للترجمات، وStripe للمدفوعات عند عرض خطة مدفوعة، وVercel للاستضافة. تُدخل بيانات البطاقة في صفحات الدفع التي تستضيفها Stripe. روابط الرعاية والخرائط والنشرات الرسمية الخارجية تنقلك إلى خدمة الطرف الثالث المعنية."
 ]
 },
 "cs": {
@@ -269,6 +281,10 @@
 "Rozhodné právo",
 "Tyto Podmínky se řídí právem Anglie a Walesu. Jste-li spotřebitel žijící v jiné zemi, zůstává vám zachována také ochrana kogentních spotřebitelských předpisů této země."
 ]
+],
+"p": [
+"Názvy léků a země, které vyhledáváte, se hledají ve vlastní databázi léků služby medicéa®. Zprávy, které napíšete v nástroji pro rozhovor s lékárníkem, se odesílají poskytovateli překladu s umělou inteligencí k přeložení a neukládají se. Nezadávejte jména, kontaktní údaje ani jiné informace, které identifikují pacienta.",
+"medicéa® používá Supabase pro přihlášení a samostatnou fakturační databázi, PlanetScale pro databázi léků, poskytovatele překladu s umělou inteligencí pro překlady, Stripe pro platby tam, kde je nabízen placený tarif, a Vercel pro hosting. Údaje o kartě se zadávají na platebních stránkách hostovaných společností Stripe. Externí odkazy na péči, mapy a oficiální příbalové informace vás přesměrují na příslušnou službu třetí strany."
 ]
 },
 "da": {
@@ -337,6 +353,10 @@
 "Lovvalg",
 "Disse Vilkår er underlagt lovgivningen i England og Wales. Hvis du er forbruger med bopæl i et andet land, bevarer du også beskyttelsen efter dette lands ufravigelige forbrugerlovgivning."
 ]
+],
+"p": [
+"De lægemiddelnavne og lande, du søger på, slås op i medicéa®s egen lægemiddeldatabase. Beskeder, du skriver i værktøjet til samtale med farmaceuten, sendes til en AI-oversættelsesudbyder for at blive oversat og gemmes ikke. Undgå at indtaste navne, kontaktoplysninger eller andre oplysninger, der identificerer en patient.",
+"medicéa® bruger Supabase til login og sin separate faktureringsdatabase, PlanetScale til lægemiddeldatabasen, en AI-oversættelsesudbyder til oversættelser, Stripe til betalinger, hvor der tilbydes en betalt plan, og Vercel til hosting. Kortoplysninger indtastes på Stripes hostede betalingssider. Eksterne links til behandling, kort og officielle indlægssedler fører dig til den relevante tredjepartstjeneste."
 ]
 },
 "de": {
@@ -405,6 +425,10 @@
 "Anwendbares Recht",
 "Diese Bedingungen unterliegen dem Recht von England und Wales. Wenn Sie Verbraucher mit Wohnsitz in einem anderen Land sind, behalten Sie zusätzlich den Schutz der zwingenden Verbraucherschutzvorschriften dieses Landes."
 ]
+],
+"p": [
+"Die von Ihnen gesuchten Medikamentennamen und Länder werden in der eigenen Arzneimitteldatenbank von medicéa® nachgeschlagen. Nachrichten, die Sie im Gesprächswerkzeug für die Apotheke schreiben, werden zur Übersetzung an einen KI-Übersetzungsanbieter gesendet und nicht gespeichert. Geben Sie keine Namen, Kontaktdaten oder andere Informationen ein, die einen Patienten identifizieren.",
+"medicéa® nutzt Supabase für die Anmeldung und die getrennte Abrechnungsdatenbank, PlanetScale für die Arzneimitteldatenbank, einen KI-Übersetzungsanbieter für Übersetzungen, Stripe für Zahlungen, sofern ein kostenpflichtiger Tarif angeboten wird, und Vercel für das Hosting. Kartendaten werden auf den von Stripe gehosteten Zahlungsseiten eingegeben. Externe Links zu Versorgung, Karten und offiziellen Packungsbeilagen führen Sie zum jeweiligen Drittanbieterdienst."
 ]
 },
 "el": {
@@ -473,6 +497,10 @@
 "Εφαρμοστέο δίκαιο",
 "Οι παρόντες Όροι διέπονται από το δίκαιο της Αγγλίας και της Ουαλίας. Αν είστε καταναλωτής που κατοικεί σε άλλη χώρα, διατηρείτε επίσης την προστασία των αναγκαστικών διατάξεων για τους καταναλωτές της χώρας αυτής."
 ]
+],
+"p": [
+"Τα ονόματα φαρμάκων και οι χώρες που αναζητάτε αναζητούνται στη δική του βάση δεδομένων φαρμάκων του medicéa®. Τα μηνύματα που γράφετε στο εργαλείο συνομιλίας με τον φαρμακοποιό αποστέλλονται σε πάροχο μετάφρασης τεχνητής νοημοσύνης για να μεταφραστούν και δεν αποθηκεύονται. Αποφύγετε να εισάγετε ονόματα, στοιχεία επικοινωνίας ή άλλες πληροφορίες που ταυτοποιούν έναν ασθενή.",
+"Το medicéa® χρησιμοποιεί το Supabase για τη σύνδεση και τη χωριστή βάση δεδομένων χρεώσεων, το PlanetScale για τη βάση δεδομένων φαρμάκων, έναν πάροχο μετάφρασης τεχνητής νοημοσύνης για τις μεταφράσεις, το Stripe για πληρωμές όπου προσφέρεται πρόγραμμα επί πληρωμή και το Vercel για τη φιλοξενία. Τα στοιχεία κάρτας εισάγονται στις σελίδες πληρωμής που φιλοξενεί το Stripe. Οι εξωτερικοί σύνδεσμοι για φροντίδα, χάρτες και επίσημα φύλλα οδηγιών σάς μεταφέρουν στην αντίστοιχη υπηρεσία τρίτου."
 ]
 },
 "es": {
@@ -541,6 +569,10 @@
 "Ley aplicable",
 "Estos Términos se rigen por las leyes de Inglaterra y Gales. Si usted es un consumidor residente en otro país, conserva además la protección de las normas imperativas de consumo de ese país."
 ]
+],
+"p": [
+"Los nombres de medicamentos y los países que busca se consultan en la base de datos de medicamentos propia de medicéa®. Los mensajes que escribe en la herramienta de conversación con el farmacéutico se envían a un proveedor de traducción con IA para ser traducidos y no se guardan. Evite introducir nombres, datos de contacto u otra información que identifique a un paciente.",
+"medicéa® utiliza Supabase para el inicio de sesión y su base de datos de facturación separada, PlanetScale para la base de datos de medicamentos, un proveedor de traducción con IA para las traducciones, Stripe para los pagos cuando se ofrece un plan de pago, y Vercel para el alojamiento. Los datos de la tarjeta se introducen en las páginas de pago alojadas por Stripe. Los enlaces externos de atención, mapas y prospectos oficiales le llevan al servicio de terceros correspondiente."
 ]
 },
 "fi": {
@@ -609,6 +641,10 @@
 "Sovellettava laki",
 "Näihin Ehtoihin sovelletaan Englannin ja Walesin lakia. Jos olet toisessa maassa asuva kuluttaja, säilytät lisäksi kyseisen maan pakottavan kuluttajansuojalainsäädännön suojan."
 ]
+],
+"p": [
+"Hakemasi lääkkeiden nimet ja maat haetaan medicéa®-palvelun omasta lääketietokannasta. Farmaseutin kanssa käytävän keskustelun työkaluun kirjoittamasi viestit lähetetään tekoälykäännöspalvelun tarjoajalle käännettäviksi, eikä niitä tallenneta. Älä syötä nimiä, yhteystietoja tai muita tietoja, joista potilas voidaan tunnistaa.",
+"medicéa® käyttää Supabasea kirjautumiseen ja erilliseen laskutustietokantaansa, PlanetScalea lääketietokantaan, tekoälykäännöspalvelun tarjoajaa käännöksiin, Stripeä maksuihin silloin, kun maksullinen tilaus on tarjolla, ja Verceliä isännöintiin. Korttitiedot syötetään Stripen ylläpitämillä maksusivuilla. Ulkoiset hoito-, kartta- ja pakkausselostelinkit vievät sinut kyseiseen kolmannen osapuolen palveluun."
 ]
 },
 "fr": {
@@ -677,6 +713,10 @@
 "Droit applicable",
 "Les présentes Conditions sont régies par le droit de l'Angleterre et du pays de Galles. Si vous êtes un consommateur résidant dans un autre pays, vous conservez également la protection des dispositions impératives du droit de la consommation de ce pays."
 ]
+],
+"p": [
+"Les noms de médicaments et les pays que vous recherchez sont consultés dans la base de données de médicaments propre à medicéa®. Les messages que vous écrivez dans l'outil de conversation avec le pharmacien sont envoyés à un prestataire de traduction par IA pour être traduits et ne sont pas enregistrés. Évitez de saisir des noms, des coordonnées ou toute autre information permettant d'identifier un patient.",
+"medicéa® utilise Supabase pour la connexion et sa base de données de facturation distincte, PlanetScale pour la base de données de médicaments, un prestataire de traduction par IA pour les traductions, Stripe pour les paiements lorsqu'une offre payante est proposée, et Vercel pour l'hébergement. Les données de carte sont saisies sur les pages de paiement hébergées par Stripe. Les liens externes vers des soins, des cartes et des notices officielles vous dirigent vers le service tiers concerné."
 ]
 },
 "he": {
@@ -745,6 +785,10 @@
 "הדין החל",
 "על תנאים אלה חלים דיני אנגליה וויילס. אם אתם צרכנים המתגוררים במדינה אחרת, אתם שומרים גם על ההגנה של דיני הצרכנות הכופים של אותה מדינה."
 ]
+],
+"p": [
+"שמות התרופות והמדינות שאתם מחפשים נבדקים במאגר התרופות של medicéa® עצמו. הודעות שאתם כותבים בכלי השיחה עם הרוקח נשלחות לספק תרגום מבוסס בינה מלאכותית לצורך תרגום ואינן נשמרות. הימנעו מהזנת שמות, פרטי קשר או מידע אחר המזהה מטופל.",
+"medicéa® משתמש ב-Supabase לכניסה ולמסד נתוני החיוב הנפרד שלו, ב-PlanetScale למאגר התרופות, בספק תרגום מבוסס בינה מלאכותית לתרגומים, ב-Stripe לתשלומים כאשר מוצעת תוכנית בתשלום, וב-Vercel לאירוח. פרטי הכרטיס מוזנים בדפי התשלום המתארחים אצל Stripe. קישורים חיצוניים לטיפול, למפות ולעלונים רשמיים מעבירים אתכם לשירות הצד השלישי הרלוונטי."
 ]
 },
 "hi": {
@@ -813,6 +857,10 @@
 "शासी कानून",
 "ये शर्तें इंग्लैंड और वेल्स के कानूनों द्वारा शासित हैं। यदि आप किसी अन्य देश में रहने वाले उपभोक्ता हैं, तो उस देश के अनिवार्य उपभोक्ता कानूनों का संरक्षण भी आपको प्राप्त रहेगा।"
 ]
+],
+"p": [
+"आप जिन दवाओं के नाम और देश खोजते हैं, उन्हें medicéa® के अपने दवा डेटाबेस में खोजा जाता है। फार्मासिस्ट वार्तालाप टूल में आप जो संदेश लिखते हैं, वे अनुवाद के लिए एक एआई अनुवाद प्रदाता को भेजे जाते हैं और सहेजे नहीं जाते। ऐसे नाम, संपर्क विवरण या अन्य जानकारी दर्ज न करें जिससे किसी मरीज़ की पहचान हो।",
+"medicéa® साइन-इन और अपने अलग बिलिंग डेटाबेस के लिए Supabase, दवा डेटाबेस के लिए PlanetScale, अनुवादों के लिए एक एआई अनुवाद प्रदाता, जहाँ सशुल्क योजना उपलब्ध हो वहाँ भुगतान के लिए Stripe, और होस्टिंग के लिए Vercel का उपयोग करता है। कार्ड का विवरण Stripe के होस्ट किए गए भुगतान पृष्ठों पर दर्ज किया जाता है। देखभाल, मानचित्र और आधिकारिक पत्रक के बाहरी लिंक आपको संबंधित तृतीय-पक्ष सेवा पर ले जाते हैं।"
 ]
 },
 "hu": {
@@ -881,6 +929,10 @@
 "Irányadó jog",
 "A jelen Feltételekre Anglia és Wales joga az irányadó. Ha Ön más országban élő fogyasztó, megilleti az adott ország kötelező fogyasztóvédelmi szabályainak védelme is."
 ]
+],
+"p": [
+"Az Ön által keresett gyógyszerneveket és országokat a medicéa® saját gyógyszer-adatbázisában keressük. A gyógyszerésszel folytatott beszélgetés eszközében írt üzeneteit fordítás céljából egy MI-alapú fordítási szolgáltatónak küldjük el, és nem mentjük el. Ne adjon meg neveket, elérhetőségeket vagy más, beteget azonosító adatot.",
+"A medicéa® a Supabase-t használja a bejelentkezéshez és a különálló számlázási adatbázishoz, a PlanetScale-t a gyógyszer-adatbázishoz, egy MI-alapú fordítási szolgáltatót a fordításokhoz, a Stripe-ot a fizetésekhez, ahol fizetős csomag érhető el, és a Vercelt a tárhelyhez. A kártyaadatokat a Stripe által üzemeltetett fizetési oldalakon kell megadni. Az ellátásra, térképekre és hivatalos betegtájékoztatókra mutató külső hivatkozások az adott harmadik fél szolgáltatásához vezetnek."
 ]
 },
 "it": {
@@ -949,6 +1001,10 @@
 "Legge applicabile",
 "I presenti Termini sono regolati dalle leggi dell'Inghilterra e del Galles. Se sei un consumatore residente in un altro paese, conservi anche la tutela delle norme inderogabili a protezione dei consumatori di tale paese."
 ]
+],
+"p": [
+"I nomi dei farmaci e i paesi che cerchi vengono consultati nella banca dati dei farmaci di medicéa®. I messaggi che scrivi nello strumento di conversazione con il farmacista vengono inviati a un fornitore di traduzione basato su IA per essere tradotti e non vengono salvati. Evita di inserire nomi, recapiti o altre informazioni che identifichino un paziente.",
+"medicéa® utilizza Supabase per l'accesso e per la sua banca dati di fatturazione separata, PlanetScale per la banca dati dei farmaci, un fornitore di traduzione basato su IA per le traduzioni, Stripe per i pagamenti quando è offerto un piano a pagamento, e Vercel per l'hosting. I dati della carta vengono inseriti nelle pagine di pagamento ospitate da Stripe. I link esterni ad assistenza, mappe e foglietti illustrativi ufficiali portano al relativo servizio di terzi."
 ]
 },
 "ja": {
@@ -1017,6 +1073,10 @@
 "準拠法",
 "本規約はイングランドおよびウェールズの法律に準拠します。他国に居住する消費者である場合は、その国の消費者保護に関する強行規定による保護も引き続き受けられます。"
 ]
+],
+"p": [
+"検索した薬の名前と国は、medicéa®独自の医薬品データベースで照会されます。薬剤師との会話ツールに入力したメッセージは、翻訳のためにAI翻訳プロバイダーに送信され、保存されません。患者を特定できる氏名、連絡先、その他の情報は入力しないでください。",
+"medicéa®は、サインインと別個の課金データベースにSupabase、医薬品データベースにPlanetScale、翻訳にAI翻訳プロバイダー、有料プランを提供する場合の支払いにStripe、ホスティングにVercelを使用しています。カード情報はStripeがホストする決済ページで入力されます。医療機関、地図、公式添付文書への外部リンクは、該当する第三者のサービスに移動します。"
 ]
 },
 "ko": {
@@ -1085,6 +1145,10 @@
 "준거법",
 "본 약관은 잉글랜드와 웨일스 법률의 적용을 받습니다. 다른 나라에 거주하는 소비자인 경우 해당 국가의 강행적 소비자 보호 법규에 따른 보호도 계속 받습니다."
 ]
+],
+"p": [
+"검색한 의약품 이름과 국가는 medicéa® 자체 의약품 데이터베이스에서 조회됩니다. 약사와의 대화 도구에 작성한 메시지는 번역을 위해 AI 번역 제공업체로 전송되며 저장되지 않습니다. 환자를 식별할 수 있는 이름, 연락처 또는 기타 정보는 입력하지 마십시오.",
+"medicéa®는 로그인과 별도의 결제 데이터베이스에 Supabase를, 의약품 데이터베이스에 PlanetScale을, 번역에 AI 번역 제공업체를, 유료 요금제가 제공되는 경우 결제에 Stripe를, 호스팅에 Vercel을 사용합니다. 카드 정보는 Stripe가 호스팅하는 결제 페이지에서 입력됩니다. 의료 서비스, 지도, 공식 설명서로 연결되는 외부 링크는 해당 제3자 서비스로 이동합니다."
 ]
 },
 "nl": {
@@ -1153,6 +1217,10 @@
 "Toepasselijk recht",
 "Op deze Voorwaarden is het recht van Engeland en Wales van toepassing. Als u een consument bent die in een ander land woont, behoudt u daarnaast de bescherming van het dwingende consumentenrecht van dat land."
 ]
+],
+"p": [
+"De medicijnnamen en landen waarop u zoekt, worden opgezocht in de eigen medicijndatabase van medicéa®. Berichten die u in het gesprekshulpmiddel voor de apotheker schrijft, worden voor vertaling naar een AI-vertaalaanbieder gestuurd en worden niet opgeslagen. Voer geen namen, contactgegevens of andere informatie in waarmee een patiënt kan worden geïdentificeerd.",
+"medicéa® gebruikt Supabase voor het inloggen en de afzonderlijke factureringsdatabase, PlanetScale voor de medicijndatabase, een AI-vertaalaanbieder voor vertalingen, Stripe voor betalingen wanneer een betaald abonnement wordt aangeboden, en Vercel voor hosting. Kaartgegevens worden ingevoerd op de door Stripe gehoste betaalpagina's. Externe links naar zorg, kaarten en officiële bijsluiters brengen u naar de betreffende dienst van derden."
 ]
 },
 "no": {
@@ -1221,6 +1289,10 @@
 "Lovvalg",
 "Disse Vilkårene er underlagt lovene i England og Wales. Hvis du er forbruker bosatt i et annet land, beholder du også beskyttelsen etter dette landets ufravikelige forbrukerlovgivning."
 ]
+],
+"p": [
+"Legemiddelnavnene og landene du søker på, slås opp i medicéa® sin egen legemiddeldatabase. Meldinger du skriver i verktøyet for samtale med farmasøyten, sendes til en leverandør av KI-oversettelse for å bli oversatt og lagres ikke. Unngå å oppgi navn, kontaktopplysninger eller annen informasjon som identifiserer en pasient.",
+"medicéa® bruker Supabase til pålogging og sin separate faktureringsdatabase, PlanetScale til legemiddeldatabasen, en leverandør av KI-oversettelse til oversettelser, Stripe til betalinger der en betalt plan tilbys, og Vercel til drift. Kortopplysninger oppgis på Stripes betalingssider. Eksterne lenker til helsehjelp, kart og offisielle pakningsvedlegg tar deg til den aktuelle tredjepartstjenesten."
 ]
 },
 "pl": {
@@ -1289,6 +1361,10 @@
 "Prawo właściwe",
 "Niniejszy Regulamin podlega prawu Anglii i Walii. Jeśli jesteś konsumentem mieszkającym w innym kraju, zachowujesz także ochronę wynikającą z bezwzględnie obowiązujących przepisów konsumenckich tego kraju."
 ]
+],
+"p": [
+"Wyszukiwane nazwy leków i kraje są sprawdzane we własnej bazie leków medicéa®. Wiadomości pisane w narzędziu do rozmowy z farmaceutą są wysyłane do dostawcy tłumaczeń AI w celu przetłumaczenia i nie są zapisywane. Nie wpisuj imion i nazwisk, danych kontaktowych ani innych informacji pozwalających zidentyfikować pacjenta.",
+"medicéa® korzysta z Supabase do logowania i odrębnej bazy rozliczeniowej, z PlanetScale do bazy leków, z dostawcy tłumaczeń AI do tłumaczeń, ze Stripe do płatności tam, gdzie oferowany jest płatny plan, oraz z Vercel do hostingu. Dane karty podaje się na stronach płatności hostowanych przez Stripe. Zewnętrzne linki do opieki, map i oficjalnych ulotek prowadzą do odpowiedniej usługi podmiotu trzeciego."
 ]
 },
 "pt": {
@@ -1357,6 +1433,10 @@
 "Lei aplicável",
 "Estes Termos regem-se pelas leis de Inglaterra e do País de Gales. Se for um consumidor residente noutro país, mantém também a proteção das normas imperativas de defesa do consumidor desse país."
 ]
+],
+"p": [
+"Os nomes de medicamentos e os países que pesquisa são consultados na base de dados de medicamentos própria de medicéa®. As mensagens que escreve na ferramenta de conversa com o farmacêutico são enviadas a um fornecedor de tradução por IA para serem traduzidas e não são guardadas. Evite introduzir nomes, contactos ou outras informações que identifiquem um doente.",
+"medicéa® utiliza a Supabase para o início de sessão e a sua base de dados de faturação separada, a PlanetScale para a base de dados de medicamentos, um fornecedor de tradução por IA para as traduções, a Stripe para pagamentos quando é oferecido um plano pago, e a Vercel para o alojamento. Os dados do cartão são introduzidos nas páginas de pagamento alojadas pela Stripe. As ligações externas para cuidados, mapas e folhetos oficiais levam-no ao serviço de terceiros correspondente."
 ]
 },
 "ro": {
@@ -1425,6 +1505,10 @@
 "Legea aplicabilă",
 "Acești Termeni sunt guvernați de legile Angliei și Țării Galilor. Dacă sunteți consumator cu domiciliul în altă țară, beneficiați și de protecția normelor imperative privind consumatorii din acea țară."
 ]
+],
+"p": [
+"Numele medicamentelor și țările pe care le căutați sunt verificate în baza de date de medicamente proprie a medicéa®. Mesajele pe care le scrieți în instrumentul de conversație cu farmacistul sunt trimise unui furnizor de traducere cu IA pentru a fi traduse și nu sunt salvate. Evitați să introduceți nume, date de contact sau alte informații care identifică un pacient.",
+"medicéa® folosește Supabase pentru autentificare și pentru baza sa de date de facturare separată, PlanetScale pentru baza de date de medicamente, un furnizor de traducere cu IA pentru traduceri, Stripe pentru plăți acolo unde este oferit un plan plătit și Vercel pentru găzduire. Datele cardului se introduc pe paginile de plată găzduite de Stripe. Linkurile externe către îngrijire, hărți și prospecte oficiale vă duc la serviciul terț respectiv."
 ]
 },
 "ru": {
@@ -1493,6 +1577,10 @@
 "Применимое право",
 "Настоящие Условия регулируются правом Англии и Уэльса. Если вы потребитель, проживающий в другой стране, за вами также сохраняется защита императивных норм законодательства этой страны о защите потребителей."
 ]
+],
+"p": [
+"Названия лекарств и страны, которые вы ищете, проверяются в собственной базе данных лекарств medicéa®. Сообщения, которые вы пишете в инструменте для разговора с фармацевтом, отправляются поставщику ИИ-перевода для перевода и не сохраняются. Не вводите имена, контактные данные или иные сведения, позволяющие идентифицировать пациента.",
+"medicéa® использует Supabase для входа и отдельной платёжной базы данных, PlanetScale для базы данных лекарств, поставщика ИИ-перевода для переводов, Stripe для платежей там, где предлагается платный тариф, и Vercel для хостинга. Данные карты вводятся на платёжных страницах, размещённых Stripe. Внешние ссылки на медицинскую помощь, карты и официальные инструкции ведут на соответствующий сторонний сервис."
 ]
 },
 "sv": {
@@ -1561,6 +1649,10 @@
 "Tillämplig lag",
 "Dessa Villkor regleras av lagen i England och Wales. Om du är konsument bosatt i ett annat land behåller du dessutom skyddet enligt det landets tvingande konsumentlagstiftning."
 ]
+],
+"p": [
+"De läkemedelsnamn och länder du söker på slås upp i medicéa®:s egen läkemedelsdatabas. Meddelanden som du skriver i verktyget för samtal med farmaceuten skickas till en leverantör av AI-översättning för att översättas och sparas inte. Undvik att ange namn, kontaktuppgifter eller annan information som identifierar en patient.",
+"medicéa® använder Supabase för inloggning och sin separata faktureringsdatabas, PlanetScale för läkemedelsdatabasen, en leverantör av AI-översättning för översättningar, Stripe för betalningar där en betald plan erbjuds och Vercel för drift. Kortuppgifter anges på Stripes betalningssidor. Externa länkar till vård, kartor och officiella bipacksedlar tar dig till den aktuella tredjepartstjänsten."
 ]
 },
 "tr": {
@@ -1629,6 +1721,10 @@
 "Geçerli hukuk",
 "Bu Şartlar İngiltere ve Galler hukukuna tabidir. Başka bir ülkede yaşayan bir tüketiciyseniz, o ülkenin emredici tüketici mevzuatının korumasından da yararlanmaya devam edersiniz."
 ]
+],
+"p": [
+"Aradığınız ilaç adları ve ülkeler, medicéa®'nın kendi ilaç veritabanında sorgulanır. Eczacıyla konuşma aracına yazdığınız mesajlar çevrilmek üzere bir yapay zekâ çeviri sağlayıcısına gönderilir ve kaydedilmez. Bir hastayı tanımlayan ad, iletişim bilgisi veya başka bilgiler girmekten kaçının.",
+"medicéa®; oturum açma ve ayrı faturalama veritabanı için Supabase'i, ilaç veritabanı için PlanetScale'i, çeviriler için bir yapay zekâ çeviri sağlayıcısını, ücretli plan sunulan yerlerde ödemeler için Stripe'ı ve barındırma için Vercel'i kullanır. Kart bilgileri Stripe'ın barındırdığı ödeme sayfalarında girilir. Sağlık hizmeti, harita ve resmî prospektüs için harici bağlantılar sizi ilgili üçüncü taraf hizmetine götürür."
 ]
 },
 "zh": {
@@ -1697,6 +1793,10 @@
 "适用法律",
 "本条款受英格兰和威尔士法律管辖。如果您是居住在其他国家的消费者，您同时仍受该国强制性消费者保护法律的保护。"
 ]
+],
+"p": [
+"您搜索的药品名称和国家会在 medicéa® 自有的药品数据库中查询。您在药剂师对话工具中输入的信息会发送给人工智能翻译服务商进行翻译，不会被保存。请勿输入姓名、联系方式或其他可识别患者身份的信息。",
+"medicéa® 使用 Supabase 进行登录并存放独立的账单数据库，使用 PlanetScale 存放药品数据库，使用人工智能翻译服务商进行翻译，在提供付费方案时使用 Stripe 处理付款，并使用 Vercel 进行托管。银行卡信息在 Stripe 托管的支付页面上输入。外部的医疗服务、地图和官方说明书链接会将您带到相应的第三方服务。"
 ]
 }
 }
