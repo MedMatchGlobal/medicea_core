@@ -4,6 +4,7 @@
 // No AI is called anywhere in this file.
 import {NextResponse} from 'next/server';
 import {parseItalianStrength} from '@/app/lib/search-layer/it-strength';
+import {parseFrenchStrength} from '@/app/lib/search-layer/fr-strength';
 export const dynamic='force-dynamic';
 export const maxDuration=300;
 
@@ -33,7 +34,88 @@ function steps(b:string):Record<string,string[]>{
  const REL=`(SELECT sources->'gb'->>'release_sha256' FROM ${S}.build_log WHERE build_id='${b}')`;
  const SNAP=`(SELECT sources->'it'->>'snapshot_id' FROM ${S}.build_log WHERE build_id='${b}')`;
  const NUMERIC=`'^[0-9]+(\\.[0-9]+)?$'`;
+ const SNF=`(SELECT jsonb_array_elements_text(sources->'fr'->'snapshot_ids') FROM ${S}.build_log WHERE build_id='${b}')`;
+ const FS=`${S}.fr_strength_${b}`,FL=`${S}.fr_line_${b}`;
  return {
+  // France 1. Pin the newest verified pair of French snapshots (the public medicines database and the regulator's wider register).
+  fr_pin:[
+   `UPDATE ${S}.build_log SET sources=sources||jsonb_build_object('fr',(SELECT jsonb_build_object('snapshot_ids',jsonb_agg(snapshot_id ORDER BY snapshot_id),'datasets',jsonb_agg(dataset ORDER BY snapshot_id),'retrieved_at',max(retrieved_at))
+      FROM ${C}.source_snapshot WHERE market_code='FR' AND import_verified AND retrieved_at=(SELECT max(retrieved_at) FROM ${C}.source_snapshot WHERE market_code='FR' AND import_verified)))
+    WHERE build_id='${b}' AND sources->'fr' IS NULL`,
+  ],
+  // France 2. Presentations: one row per French product (CIS code) of the pinned snapshots.
+  fr_presentations:[
+   `DELETE FROM ${P} WHERE country='FR'`,
+   `INSERT INTO ${P}(country,presentation_id,group_id,name,company,company_role,forms,routes,category,status,documents,source_snapshot,source_date,source_retrieved,source_hash,catalogue_ref)
+    SELECT 'FR', p.product_key, NULL, p.name, nullif(trim(p.holder),''), 'authorisation holder',
+     CASE WHEN coalesce(p.pharmaceutical_form,'')='' THEN '[]'::jsonb ELSE jsonb_build_array(jsonb_build_object('code',NULL,'text',p.pharmaceutical_form)) END,
+     coalesce((SELECT jsonb_agg(jsonb_build_object('code',NULL,'text',x.r) ORDER BY x.ord) FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(to_jsonb(p.routes))='array' THEN to_jsonb(p.routes) ELSE '[]'::jsonb END) WITH ORDINALITY x(r,ord)),'[]'::jsonb),
+     CASE WHEN p.raw_fields->>5 LIKE 'Enreg homéo%' THEN 'homeopathic' ELSE 'medicine' END,
+     jsonb_build_object('authorisation_state',p.authorisation_state,'authorisation_state_raw',p.authorisation_state_raw,'marketing_state_raw',p.marketing_state_raw,'procedure',p.raw_fields->>5,
+       'supply_conditions',coalesce((SELECT jsonb_agg(DISTINCT c->>'condition') FROM jsonb_array_elements(CASE WHEN jsonb_typeof(to_jsonb(p.supply_conditions))='array' THEN to_jsonb(p.supply_conditions) ELSE '[]'::jsonb END) c WHERE c->>'condition' IS NOT NULL),'[]'::jsonb),
+       'supply_conditions_state',coalesce(p.provenance->>'supply_conditions_state','in source')),
+     '[]'::jsonb, p.snapshot_id, s.source_effective_date, s.retrieved_at::date, coalesce(p.provenance->>'sha256',p.provenance->>'member_sha256','missing'),
+     jsonb_build_object('table','${C}.product','snapshot_id',p.snapshot_id,'product_key',p.product_key,'source_line',p.provenance->'line')
+    FROM ${C}.product p JOIN ${C}.source_snapshot s USING(snapshot_id) WHERE p.snapshot_id IN ${SNF}`,
+  ],
+  // France 4 (after the strength reader, step fr_parse). Ingredient lines. The source links each "substance active" (SA) row to its
+  // "fraction thérapeutique" (FT) row by a link number: where the FT row carries the amount, the amount is of the base and says so.
+  fr_ingredients:[
+   `DROP TABLE IF EXISTS ${FL}`,
+   `CREATE TABLE ${FL} AS
+    WITH c AS (SELECT c.product_key AS pk, coalesce(c.raw_fields->>1,'') AS el, coalesce(c.raw_fields->>7,'') AS link, c.component_type_raw AS t, trim(c.substance_name) AS nm, c.substance_code AS code,
+        coalesce(c.strength_raw,'') AS s, coalesce(c.strength_reference_raw,'') AS r, c.source_line AS ln FROM ${C}.composition c WHERE c.snapshot_id IN ${SNF}),
+    g AS (SELECT pk, el, link, count(*) FILTER (WHERE t='SA') AS sa, count(*) FILTER (WHERE t='FT') AS ft, count(*) FILTER (WHERE t NOT IN ('SA','FT')) AS other, min(ln) AS ord,
+        min(nm) FILTER (WHERE t='SA') AS sa_nm, min(code) FILTER (WHERE t='SA') AS sa_code, min(s) FILTER (WHERE t='SA') AS sa_s, min(r) FILTER (WHERE t='SA') AS sa_r,
+        min(nm) FILTER (WHERE t='FT') AS ft_nm, min(code) FILTER (WHERE t='FT') AS ft_code, min(s) FILTER (WHERE t='FT') AS ft_s, min(r) FILTER (WHERE t='FT') AS ft_r FROM c GROUP BY 1,2,3),
+    u AS (SELECT g.*, (sa=1 AND ft<=1 AND other=0) AS clean, (sa=1 AND ft=1 AND other=0 AND ft_s<>'') AS use_ft FROM g)
+    SELECT u.pk, u.el, u.link, u.ord, u.clean, u.use_ft, u.sa, u.ft, u.sa_nm, u.sa_code, u.ft_nm, u.ft_code, x.s, x.r,
+      fs.status AS read_status, fs.amount, fs.unit, fs.per_amount, fs.per_unit, fs.reference_kind
+    FROM u JOIN ${P} p ON p.country='FR' AND p.presentation_id=u.pk AND p.category='medicine'
+    CROSS JOIN LATERAL (SELECT CASE WHEN u.use_ft THEN u.ft_s ELSE coalesce(u.sa_s,'') END AS s, CASE WHEN u.use_ft THEN u.ft_r ELSE coalesce(u.sa_r,'') END AS r) x
+    LEFT JOIN ${FS} fs ON fs.el=u.el AND fs.s=x.s AND fs.r=x.r AND fs.f=coalesce(p.forms->0->>'text','')`,
+   `CREATE INDEX ON ${FL}(pk)`,
+   `DELETE FROM ${I} WHERE country='FR'`,
+   `INSERT INTO ${I}(country,presentation_id,ordinal,substance_source,substance_code,basis_substance_source,basis_substance_code,amount,unit_source,per_amount,per_unit_source,amount_text,basis,basis_source,pairing)
+    SELECT 'FR', l.pk, row_number() OVER (PARTITION BY l.pk ORDER BY l.ord, l.el, l.link), l.sa_nm, l.sa_code, CASE WHEN l.ft=1 THEN l.ft_nm END, CASE WHEN l.ft=1 THEN l.ft_code END,
+     CASE WHEN l.read_status='ok' THEN l.amount END, CASE WHEN l.read_status='ok' THEN l.unit END, CASE WHEN l.read_status='ok' THEN l.per_amount END, CASE WHEN l.read_status='ok' THEN l.per_unit END,
+     nullif(l.s||CASE WHEN l.r<>'' THEN ' / '||l.r ELSE '' END,''),
+     CASE WHEN l.s='' THEN 'not stated' WHEN l.use_ft THEN 'base' ELSE 'ingredient' END,
+     CASE WHEN l.s='' THEN NULL WHEN l.use_ft THEN 'amount given on the fraction thérapeutique (FT) row linked to the substance' ELSE 'amount given on the substance active (SA) row' END, 'stated'
+    FROM ${FL} l WHERE l.clean AND l.sa_nm IS NOT NULL`,
+   // Groups the source does not link one-to-one: every substance is still listed (so the product can be found), with no amount.
+   `INSERT INTO ${I}(country,presentation_id,ordinal,substance_source,substance_code,amount_text,basis,pairing)
+    SELECT 'FR', c.product_key, 1000+row_number() OVER (PARTITION BY c.product_key ORDER BY c.source_line), trim(c.substance_name), c.substance_code, nullif(coalesce(c.strength_raw,''),''), 'not stated', 'stated'
+    FROM ${C}.composition c JOIN (SELECT DISTINCT pk, el, link FROM ${FL} WHERE NOT clean) x ON x.pk=c.product_key AND x.el=coalesce(c.raw_fields->>1,'') AND x.link=coalesce(c.raw_fields->>7,'')
+    WHERE c.snapshot_id IN ${SNF} AND c.component_type_raw='SA' AND trim(c.substance_name)<>''`,
+   `UPDATE ${P} p SET readiness=CASE
+      WHEN q.category='homeopathic' THEN 'homeopathic: the register gives a dilution, not an amount'
+      WHEN q.status->>'authorisation_state' IS DISTINCT FROM 'active' THEN 'authorisation not active in the source ('||coalesce(q.status->>'authorisation_state_raw','not stated')||')'
+      WHEN a.pk IS NULL THEN 'no ingredient data in the source'
+      WHEN a.els>1 THEN 'more than one pharmaceutical element in the product (for example two different tablets); not yet compared'
+      WHEN a.unclean>0 THEN 'ingredient rows are not linked one-to-one in the source'
+      WHEN a.unread>0 THEN 'strength not readable: '||a.why
+      WHEN jsonb_array_length(q.forms)=0 THEN 'no form in the source'
+      ELSE 'ready' END
+    FROM ${P} q LEFT JOIN (SELECT pk, count(DISTINCT el) AS els, count(*) FILTER (WHERE NOT clean) AS unclean, count(*) FILTER (WHERE read_status IS DISTINCT FROM 'ok') AS unread,
+        min(coalesce(read_status,'no amount stated')) FILTER (WHERE read_status IS DISTINCT FROM 'ok') AS why FROM ${FL} GROUP BY 1) a ON a.pk=q.presentation_id
+    WHERE p.country='FR' AND q.country='FR' AND q.presentation_id=p.presentation_id`,
+  ],
+  // France 5 (after the vocabulary mapping of the French supply conditions). Pack rows, and the legal status of each product:
+  // prescription-only when any listed condition is one; otherwise not stated. Nothing is deduced from the absence of a condition.
+  fr_packs:[
+   `CREATE TABLE IF NOT EXISTS ${S}.gpack_${b}(country text NOT NULL, presentation_id text NOT NULL, pack_id text NOT NULL, description text, status_source text, legal_std text NOT NULL, legal_source text NOT NULL, PRIMARY KEY(country,presentation_id,pack_id))`,
+   `UPDATE ${P} p SET status=p.status||jsonb_build_object('legal_std',CASE WHEN x.rx THEN 'prescription-only' ELSE 'not stated' END,
+       'legal_source',CASE WHEN x.n>0 THEN x.src WHEN p.status->>'supply_conditions_state'='not_in_source' THEN 'not stated' ELSE 'no prescription or supply condition listed in the source' END)
+    FROM (SELECT q.presentation_id, coalesce(bool_or(v.state LIKE 'confirmed%' AND v.std->>'legal'='prescription-only'),false) AS rx, string_agg(c.c,' ; ' ORDER BY c.c) AS src, count(c.c) AS n
+          FROM ${P} q LEFT JOIN LATERAL jsonb_array_elements_text(q.status->'supply_conditions') c(c) ON true
+          LEFT JOIN ${S}.vocabulary v ON v.kind='legal' AND v.source_system='FR-BDPM' AND v.source_term=c.c WHERE q.country='FR' GROUP BY 1) x
+    WHERE p.country='FR' AND p.presentation_id=x.presentation_id`,
+   `DELETE FROM ${S}.gpack_${b} WHERE country='FR'`,
+   `INSERT INTO ${S}.gpack_${b}(country,presentation_id,pack_id,description,status_source,legal_std,legal_source)
+    SELECT 'FR', k.product_key, k.pack_key, k.label, concat_ws(' ; ',k.status_raw,k.marketing_state_raw), p.status->>'legal_std', p.status->>'legal_source'
+    FROM ${C}.pack k JOIN ${P} p ON p.country='FR' AND p.presentation_id=k.product_key WHERE k.snapshot_id IN ${SNF}`,
+  ],
   // 1. Tables, and the sources this build is pinned to (the active NHS release and the newest verified Italian snapshot).
   init:[
    `CREATE TABLE IF NOT EXISTS ${S}.build_log(build_id text PRIMARY KEY, started_at timestamptz NOT NULL DEFAULT now(), finished_at timestamptz, status text NOT NULL DEFAULT 'building', sources jsonb NOT NULL, counts jsonb NOT NULL DEFAULT '{}', tests jsonb NOT NULL DEFAULT '[]')`,
@@ -186,6 +268,7 @@ function tests(b:string):string[]{
  const P=`${S}.presentation_${b}`,I=`${S}.ingredient_${b}`,X=`${S}.it_strength_${b}`;
  const REL=`(SELECT sources->'gb'->>'release_sha256' FROM ${S}.build_log WHERE build_id='${b}')`;
  const SNAP=`(SELECT sources->'it'->>'snapshot_id' FROM ${S}.build_log WHERE build_id='${b}')`;
+ const SNF=`(SELECT jsonb_array_elements_text(sources->'fr'->'snapshot_ids') FROM ${S}.build_log WHERE build_id='${b}')`,FL=`${S}.fr_line_${b}`;
  const row=(n:string,name:string,pass:string,detail:string)=>`SELECT '${n}' AS test, '${name.replace(/'/g,"''")}' AS name, (${pass}) AS passed, (${detail})::text AS detail`;
  return [
   row('2a','Build login has no write permission on any catalogue table',
@@ -226,8 +309,8 @@ function tests(b:string):string[]{
   row('7','Every Italian AIC has 9 digits (no leading zero lost)',
    `NOT EXISTS(SELECT 1 FROM ${P} WHERE country='IT' AND presentation_id !~ '^[0-9]{9}$')`,
    `SELECT count(*) FILTER (WHERE presentation_id LIKE '0%')||' AICs start with zero' FROM ${P} WHERE country='IT'`),
-  row('8','No row comes from an older release, the frozen UK copy or the older Italian snapshot',
-   `(SELECT count(DISTINCT source_snapshot) FROM ${P})=2`,
+  row('8','No row comes from a release or snapshot other than the ones this build is pinned to',
+   `NOT EXISTS(SELECT 1 FROM ${P} WHERE source_snapshot NOT IN (SELECT sources->'gb'->>'release_id' FROM ${S}.build_log WHERE build_id='${b}' UNION ALL SELECT ${SNAP} UNION ALL SELECT jsonb_array_elements_text(coalesce(sources->'fr'->'snapshot_ids','[]'::jsonb)) FROM ${S}.build_log WHERE build_id='${b}'))`,
    `SELECT string_agg(DISTINCT source_snapshot,' | ') FROM ${P}`),
   row('9','No native identifier appears twice in a country',
    `(SELECT count(*) FROM ${P})=(SELECT count(DISTINCT (country,presentation_id)) FROM ${P})`,
@@ -250,6 +333,26 @@ function tests(b:string):string[]{
   row('C1','Italian combinations never have an amount assigned to a substance',
    `NOT EXISTS(SELECT 1 FROM ${I} WHERE country='IT' AND pairing='not stated' AND amount IS NOT NULL)`,
    `SELECT count(*)||' combination lines' FROM ${I} WHERE country='IT' AND pairing='not stated'`),
+  row('F1','France: presentations equal the products in the pinned snapshots',
+   `(SELECT count(*) FROM ${P} WHERE country='FR')=(SELECT count(*) FROM ${C}.product WHERE snapshot_id IN ${SNF})`,
+   `SELECT (SELECT count(*) FROM ${P} WHERE country='FR')||' built; '||(SELECT count(*) FROM ${C}.product WHERE snapshot_id IN ${SNF})||' in the snapshots'`),
+  row('F2','France read-back: 500 random rows identical to the catalogue, field by field',
+   `NOT EXISTS(SELECT 1 FROM (SELECT * FROM ${P} WHERE country='FR' ORDER BY md5(presentation_id||'${b}') LIMIT 500) p LEFT JOIN ${C}.product k ON k.snapshot_id=p.source_snapshot AND k.product_key=p.presentation_id
+      WHERE k.product_key IS NULL OR p.name IS DISTINCT FROM k.name OR p.company IS DISTINCT FROM nullif(trim(k.holder),'') OR p.forms->0->>'text' IS DISTINCT FROM nullif(k.pharmaceutical_form,'')
+       OR p.status->>'authorisation_state_raw' IS DISTINCT FROM k.authorisation_state_raw OR p.status->>'marketing_state_raw' IS DISTINCT FROM k.marketing_state_raw OR p.source_hash !~ '^[0-9a-f]{64}$')`,
+   `SELECT '500 rows compared on 6 fields'`),
+  row('F3','France: every amount is the number written in the source field beside it',
+   `NOT EXISTS(SELECT 1 FROM ${I} i WHERE i.country='FR' AND i.amount IS NOT NULL AND replace(replace((regexp_match(i.amount_text,'^[0-9][0-9 ]*(?:[.,][0-9]+)?'))[1],' ',''),',','.')::numeric<>i.amount)`,
+   `SELECT count(*)||' French amounts checked' FROM ${I} WHERE country='FR' AND amount IS NOT NULL`),
+  row('F4','France: every ingredient line with an amount comes from one substance row, with at most one linked base row',
+   `NOT EXISTS(SELECT 1 FROM ${I} i WHERE i.country='FR' AND i.amount IS NOT NULL AND i.ordinal>=1000) AND NOT EXISTS(SELECT 1 FROM ${FL} WHERE clean AND (sa<>1 OR ft>1))`,
+   `SELECT count(*) FILTER (WHERE basis='base')||' lines on the base, '||count(*) FILTER (WHERE basis='ingredient')||' on the substance as named, '||count(*) FILTER (WHERE basis='not stated')||' with no amount' FROM ${I} WHERE country='FR'`),
+  row('F5','France: no homeopathic or non-active product is marked ready',
+   `NOT EXISTS(SELECT 1 FROM ${P} WHERE country='FR' AND readiness='ready' AND (category='homeopathic' OR status->>'authorisation_state' IS DISTINCT FROM 'active'))`,
+   `SELECT string_agg(readiness||': '||n,' | ' ORDER BY n DESC) FROM (SELECT left(readiness,60) readiness, count(*) n FROM ${P} WHERE country='FR' GROUP BY 1) t`),
+  row('F6','Known answer: France 69514954 (eletriptan) names the hydrobromide and gives 40 mg of the base',
+   `EXISTS(SELECT 1 FROM ${I} WHERE country='FR' AND presentation_id='69514954' AND basis='base' AND amount=40 AND unit_source='mg' AND basis_substance_source='ÉLÉTRIPTAN')`,
+   `SELECT string_agg(substance_source||' | '||coalesce(basis_substance_source,'-')||' | '||coalesce(amount_text,'-')||' | '||basis,' ; ') FROM ${I} WHERE country='FR' AND presentation_id='69514954'`),
   row('C2','Strength reader: every stored reading is either ok with amounts or a stated reason',
    `NOT EXISTS(SELECT 1 FROM ${X} WHERE (status='ok') <> (jsonb_array_length(amounts)>0))`,
    `SELECT count(*)||' distinct descriptions read, '||count(*) FILTER (WHERE status='ok')||' ok' FROM ${X}`),
@@ -270,8 +373,12 @@ function variantSteps(b:string):Record<string,string[]>{
    `CREATE TABLE IF NOT EXISTS ${CS}(country text PRIMARY KEY, source_system text NOT NULL, source_name text NOT NULL, source_licence text NOT NULL, attribution_text text NOT NULL, default_category text, marks_homeopathic boolean NOT NULL, variant_is_presentation boolean NOT NULL, pharmacist_languages text[] NOT NULL, pharmacist_languages_source text NOT NULL, status text NOT NULL DEFAULT 'in preparation')`,
    `INSERT INTO ${CS} VALUES
      ('GB','GB-dmd','NHS dictionary of medicines and devices (dm+d), NHS Business Services Authority','Open Government Licence v3.0','Contains public sector information licensed under the Open Government Licence v3.0. Source: NHS dictionary of medicines and devices (dm+d), NHSBSA.',NULL,false,true,ARRAY['en'],'general reference (official language of the country); not taken from the medicines source','in preparation'),
-     ('IT','IT-AIFA','AIFA, Anagrafica dei farmaci (confezioni e fornitura)','Creative Commons Attribution 4.0 (CC BY 4.0), as stated by AIFA for its open data','Fonte: Agenzia Italiana del Farmaco (AIFA), dati aperti, licenza CC BY 4.0.','human medicine',true,false,ARRAY['it'],'general reference (official language of the country); not taken from the medicines source','in preparation')
+     ('IT','IT-AIFA','AIFA, Anagrafica dei farmaci (confezioni e fornitura)','Creative Commons Attribution 4.0 (CC BY 4.0), as stated by AIFA for its open data','Fonte: Agenzia Italiana del Farmaco (AIFA), dati aperti, licenza CC BY 4.0.','human medicine',true,false,ARRAY['it'],'general reference (official language of the country); not taken from the medicines source','in preparation'),
+     ('FR','FR-BDPM','Base de données publique des médicaments (BDPM; ANSM, HAS, UNCAM), with the ANSM Répertoire des spécialités pharmaceutiques for authorised products the BDPM does not list','Licence terms on the BDPM download page: free to reproduce, redistribute and exploit the data; do not alter it or distort its meaning; cite the source and its update date; no official endorsement implied; keep the copy up to date','Source : base de données publique des médicaments (https://base-donnees-publique.medicaments.gouv.fr), ANSM, HAS, UNCAM. Cette mention ne confère aucun caractère officiel à la réutilisation de ces données.','human medicine',true,true,ARRAY['fr'],'general reference (official language of the country); not taken from the medicines source','in preparation')
     ON CONFLICT (country) DO UPDATE SET source_system=EXCLUDED.source_system, source_name=EXCLUDED.source_name, source_licence=EXCLUDED.source_licence, attribution_text=EXCLUDED.attribution_text, default_category=EXCLUDED.default_category, marks_homeopathic=EXCLUDED.marks_homeopathic, variant_is_presentation=EXCLUDED.variant_is_presentation, pharmacist_languages=EXCLUDED.pharmacist_languages, pharmacist_languages_source=EXCLUDED.pharmacist_languages_source`,
+   `CREATE TABLE IF NOT EXISTS ${S}.status_map(source_system text NOT NULL, source_term text NOT NULL, marketing_status text NOT NULL, PRIMARY KEY(source_system,source_term))`,
+   `INSERT INTO ${S}.status_map VALUES ('FR-BDPM','Commercialisée','marketed'),('FR-BDPM','Non commercialisée','not marketed') ON CONFLICT DO NOTHING`,
+   `CREATE TABLE IF NOT EXISTS ${S}.gpack_${b}(country text NOT NULL, presentation_id text NOT NULL, pack_id text NOT NULL, description text, status_source text, legal_std text NOT NULL, legal_source text NOT NULL, PRIMARY KEY(country,presentation_id,pack_id))`,
    `CREATE OR REPLACE FUNCTION ${S}.norm(t text) RETURNS text LANGUAGE sql IMMUTABLE AS $f$ SELECT trim(regexp_replace(lower(translate(coalesce(t,''),'ÀÁÂÃÄÅàáâãäåÈÉÊËèéêëÌÍÎÏìíîïÒÓÔÕÖòóôõöÙÚÛÜùúûüÇçÑñ','AAAAAAaaaaaaEEEEeeeeIIIIiiiiOOOOOoooooUUUUuuuuCcNn')),'[^a-z0-9]+',' ','g')) $f$`,
    `CREATE OR REPLACE FUNCTION ${S}.unit_kind(u text) RETURNS text LANGUAGE sql IMMUTABLE AS $f$ SELECT CASE WHEN u IS NULL THEN NULL WHEN (CASE lower(trim(u)) ${MASS} END) IS NOT NULL THEN 'mg' WHEN (CASE lower(trim(u)) ${VOL} END) IS NOT NULL THEN 'ml' WHEN lower(trim(u)) IN ('units','unit','iu','ui','u.i.') THEN 'unit' ELSE lower(trim(u)) END $f$`,
    `CREATE OR REPLACE FUNCTION ${S}.unit_factor(u text) RETURNS numeric LANGUAGE sql IMMUTABLE AS $f$ SELECT coalesce((CASE lower(trim(u)) ${MASS} END),(CASE lower(trim(u)) ${VOL} END),1)::numeric $f$`,
@@ -341,7 +448,11 @@ function variantSteps(b:string):Record<string,string[]>{
       UNION ALL
       SELECT 'GB:'||k.amp, jsonb_agg(jsonb_build_object('pack_id',k.pack_id,'description',coalesce(k.name,'not stated'),'legal_status',coalesce(vl.std->>'legal','not stated'),'legal_status_source',coalesce(k.legal_source,'not stated')) ORDER BY k.pack_id),
         array_agg(DISTINCT coalesce(vl.std->>'legal','not stated')), string_agg(DISTINCT k.legal_source,' | ')
-       FROM ${K} k LEFT JOIN ${VOC} vl ON vl.kind='legal' AND vl.source_system='GB-dmd' AND vl.source_term=k.legal_source GROUP BY 1)
+       FROM ${K} k LEFT JOIN ${VOC} vl ON vl.kind='legal' AND vl.source_system='GB-dmd' AND vl.source_term=k.legal_source GROUP BY 1
+      UNION ALL
+      SELECT g.country||':'||g.presentation_id, jsonb_agg(jsonb_build_object('pack_id',g.pack_id,'description',coalesce(g.description,'not stated'),'legal_status',g.legal_std,'legal_status_source',g.legal_source,'pack_status_source',coalesce(g.status_source,'not stated')) ORDER BY g.pack_id),
+        array_agg(DISTINCT g.legal_std), string_agg(DISTINCT g.legal_source,' | ')
+       FROM ${S}.gpack_${b} g GROUP BY 1)
     SELECT rep.variant_id, rep.country, rep.name AS brand_name, ${S}.norm(rep.name) AS name_norm, coalesce(rep.company,'not stated') AS company, rep.company_role,
      coalesce(ln.ingredients,'[]'::jsonb) AS ingredients,
      CASE WHEN ln.pairing_stated IS FALSE THEN rep.amount_set END AS amounts_unpaired,
@@ -353,9 +464,10 @@ function variantSteps(b:string):Record<string,string[]>{
           WHEN fv.state LIKE 'confirmed%' AND fv.std->>'route' IS NOT NULL THEN ARRAY[fv.std->>'route'] ELSE '{}'::text[] END AS routes,
      coalesce(cs.default_category,'not stated') AS category,
      CASE WHEN rep.category='homeopathic' THEN 'yes' WHEN cs.marks_homeopathic THEN 'no' ELSE 'not stated' END AS homeopathic,
-     CASE WHEN pk.legals IS NULL THEN 'not stated' WHEN cardinality(pk.legals)=1 THEN pk.legals[1] ELSE 'varies by pack' END AS legal_status,
-     coalesce(pk.legal_src,'not stated') AS legal_status_source,
-     CASE WHEN 'over-the-counter'=ANY(pk.legals) THEN 1 WHEN 'pharmacy-only'=ANY(pk.legals) THEN 2 WHEN 'prescription-only'=ANY(pk.legals) THEN 3 ELSE 4 END AS legal_rank,
+     CASE WHEN lg.legals IS NULL THEN 'not stated' WHEN cardinality(lg.legals)=1 THEN lg.legals[1] ELSE 'varies by pack' END AS legal_status,
+     coalesce(lg.legal_src,'not stated') AS legal_status_source,
+     CASE WHEN 'over-the-counter'=ANY(lg.legals) THEN 1 WHEN 'pharmacy-only'=ANY(lg.legals) THEN 2 WHEN 'prescription-only'=ANY(lg.legals) THEN 3 ELSE 4 END AS legal_rank,
+     coalesce(sm.marketing_status,'not stated') AS marketing_status, coalesce(rep.status->>'marketing_state_raw','not stated') AS marketing_status_source,
      coalesce(pk.packs,'[]'::jsonb) AS packs,
      coalesce((SELECT d->>'url' FROM jsonb_array_elements(rep.documents) d WHERE d->>'type'='leaflet' AND coalesce(d->>'url','')<>'' LIMIT 1),'not stated') AS leaflet_url,
      coalesce((SELECT d->>'url' FROM jsonb_array_elements(rep.documents) d WHERE d->>'type'='SmPC' AND coalesce(d->>'url','')<>'' LIMIT 1),'not stated') AS smpc_url,
@@ -375,6 +487,8 @@ function variantSteps(b:string):Record<string,string[]>{
     FROM rep JOIN ${CS} cs ON cs.country=rep.country
     LEFT JOIN ln ON ln.country=rep.country AND ln.presentation_id=rep.presentation_id
     LEFT JOIN packs pk ON pk.variant_id=rep.variant_id
+    CROSS JOIN LATERAL (SELECT coalesce(pk.legals, CASE WHEN rep.status->>'legal_std' IS NOT NULL THEN ARRAY[rep.status->>'legal_std'] END) AS legals, coalesce(pk.legal_src, rep.status->>'legal_source') AS legal_src) lg
+    LEFT JOIN ${S}.status_map sm ON sm.source_system=cs.source_system AND sm.source_term=rep.status->>'marketing_state_raw'
     LEFT JOIN ${VOC} fv ON fv.kind='form' AND fv.source_system=cs.source_system AND fv.source_term=rep.forms->0->>'text'
     LEFT JOIN ${X} sx ON sx.descr=rep.strength_text AND sx.status='ok'`,
   ],
@@ -450,7 +564,7 @@ function variantSteps(b:string):Record<string,string[]>{
    `CREATE OR REPLACE VIEW ${S}.current_vname AS SELECT * FROM ${S}.vname_${b}`,
    `CREATE OR REPLACE VIEW ${S}.v1_variant AS SELECT variant_id, country, brand_name, company, company_role, ingredients, form_source, coalesce(form_std,'not stated') AS form, route_source,
       CASE WHEN cardinality(routes)=0 THEN 'not stated' ELSE array_to_string(routes,', ') END AS route, release, category, homeopathic, legal_status, legal_status_source, packs, leaflet_url, smpc_url, document_state,
-      comparable, not_comparable_reason, source_name, source_date, source_retrieved, source_licence, coalesce(amounts_unpaired,'[]'::jsonb) AS amounts_unpaired FROM ${S}.current_variant`,
+      comparable, not_comparable_reason, source_name, source_date, source_retrieved, source_licence, coalesce(amounts_unpaired,'[]'::jsonb) AS amounts_unpaired, marketing_status, marketing_status_source FROM ${S}.current_variant`,
    `CREATE OR REPLACE VIEW ${S}.v1_variants_result AS SELECT v.*, NULL::text AS matched_on, NULL::boolean AS truncated FROM ${S}.v1_variant v WHERE false`,
    `CREATE OR REPLACE VIEW ${S}.v1_equivalents_result AS SELECT v.*, NULL::text AS match, NULL::jsonb AS differences, NULL::boolean AS truncated FROM ${S}.v1_variant v WHERE false`,
    `DROP FUNCTION IF EXISTS ${S}.v1_variants(text,text,text[])`,
@@ -499,9 +613,9 @@ function variantSteps(b:string):Record<string,string[]>{
         AND (c.release=s.release OR (c.release IN ('prolonged','modified','delayed') AND s.release IN ('prolonged','modified','delayed')))
         AND NOT (cardinality(s.routes)>0 AND cardinality(c.routes)>0 AND NOT (s.routes && c.routes))
         AND (p_categories IS NULL OR c.category=ANY(p_categories)) AND (p_include_homeopathic OR c.homeopathic<>'yes')),
-     rows AS (SELECT c.variant_id, c.legal_rank, c.brand_name, c.partial_diffs, c.notes, count(*) OVER () AS total FROM c ORDER BY c.legal_rank, cardinality(c.partial_diffs), c.brand_name, c.variant_id LIMIT 200)
+     rows AS (SELECT c.variant_id, c.legal_rank, c.brand_name, c.partial_diffs, c.notes, (c.marketing_status='not marketed') AS off_market, count(*) OVER () AS total FROM c ORDER BY c.legal_rank, cardinality(c.partial_diffs), (c.marketing_status='not marketed'), c.brand_name, c.variant_id LIMIT 200)
      SELECT v.*, CASE WHEN cardinality(r.partial_diffs)=0 THEN 'full' ELSE 'partial' END, to_jsonb(r.partial_diffs||r.notes), (r.total>200)
-     FROM rows r JOIN ${S}.v1_variant v USING(variant_id) ORDER BY r.legal_rank, cardinality(r.partial_diffs), r.brand_name, r.variant_id $f$`,
+     FROM rows r JOIN ${S}.v1_variant v USING(variant_id) ORDER BY r.legal_rank, cardinality(r.partial_diffs), r.off_market, r.brand_name, r.variant_id $f$`,
    `CREATE OR REPLACE FUNCTION ${S}.v1_generics(p_variant_id text, p_categories text[] DEFAULT NULL, p_include_homeopathic boolean DEFAULT true) RETURNS SETOF ${S}.v1_equivalents_result LANGUAGE sql STABLE AS $f$
      SELECT * FROM ${S}.v1_equivalents(p_variant_id,(SELECT country FROM ${S}.current_variant WHERE variant_id=p_variant_id),p_categories,p_include_homeopathic) $f$`,
    `CREATE OR REPLACE FUNCTION ${S}.v1_countries() RETURNS TABLE(country text, status text, source_name text, source_date text, source_retrieved text, source_licence text, attribution_text text, categories_present text[], homeopathic_present boolean, variants bigint, variants_comparable bigint, pharmacist_languages text[], pharmacist_languages_source text, data_last_changed text) LANGUAGE sql STABLE AS $f$
@@ -544,6 +658,19 @@ function tests2(b:string):Record<string,string>{
   speed_ingredient:`SELECT count(*)::int AS n FROM ${S}.v1_variants('GB','paracetamol')`,
   speed_ingredient_it:`SELECT count(*)::int AS n FROM ${S}.v1_variants('IT','paracetamolo')`,
   speed_second_word:`SELECT count(*)::int AS n, min(brand_name) AS example FROM ${S}.v1_variants('IT','abc farmaceutici')`,
+  fr_readiness:`SELECT readiness, count(*)::int AS products FROM ${S}.presentation_${b} WHERE country='FR' GROUP BY 1 ORDER BY 2 DESC LIMIT 25`,
+  fr_reference_kinds:`SELECT coalesce(read_status,'(no reading)') AS read_status, reference_kind, count(*)::int AS lines FROM ${S}.fr_line_${b} GROUP BY 1,2 ORDER BY 3 DESC`,
+  fr_named_items:`SELECT per_unit, count(*)::int AS lines FROM ${S}.fr_line_${b} WHERE reference_kind='one of a named item' GROUP BY 1 ORDER BY 2 DESC LIMIT 40`,
+  fr_legal:`SELECT legal_status, marketing_status, count(*)::int AS n, count(*) FILTER (WHERE comparable)::int AS comparable FROM ${V} WHERE country='FR' GROUP BY 1,2 ORDER BY 3 DESC`,
+  fr_doliprane:`SELECT variant_id, brand_name, form, route, legal_status, legal_status_source, marketing_status, matched_on, comparable, not_comparable_reason, jsonb_array_length(packs) AS packs, ingredients FROM ${S}.v1_variants('FR','doliprane 1000') LIMIT 6`,
+  fr_rosuvastatine:`SELECT brand_name, company, form, legal_status, marketing_status, comparable, ingredients->0->>'amount' AS amount, ingredients->0->>'salt' AS salt, ingredients->0->>'basis' AS basis FROM ${S}.v1_variants('FR','rosuvastatine') ORDER BY brand_name LIMIT 10`,
+  crestor20_to_fr:`WITH s AS (SELECT variant_id FROM ${S}.v1_variants('GB','crestor') WHERE brand_name ILIKE '%20mg%' LIMIT 1) SELECT e.match, e.marketing_status, count(*)::int AS n, count(*) FILTER (WHERE e.ingredients->0->>'amount'<>'20')::int AS not_20mg, min(e.brand_name) AS example, (array_agg(e.differences))[1] AS example_differences FROM s, ${S}.v1_equivalents(s.variant_id,'FR') e GROUP BY 1,2`,
+  doliprane_fr_to_gb:`WITH s AS (SELECT variant_id, brand_name FROM ${V} WHERE country='FR' AND comparable AND inn_key='paracetamol' AND form_std='tablet' AND amount_key='mg/:500' ORDER BY variant_id LIMIT 1) SELECT s.brand_name AS source, e.match, count(*)::int AS n, min(e.brand_name) AS example, (array_agg(e.differences))[1] AS example_differences FROM s LEFT JOIN LATERAL ${S}.v1_equivalents(s.variant_id,'GB') e ON true GROUP BY 1,2`,
+  tachipirina_it_to_fr:`WITH s AS (SELECT variant_id, brand_name FROM ${S}.v1_variants('IT','tachipirina') WHERE form='tablet' AND ingredients->0->>'amount'='500' LIMIT 1) SELECT s.brand_name AS source, e.match, count(*)::int AS n, min(e.brand_name) AS example, (array_agg(e.differences))[1] AS example_differences FROM s LEFT JOIN LATERAL ${S}.v1_equivalents(s.variant_id,'FR') e ON true GROUP BY 1,2`,
+  fr_generics:`WITH s AS (SELECT variant_id, brand_name FROM ${V} WHERE country='FR' AND comparable AND inn_key='amlodipine' AND amount_key='mg/:5' ORDER BY variant_id LIMIT 1) SELECT s.brand_name AS source, e.match, count(*)::int AS n, min(e.brand_name) AS example, (array_agg(e.differences))[1] AS example_differences FROM s LEFT JOIN LATERAL ${S}.v1_generics(s.variant_id) e ON true GROUP BY 1,2`,
+  symmetry_fr:`WITH s AS (SELECT variant_id FROM ${V} WHERE country='FR' AND comparable ORDER BY md5(variant_id) LIMIT 120), pairs AS (SELECT s.variant_id AS a, e.variant_id AS b, e.match FROM s, ${S}.v1_equivalents(s.variant_id,'GB') e) SELECT count(*)::int AS pairs, count(*) FILTER (WHERE EXISTS(SELECT 1 FROM ${S}.v1_equivalents(p.b,'FR') r WHERE r.variant_id=p.a AND r.match=p.match))::int AS same_in_reverse FROM pairs p`,
+  fr_base_crosscheck:`SELECT count(*)::int AS lines_with_a_linked_base, count(*) FILTER (WHERE mapped AND base_mapped)::int AS both_mapped, count(*) FILTER (WHERE mapped AND base_mapped AND inn=base_inn)::int AS mapping_agrees_with_the_source, count(*) FILTER (WHERE mapped AND base_mapped AND inn<>base_inn)::int AS disagrees FROM ${S}.vline_${b} WHERE country='FR' AND basis_substance_source IS NOT NULL`,
+  fr_base_disagreements:`SELECT DISTINCT substance_source, basis_substance_source, inn, base_inn FROM ${S}.vline_${b} WHERE country='FR' AND mapped AND base_mapped AND inn<>base_inn ORDER BY 1 LIMIT 40`,
   layer_size:`SELECT pg_size_pretty(sum(pg_total_relation_size(c.oid))) AS size FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='medicea_search' AND c.relkind='r'`,
  };
 }
@@ -565,6 +692,22 @@ export async function GET(req:Request){
     for(let i=0;i<parsed.length;i+=4000)await tx.$executeRawUnsafe(`INSERT INTO ${X}(descr,status,pattern,amounts,matched_text) SELECT descr,status,pattern,amounts,matched_text FROM jsonb_to_recordset($1::jsonb) AS t(descr text,status text,pattern text,amounts jsonb,matched_text text)`,JSON.stringify(parsed.slice(i,i+4000)));
     const by:Record<string,number>={};for(const p of parsed)by[p.status]=(by[p.status]||0)+1;
     return {distinct_descriptions:parsed.length,by_status:by};
+   });
+   return json({step,build:b,ms:Date.now()-started,result:out});
+  }
+  if(step==='fr_parse'){
+   // France 3. Read the amount and its reference quantity from the two source fields, by fixed patterns, in code.
+   const FS=`${S}.fr_strength_${b}`;
+   const out=await run(async tx=>{
+    await tx.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS ${FS}(el text NOT NULL, s text NOT NULL, r text NOT NULL, f text NOT NULL, status text NOT NULL, amount numeric, unit text, per_amount numeric, per_unit text, reference_kind text, PRIMARY KEY(el,s,r,f))`);
+    const rows:{el:string;s:string;r:string;f:string}[]=await tx.$queryRawUnsafe(`SELECT DISTINCT coalesce(c.raw_fields->>1,'') AS el, coalesce(c.strength_raw,'') AS s, coalesce(c.strength_reference_raw,'') AS r, coalesce(p.forms->0->>'text','') AS f
+      FROM ${C}.composition c JOIN ${P} p ON p.country='FR' AND p.presentation_id=c.product_key
+      WHERE c.snapshot_id IN (SELECT jsonb_array_elements_text(sources->'fr'->'snapshot_ids') FROM ${S}.build_log WHERE build_id='${b}') AND p.category='medicine' AND coalesce(c.strength_raw,'')<>''`);
+    await tx.$executeRawUnsafe(`DELETE FROM ${FS}`);
+    const parsed=rows.map(x=>{const p=parseFrenchStrength(x.s,x.r,x.el,x.f);return {...x,status:p.status,amount:p.amount??null,unit:p.unit??null,per_amount:p.per_amount??null,per_unit:p.per_unit??null,reference_kind:p.reference_kind??null};});
+    for(let i=0;i<parsed.length;i+=4000)await tx.$executeRawUnsafe(`INSERT INTO ${FS}(el,s,r,f,status,amount,unit,per_amount,per_unit,reference_kind) SELECT el,s,r,f,status,amount,unit,per_amount,per_unit,reference_kind FROM jsonb_to_recordset($1::jsonb) AS t(el text,s text,r text,f text,status text,amount numeric,unit text,per_amount numeric,per_unit text,reference_kind text)`,JSON.stringify(parsed.slice(i,i+4000)));
+    const by:Record<string,number>={};for(const p of parsed)by[p.status]=(by[p.status]||0)+1;
+    return {distinct_readings:parsed.length,by_status:by};
    });
    return json({step,build:b,ms:Date.now()-started,result:out});
   }
