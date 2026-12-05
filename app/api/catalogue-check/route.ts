@@ -161,6 +161,50 @@ export async function GET(req:Request){
   for(const [k,sql] of Object.entries(list)){try{out[k]=await d.$transaction(async(tx:any)=>{await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY');await tx.$executeRawUnsafe(`SET LOCAL statement_timeout='40s'`);return tx.$queryRawUnsafe(sql);},{timeout:45000,maxWait:8000});}catch(e:any){out[k]={error:String(e?.message||e).slice(-200)};}}
   return new NextResponse(JSON.stringify({market:m,out},(_k,v)=>typeof v==='bigint'?v.toString():v),{headers:{'content-type':'application/json'}});
  }
+ if(name==='fr_shapes'){ // read-only look at how the French source writes strengths, references, component types and supply conditions
+  const part=new URL(req.url).searchParams.get('part')||'1';
+  const C='medicine_catalogue';
+  const SN=`(SELECT snapshot_id FROM ${C}.source_snapshot WHERE market_code='FR' AND import_verified AND retrieved_at=(SELECT max(retrieved_at) FROM ${C}.source_snapshot WHERE market_code='FR' AND import_verified))`;
+  const shape=(c:string)=>`regexp_replace(regexp_replace(lower(coalesce(${c},'<null>')),'[0-9]+([.,][0-9]+)?','9','g'),'9( 9)+','9_9','g')`;
+  const lists:Record<string,Record<string,string>>={
+   '1':{
+    snapshots:`SELECT snapshot_id, dataset FROM ${C}.source_snapshot WHERE snapshot_id IN ${SN}`,
+    strength_shapes:`SELECT ${shape('strength_raw')} AS shape, count(*)::int AS n, min(strength_raw) AS example FROM ${C}.composition WHERE snapshot_id IN ${SN} GROUP BY 1 ORDER BY 2 DESC LIMIT 70`,
+    strength_shape_total:`SELECT count(DISTINCT ${shape('strength_raw')})::int AS shapes, count(*)::int AS lines FROM ${C}.composition WHERE snapshot_id IN ${SN}`,
+    reference_shapes:`SELECT ${shape('strength_reference_raw')} AS shape, count(*)::int AS n FROM ${C}.composition WHERE snapshot_id IN ${SN} GROUP BY 1 ORDER BY 2 DESC LIMIT 90`,
+    reference_shape_total:`SELECT count(DISTINCT ${shape('strength_reference_raw')})::int AS shapes FROM ${C}.composition WHERE snapshot_id IN ${SN}`,
+    component_types:`SELECT snapshot_id LIKE 'fr-bdpm%' AS bdpm, component_type_raw, (raw_fields->>7) IS NOT NULL AS has_link, jsonb_array_length(raw_fields) AS fields, count(*)::int AS n FROM ${C}.composition WHERE snapshot_id IN ${SN} GROUP BY 1,2,3,4 ORDER BY 5 DESC`,
+   },
+   '2':{
+    elements_per_product:`SELECT els, count(*)::int AS products FROM (SELECT product_key, count(DISTINCT raw_fields->>1) AS els FROM ${C}.composition WHERE snapshot_id IN ${SN} GROUP BY 1) t GROUP BY 1 ORDER BY 1`,
+    link_patterns:`SELECT sa, ft, count(*)::int AS groups FROM (SELECT product_key, raw_fields->>1 AS el, raw_fields->>7 AS link, count(*) FILTER (WHERE component_type_raw='SA') AS sa, count(*) FILTER (WHERE component_type_raw='FT') AS ft FROM ${C}.composition WHERE snapshot_id IN ${SN} GROUP BY 1,2,3) t GROUP BY 1,2 ORDER BY 3 DESC LIMIT 20`,
+    link_example:`SELECT product_key, raw_fields FROM ${C}.composition WHERE snapshot_id IN ${SN} AND product_key IN (SELECT product_key FROM ${C}.composition WHERE snapshot_id IN ${SN} AND component_type_raw='FT' ORDER BY md5(product_key) LIMIT 4) ORDER BY product_key, source_line LIMIT 24`,
+    multi_element_example:`SELECT product_key, raw_fields FROM ${C}.composition WHERE snapshot_id IN ${SN} AND product_key IN (SELECT product_key FROM ${C}.composition WHERE snapshot_id IN ${SN} GROUP BY 1 HAVING count(DISTINCT raw_fields->>1)>1 ORDER BY md5(product_key) LIMIT 3) ORDER BY product_key, source_line LIMIT 24`,
+    distinct_terms:`SELECT (SELECT count(DISTINCT substance_name) FROM ${C}.composition WHERE snapshot_id IN ${SN})::int AS substances, (SELECT count(DISTINCT pharmaceutical_form) FROM ${C}.product WHERE snapshot_id IN ${SN})::int AS forms, (SELECT count(DISTINCT r) FROM ${C}.product p, jsonb_array_elements_text(CASE WHEN jsonb_typeof(to_jsonb(p.routes))='array' THEN to_jsonb(p.routes) ELSE '[]'::jsonb END) r WHERE snapshot_id IN ${SN})::int AS routes`,
+    products_without_composition:`SELECT p.snapshot_id LIKE 'fr-bdpm%' AS bdpm, count(*)::int AS products, count(*) FILTER (WHERE NOT EXISTS(SELECT 1 FROM ${C}.composition c WHERE c.snapshot_id=p.snapshot_id AND c.product_key=p.product_key))::int AS without_composition, count(*) FILTER (WHERE NOT EXISTS(SELECT 1 FROM ${C}.pack k WHERE k.snapshot_id=p.snapshot_id AND k.product_key=p.product_key))::int AS without_packs FROM ${C}.product p WHERE snapshot_id IN ${SN} GROUP BY 1`,
+    overlap:`SELECT count(*)::int AS extension_products_also_in_bdpm FROM ${C}.product a JOIN ${C}.product b USING(product_key) WHERE a.snapshot_id IN ${SN} AND a.snapshot_id LIKE 'fr-ansm%' AND b.snapshot_id IN ${SN} AND b.snapshot_id LIKE 'fr-bdpm%'`,
+   },
+   '3':{
+    procedure_types:`SELECT snapshot_id LIKE 'fr-bdpm%' AS bdpm, raw_fields->>5 AS procedure, count(*)::int AS n FROM ${C}.product WHERE snapshot_id IN ${SN} GROUP BY 1,2 ORDER BY 3 DESC LIMIT 30`,
+    states:`SELECT snapshot_id LIKE 'fr-bdpm%' AS bdpm, authorisation_state_raw, marketing_state_raw, count(*)::int AS n FROM ${C}.product WHERE snapshot_id IN ${SN} GROUP BY 1,2,3 ORDER BY 4 DESC LIMIT 30`,
+    supply_condition_counts:`SELECT snapshot_id LIKE 'fr-bdpm%' AS bdpm, jsonb_typeof(to_jsonb(supply_conditions)) AS type, CASE WHEN jsonb_typeof(to_jsonb(supply_conditions))='array' THEN least(jsonb_array_length(to_jsonb(supply_conditions)),4) END AS conditions, count(*)::int AS products FROM ${C}.product WHERE snapshot_id IN ${SN} GROUP BY 1,2,3 ORDER BY 1,3`,
+    supply_conditions_top:`SELECT s->>'condition' AS condition, count(*)::int AS n FROM ${C}.product p, jsonb_array_elements(CASE WHEN jsonb_typeof(to_jsonb(p.supply_conditions))='array' THEN to_jsonb(p.supply_conditions) ELSE '[]'::jsonb END) s WHERE snapshot_id IN ${SN} GROUP BY 1 ORDER BY 2 DESC LIMIT 45`,
+    supply_conditions_distinct:`SELECT count(DISTINCT s->>'condition')::int AS n FROM ${C}.product p, jsonb_array_elements(CASE WHEN jsonb_typeof(to_jsonb(p.supply_conditions))='array' THEN to_jsonb(p.supply_conditions) ELSE '[]'::jsonb END) s WHERE snapshot_id IN ${SN}`,
+    forms_top:`SELECT pharmaceutical_form, count(*)::int AS n FROM ${C}.product WHERE snapshot_id IN ${SN} GROUP BY 1 ORDER BY 2 DESC LIMIT 25`,
+    routes_shape:`SELECT left(to_jsonb(routes)::text,80) AS routes, count(*)::int AS n FROM ${C}.product WHERE snapshot_id IN ${SN} GROUP BY 1 ORDER BY 2 DESC LIMIT 15`,
+    pack_states:`SELECT snapshot_id LIKE 'fr-bdpm%' AS bdpm, status_raw, marketing_state_raw, count(*)::int AS n FROM ${C}.pack WHERE snapshot_id IN ${SN} GROUP BY 1,2,3 ORDER BY 4 DESC LIMIT 20`,
+    pack_keys:`SELECT snapshot_id LIKE 'fr-bdpm%' AS bdpm, count(*)::int AS packs, count(DISTINCT pack_key)::int AS distinct_keys, count(*) FILTER (WHERE cip13 ~ '^[0-9]{13}$')::int AS with_cip13 FROM ${C}.pack WHERE snapshot_id IN ${SN} GROUP BY 1`,
+    documents:`SELECT document_type, verification_state, count(*)::int AS n, min(url) AS example FROM ${C}.document_link WHERE snapshot_id IN ${SN} GROUP BY 1,2`,
+    scope:`SELECT medicine_domain, verification_state, count(*)::int AS n FROM ${C}.medicine_scope_assertion WHERE snapshot_id IN ${SN} GROUP BY 1,2`,
+    extension_samples:`SELECT 'product' AS kind, left(to_jsonb(x)::text,700) AS row FROM ${C}.product x WHERE snapshot_id IN ${SN} AND snapshot_id LIKE 'fr-ansm%' AND product_key=(SELECT min(product_key) FROM ${C}.composition WHERE snapshot_id IN ${SN} AND snapshot_id LIKE 'fr-ansm%') UNION ALL SELECT 'composition', left(raw_fields::text,300) FROM ${C}.composition WHERE snapshot_id IN ${SN} AND snapshot_id LIKE 'fr-ansm%' AND product_key=(SELECT min(product_key) FROM ${C}.composition WHERE snapshot_id IN ${SN} AND snapshot_id LIKE 'fr-ansm%')`,
+    snapshot_terms:`SELECT snapshot_id, left(reuse_basis::text,400) AS reuse_basis, left(coverage_limits::text,400) AS coverage_limits, left(source_files::text,500) AS source_files FROM ${C}.source_snapshot WHERE snapshot_id IN ${SN}`,
+   },
+  };
+  const list=lists[part]||lists['1'];
+  const d=await db(),out:Record<string,any>={};
+  for(const [k,sql] of Object.entries(list)){try{out[k]=await d.$transaction(async(tx:any)=>{await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY');await tx.$executeRawUnsafe(`SET LOCAL statement_timeout='40s'`);return tx.$queryRawUnsafe(sql);},{timeout:45000,maxWait:8000});}catch(e:any){out[k]={error:String(e?.message||e).slice(-200)};}}
+  return new NextResponse(JSON.stringify({part,out},(_k,v)=>typeof v==='bigint'?v.toString():v),{headers:{'content-type':'application/json'}});
+ }
  const sqls=CHECKS[name];
  if(!sqls)return NextResponse.json({checks:Object.keys(CHECKS)});
  const started=Date.now();
