@@ -350,7 +350,12 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
   // sameProductComposition(), the species/generics rules and the source-URL provenance gate below.
   const v3=claude&&process.env.MEDICEA_PIPELINE==='v3';
   let catalogueProducts:Product[]=[];let queries:string[]=[];
-  if(v3){
+  // Saved results for this exact product and country are served at once: a fresh search is run only when none exist
+  // (owner direction: keep results long, spend nothing twice). The saved rows are added back further below.
+  const savedV3=v3&&claude&&resultCacheEnabled()?(await readResultCache(resultCacheKey(origin,vetSpecies),String(targetCountry))).filter(p=>valid(p,targetCountry)&&sameProductComposition(origin,p)):[];
+  if(v3&&savedV3.length){
+   console.info('[V3 research]',{skipped:'saved results',saved:savedV3.length});
+  }else if(v3){
    if(debug)debug.stage='v3_research';
    onProgress?.('discovering');
    const research=await claudeResearchText(v3EquivalenceResearchInstruction(targetCountry as string,genericsOnly,vetSpecies),{source_country:originCountry,target_country:targetCountry,source_product:{name:origin.name,country:origin.country,actives_and_strengths:origin.ingredients,form:origin.form,route:origin.route,release:origin.release}},deadline,{maxFetches:4,maxContentTokens:12000,maxSearches:4});

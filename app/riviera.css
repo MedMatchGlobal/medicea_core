@@ -205,3 +205,10 @@ body{background:var(--riviera-paper);color:var(--riviera-ink);font-family:Inter,
  .medicea-shell:not(.pet-theme) .header-nav{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 6px}
  .medicea-shell:not(.pet-theme) .header-nav a{padding:7px 10px;white-space:nowrap}
 }
+
+/* While the professional types: their half upright and alone, so the phone is turned towards them and the keyboard reads correctly. */
+.conversation-turn-professional{grid-template-rows:minmax(0,1fr) auto}
+.conversation-turn-professional .conversation-professional{transform:none}
+.conversation-turn-professional .conversation-patient{display:none}
+/* Result buttons on phones: one per line instead of three squeezed side by side. */
+@media(max-width:600px){.medicine-result-card .leaflet-actions > *{flex:1 1 100%}}

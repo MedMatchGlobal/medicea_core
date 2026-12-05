@@ -22,6 +22,9 @@ export default function MedicineNextSteps({medicine,country,dosage,onFind,lang='
   const [error,setError]=useState('');
   const [busy,setBusy]=useState<'patient'|'professional'|null>(null);
   const [facing,setFacing]=useState(false);
+  // A phone's keyboard cannot be turned round. While the professional types, their half is shown upright and alone,
+  // so the phone is simply turned towards them; it returns to the two-way view once their reply is translated.
+  const [turn,setTurn]=useState<'both'|'professional'>('both');
   const [labels,setLabels]=useState<Record<string,ConversationCopy>>({});
   const dialog=useRef<HTMLDialogElement>(null);
   const request=useRef<AbortController|null>(null);
@@ -52,7 +55,7 @@ export default function MedicineNextSteps({medicine,country,dosage,onFind,lang='
       const response=await fetch('/api/translate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:message,target}),signal:controller.signal});
       const body=await response.json();
       if(!response.ok || typeof body.result!=='string' || !body.result.trim()) throw new Error();
-      if(side==='patient')setTranslated(body.result);else setTranslatedReply(body.result);
+      if(side==='patient')setTranslated(body.result);else{setTranslatedReply(body.result);setTurn('both');}
     } catch {if(!controller.signal.aborted)setError(copy.unavailable);}
     finally {if(request.current===controller){request.current=null;setBusy(null);}}
   }
@@ -83,16 +86,16 @@ export default function MedicineNextSteps({medicine,country,dosage,onFind,lang='
       {translated&&<div className="conversation-translation" aria-live="polite"><strong>{role(copy)} · {conversationLanguageName(language)}</strong><p dir="auto">{translated}</p></div>}
       <p className="search-note">{copy.note}</p>
     </details>
-    <dialog ref={dialog} className="conversation-dialog" aria-label={copy.openFacing} onCancel={()=>setFacing(false)} onClose={()=>setFacing(false)}>
-      <div className="conversation-facing">
+    <dialog ref={dialog} className="conversation-dialog" aria-label={copy.openFacing} onCancel={()=>{setTurn('both');setFacing(false);}} onClose={()=>{setTurn('both');setFacing(false);}}>
+      <div className={`conversation-facing${turn==='professional'?' conversation-turn-professional':''}`}>
         <section className="conversation-half conversation-professional" aria-label={role(pro)} lang={language||undefined} dir="auto">
           <h2>{role(pro)} · {conversationLanguageName(language)}</h2>
           <div className="conversation-message" aria-live="polite" dir="auto">{translated||pro.translatedHere}</div>
-          <label>{pro.yourReply}<textarea dir="auto" disabled={!!busy} maxLength={2000} value={reply} onChange={e=>{setReply(e.target.value);setTranslatedReply('');}} /></label>
+          <label>{pro.yourReply}<textarea dir="auto" disabled={!!busy} maxLength={2000} value={reply} onFocus={()=>setTurn('professional')} onChange={e=>{setReply(e.target.value);setTranslatedReply('');}} /></label>
           <button type="button" className="pill pill--blue" disabled={!!busy||!reply.trim()} onClick={()=>translate('professional')}>{busy==='professional'?pro.translating:pro.translateReply}</button>
           <small>{pro.note}</small>
         </section>
-        <div className="conversation-divider"><span>{copy.openFacing}</span><button autoFocus type="button" className="clear-search" onClick={()=>setFacing(false)}>{copy.close}</button></div>
+        <div className="conversation-divider"><span>{role(copy)} ↑ · ↓ {copy.you}</span>{turn==='professional'&&<button type="button" className="clear-search" onClick={()=>setTurn('both')}>↓ {copy.you}</button>}<button autoFocus type="button" className="clear-search" onClick={()=>{setTurn('both');setFacing(false);}}>{copy.close}</button></div>
         <section className="conversation-half conversation-patient" aria-label={copy.you}>
           <h2>{copy.you} · {conversationLanguageName(patientLanguage)}</h2>
           <div className="conversation-message" aria-live="polite" dir="auto">{translatedReply||copy.translatedHere}</div>
