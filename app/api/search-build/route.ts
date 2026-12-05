@@ -66,22 +66,27 @@ function steps(b:string):Record<string,string[]>{
     WITH c AS (SELECT c.product_key AS pk, coalesce(c.raw_fields->>1,'') AS el, coalesce(c.raw_fields->>7,'') AS link, c.component_type_raw AS t, trim(c.substance_name) AS nm, c.substance_code AS code,
         coalesce(c.strength_raw,'') AS s, coalesce(c.strength_reference_raw,'') AS r, c.source_line AS ln FROM ${C}.composition c WHERE c.snapshot_id IN ${SNF}),
     g AS (SELECT pk, el, link, count(*) FILTER (WHERE t='SA') AS sa, count(*) FILTER (WHERE t='FT') AS ft, count(*) FILTER (WHERE t NOT IN ('SA','FT')) AS other, min(ln) AS ord,
-        min(nm) FILTER (WHERE t='SA') AS sa_nm, min(code) FILTER (WHERE t='SA') AS sa_code, min(s) FILTER (WHERE t='SA') AS sa_s, min(r) FILTER (WHERE t='SA') AS sa_r,
-        min(nm) FILTER (WHERE t='FT') AS ft_nm, min(code) FILTER (WHERE t='FT') AS ft_code, min(s) FILTER (WHERE t='FT') AS ft_s, min(r) FILTER (WHERE t='FT') AS ft_r FROM c GROUP BY 1,2,3),
-    u AS (SELECT g.*, (sa=1 AND ft<=1 AND other=0) AS clean, (sa=1 AND ft=1 AND other=0 AND ft_s<>'') AS use_ft FROM g)
-    SELECT u.pk, u.el, u.link, u.ord, u.clean, u.use_ft, u.sa, u.ft, u.sa_nm, u.sa_code, u.ft_nm, u.ft_code, x.s, x.r,
+        min(nm) FILTER (WHERE t='SA') AS sa_nm, min(code) FILTER (WHERE t='SA') AS sa_code, coalesce(min(s) FILTER (WHERE t='SA'),'') AS sa_s, coalesce(min(r) FILTER (WHERE t='SA'),'') AS sa_r,
+        min(nm) FILTER (WHERE t='FT') AS ft_nm, min(code) FILTER (WHERE t='FT') AS ft_code, coalesce(min(s) FILTER (WHERE t='FT'),'') AS ft_s, coalesce(min(r) FILTER (WHERE t='FT'),'') AS ft_r FROM c GROUP BY 1,2,3),
+    m AS (SELECT g.*, (sa=1 AND ft<=1 AND other=0) AS clean,
+        CASE WHEN va.state LIKE 'confirmed%' AND vf.state LIKE 'confirmed%' AND va.std->>'inn' IS NOT NULL AND vf.std->>'inn' IS NOT NULL THEN coalesce(aa.canonical,va.std->>'inn')=coalesce(af.canonical,vf.std->>'inn') END AS same_moiety
+      FROM g LEFT JOIN ${S}.vocabulary va ON va.kind='substance' AND va.source_system='FR-BDPM' AND va.source_term=g.sa_nm
+      LEFT JOIN ${S}.vocabulary vf ON vf.kind='substance' AND vf.source_system='FR-BDPM' AND vf.source_term=g.ft_nm
+      LEFT JOIN ${S}.inn_alias aa ON aa.applied AND aa.inn=va.std->>'inn' LEFT JOIN ${S}.inn_alias af ON af.applied AND af.inn=vf.std->>'inn'),
+    u AS (SELECT m.*, (clean AND ft=1 AND ft_s<>'' AND NOT (same_moiety IS FALSE AND sa_s<>'')) AS use_ft, (clean AND ft=1 AND ft_s<>'' AND same_moiety IS FALSE AND sa_s='') AS other_moiety FROM m)
+    SELECT u.pk, u.el, u.link, u.ord, u.clean, u.use_ft, u.other_moiety, u.same_moiety, u.sa, u.ft, u.sa_nm, u.sa_code, u.ft_nm, u.ft_code, x.s, x.r,
       fs.status AS read_status, fs.amount, fs.unit, fs.per_amount, fs.per_unit, fs.reference_kind
     FROM u JOIN ${P} p ON p.country='FR' AND p.presentation_id=u.pk AND p.category='medicine'
-    CROSS JOIN LATERAL (SELECT CASE WHEN u.use_ft THEN u.ft_s ELSE coalesce(u.sa_s,'') END AS s, CASE WHEN u.use_ft THEN u.ft_r ELSE coalesce(u.sa_r,'') END AS r) x
+    CROSS JOIN LATERAL (SELECT CASE WHEN u.use_ft THEN u.ft_s ELSE u.sa_s END AS s, CASE WHEN u.use_ft THEN u.ft_r ELSE u.sa_r END AS r) x
     LEFT JOIN ${FS} fs ON fs.el=u.el AND fs.s=x.s AND fs.r=x.r AND fs.f=coalesce(p.forms->0->>'text','')`,
    `CREATE INDEX ON ${FL}(pk)`,
    `DELETE FROM ${I} WHERE country='FR'`,
    `INSERT INTO ${I}(country,presentation_id,ordinal,substance_source,substance_code,basis_substance_source,basis_substance_code,amount,unit_source,per_amount,per_unit_source,amount_text,basis,basis_source,pairing)
-    SELECT 'FR', l.pk, row_number() OVER (PARTITION BY l.pk ORDER BY l.ord, l.el, l.link), l.sa_nm, l.sa_code, CASE WHEN l.ft=1 THEN l.ft_nm END, CASE WHEN l.ft=1 THEN l.ft_code END,
+    SELECT 'FR', l.pk, row_number() OVER (PARTITION BY l.pk ORDER BY l.ord, l.el, l.link), l.sa_nm, l.sa_code, CASE WHEN l.ft=1 AND (l.use_ft OR l.s='') THEN l.ft_nm END, CASE WHEN l.ft=1 AND (l.use_ft OR l.s='') THEN l.ft_code END,
      CASE WHEN l.read_status='ok' THEN l.amount END, CASE WHEN l.read_status='ok' THEN l.unit END, CASE WHEN l.read_status='ok' THEN l.per_amount END, CASE WHEN l.read_status='ok' THEN l.per_unit END,
      nullif(l.s||CASE WHEN l.r<>'' THEN ' / '||l.r ELSE '' END,''),
      CASE WHEN l.s='' THEN 'not stated' WHEN l.use_ft THEN 'base' ELSE 'ingredient' END,
-     CASE WHEN l.s='' THEN NULL WHEN l.use_ft THEN 'amount given on the fraction thérapeutique (FT) row linked to the substance' ELSE 'amount given on the substance active (SA) row' END, 'stated'
+     CASE WHEN l.s='' THEN NULL WHEN l.use_ft THEN 'amount given on the fraction thérapeutique (FT) row linked to the substance' WHEN l.ft=1 THEN 'amount given on the substance active (SA) row; the linked FT row expresses it as a different substance ('||l.ft_nm||')' ELSE 'amount given on the substance active (SA) row' END, 'stated'
     FROM ${FL} l WHERE l.clean AND l.sa_nm IS NOT NULL`,
    // Groups the source does not link one-to-one: every substance is still listed (so the product can be found), with no amount.
    `INSERT INTO ${I}(country,presentation_id,ordinal,substance_source,substance_code,amount_text,basis,pairing)
@@ -94,11 +99,12 @@ function steps(b:string):Record<string,string[]>{
       WHEN a.pk IS NULL THEN 'no ingredient data in the source'
       WHEN a.els>1 THEN 'more than one pharmaceutical element in the product (for example two different tablets); not yet compared'
       WHEN a.unclean>0 THEN 'ingredient rows are not linked one-to-one in the source'
+      WHEN a.other_moiety>0 THEN 'the source gives the amount only as a different substance ('||a.other_nm||'); not yet compared'
       WHEN a.unread>0 THEN 'strength not readable: '||a.why
       WHEN jsonb_array_length(q.forms)=0 THEN 'no form in the source'
       ELSE 'ready' END
     FROM ${P} q LEFT JOIN (SELECT pk, count(DISTINCT el) AS els, count(*) FILTER (WHERE NOT clean) AS unclean, count(*) FILTER (WHERE read_status IS DISTINCT FROM 'ok') AS unread,
-        min(coalesce(read_status,'no amount stated')) FILTER (WHERE read_status IS DISTINCT FROM 'ok') AS why FROM ${FL} GROUP BY 1) a ON a.pk=q.presentation_id
+        min(coalesce(read_status,'no amount stated')) FILTER (WHERE read_status IS DISTINCT FROM 'ok') AS why, count(*) FILTER (WHERE other_moiety) AS other_moiety, min(ft_nm) FILTER (WHERE other_moiety) AS other_nm FROM ${FL} GROUP BY 1) a ON a.pk=q.presentation_id
     WHERE p.country='FR' AND q.country='FR' AND q.presentation_id=p.presentation_id`,
   ],
   // France 5 (after the vocabulary mapping of the French supply conditions). Pack rows, and the legal status of each product:
@@ -376,6 +382,7 @@ function variantSteps(b:string):Record<string,string[]>{
      ('IT','IT-AIFA','AIFA, Anagrafica dei farmaci (confezioni e fornitura)','Creative Commons Attribution 4.0 (CC BY 4.0), as stated by AIFA for its open data','Fonte: Agenzia Italiana del Farmaco (AIFA), dati aperti, licenza CC BY 4.0.','human medicine',true,false,ARRAY['it'],'general reference (official language of the country); not taken from the medicines source','in preparation'),
      ('FR','FR-BDPM','Base de données publique des médicaments (BDPM; ANSM, HAS, UNCAM), with the ANSM Répertoire des spécialités pharmaceutiques for authorised products the BDPM does not list','Licence terms on the BDPM download page: free to reproduce, redistribute and exploit the data; do not alter it or distort its meaning; cite the source and its update date; no official endorsement implied; keep the copy up to date','Source : base de données publique des médicaments (https://base-donnees-publique.medicaments.gouv.fr), ANSM, HAS, UNCAM. Cette mention ne confère aucun caractère officiel à la réutilisation de ces données.','human medicine',true,true,ARRAY['fr'],'general reference (official language of the country); not taken from the medicines source','in preparation')
     ON CONFLICT (country) DO UPDATE SET source_system=EXCLUDED.source_system, source_name=EXCLUDED.source_name, source_licence=EXCLUDED.source_licence, attribution_text=EXCLUDED.attribution_text, default_category=EXCLUDED.default_category, marks_homeopathic=EXCLUDED.marks_homeopathic, variant_is_presentation=EXCLUDED.variant_is_presentation, pharmacist_languages=EXCLUDED.pharmacist_languages, pharmacist_languages_source=EXCLUDED.pharmacist_languages_source`,
+   `CREATE TABLE IF NOT EXISTS ${S}.inn_alias(inn text PRIMARY KEY, answer_a text, answer_b text, canonical text, applied boolean NOT NULL DEFAULT false, updated_at timestamptz NOT NULL DEFAULT now())`,
    `CREATE TABLE IF NOT EXISTS ${S}.status_map(source_system text NOT NULL, source_term text NOT NULL, marketing_status text NOT NULL, PRIMARY KEY(source_system,source_term))`,
    `INSERT INTO ${S}.status_map VALUES ('FR-BDPM','Commercialisée','marketed'),('FR-BDPM','Non commercialisée','not marketed') ON CONFLICT DO NOTHING`,
    `CREATE TABLE IF NOT EXISTS ${S}.gpack_${b}(country text NOT NULL, presentation_id text NOT NULL, pack_id text NOT NULL, description text, status_source text, legal_std text NOT NULL, legal_source text NOT NULL, PRIMARY KEY(country,presentation_id,pack_id))`,
@@ -398,16 +405,19 @@ function variantSteps(b:string):Record<string,string[]>{
    `DROP TABLE IF EXISTS ${L}`,
    `CREATE TABLE ${L} AS
     SELECT i.country, i.presentation_id, i.ordinal, i.substance_source, i.basis_substance_source,
-     v.std->>'inn' AS inn, v.std->>'salt' AS salt, coalesce(v.state LIKE 'confirmed%' AND v.std->>'inn' IS NOT NULL,false) AS mapped,
-     vb.std->>'inn' AS base_inn, coalesce(vb.state LIKE 'confirmed%' AND vb.std->>'inn' IS NOT NULL,false) AS base_mapped,
+     n.inn, v.std->>'salt' AS salt, coalesce(v.state LIKE 'confirmed%' AND n.inn IS NOT NULL,false) AS mapped,
+     n.base_inn, coalesce(vb.state LIKE 'confirmed%' AND n.base_inn IS NOT NULL,false) AS base_mapped,
      i.amount, i.unit_source, i.per_amount, i.per_unit_source, i.basis, i.pairing,
      ${S}.skey(i.amount,i.unit_source,i.per_amount,i.per_unit_source) AS skey,
      CASE WHEN lower(trim(i.unit_source)) IN ('iu','ui','u.i.') THEN 'IU' WHEN lower(trim(i.unit_source)) IN ('unit','units') THEN 'unit' END AS unit_word,
-     (v.std->>'inn')||'|'||coalesce(v.std->>'salt','') AS named,
-     CASE i.basis WHEN 'base' THEN (vb.std->>'inn')||'|' WHEN 'ingredient' THEN (v.std->>'inn')||'|'||coalesce(v.std->>'salt','') ELSE '?' END AS entity
+     n.inn||'|'||coalesce(v.std->>'salt','') AS named,
+     CASE i.basis WHEN 'base' THEN n.base_inn||'|' WHEN 'ingredient' THEN n.inn||'|'||coalesce(v.std->>'salt','') ELSE '?' END AS entity
     FROM ${I} i JOIN ${CS} cs USING(country)
     LEFT JOIN ${VOC} v ON v.kind='substance' AND v.source_system=cs.source_system AND v.source_term=i.substance_source
-    LEFT JOIN ${VOC} vb ON vb.kind='substance' AND vb.source_system=cs.source_system AND vb.source_term=i.basis_substance_source`,
+    LEFT JOIN ${VOC} vb ON vb.kind='substance' AND vb.source_system=cs.source_system AND vb.source_term=i.basis_substance_source
+    LEFT JOIN ${S}.inn_alias al ON al.applied AND al.inn=v.std->>'inn'
+    LEFT JOIN ${S}.inn_alias alb ON alb.applied AND alb.inn=vb.std->>'inn'
+    CROSS JOIN LATERAL (SELECT coalesce(al.canonical,v.std->>'inn') AS inn, coalesce(alb.canonical,vb.std->>'inn') AS base_inn) n`,
    `CREATE INDEX ON ${L}(country,presentation_id)`,
    `ANALYZE ${L}`,
   ],
@@ -669,6 +679,8 @@ function tests2(b:string):Record<string,string>{
   tachipirina_it_to_fr:`WITH s AS (SELECT variant_id, brand_name FROM ${S}.v1_variants('IT','tachipirina') WHERE form='tablet' AND ingredients->0->>'amount'='500' LIMIT 1) SELECT s.brand_name AS source, e.match, count(*)::int AS n, min(e.brand_name) AS example, (array_agg(e.differences))[1] AS example_differences FROM s LEFT JOIN LATERAL ${S}.v1_equivalents(s.variant_id,'FR') e ON true GROUP BY 1,2`,
   fr_generics:`WITH s AS (SELECT variant_id, brand_name FROM ${V} WHERE country='FR' AND comparable AND inn_key='amlodipine' AND amount_key='mg/:5' ORDER BY variant_id LIMIT 1) SELECT s.brand_name AS source, e.match, count(*)::int AS n, min(e.brand_name) AS example, (array_agg(e.differences))[1] AS example_differences FROM s LEFT JOIN LATERAL ${S}.v1_generics(s.variant_id) e ON true GROUP BY 1,2`,
   symmetry_fr:`WITH s AS (SELECT variant_id FROM ${V} WHERE country='FR' AND comparable ORDER BY md5(variant_id) LIMIT 120), pairs AS (SELECT s.variant_id AS a, e.variant_id AS b, e.match FROM s, ${S}.v1_equivalents(s.variant_id,'GB') e) SELECT count(*)::int AS pairs, count(*) FILTER (WHERE EXISTS(SELECT 1 FROM ${S}.v1_equivalents(p.b,'FR') r WHERE r.variant_id=p.a AND r.match=p.match))::int AS same_in_reverse FROM pairs p`,
+  fr_moiety:`SELECT same_moiety, use_ft, other_moiety, count(*)::int AS lines FROM ${S}.fr_line_${b} WHERE ft=1 GROUP BY 1,2,3 ORDER BY 4 DESC`,
+  alias_effect:`SELECT country, count(DISTINCT presentation_id)::int AS products_with_a_renamed_substance FROM ${S}.vline_${b} l JOIN ${S}.vocabulary v ON v.kind='substance' AND v.source_term=l.substance_source JOIN ${S}.inn_alias a ON a.applied AND a.inn=v.std->>'inn' GROUP BY 1`,
   fr_base_crosscheck:`SELECT count(*)::int AS lines_with_a_linked_base, count(*) FILTER (WHERE mapped AND base_mapped)::int AS both_mapped, count(*) FILTER (WHERE mapped AND base_mapped AND inn=base_inn)::int AS mapping_agrees_with_the_source, count(*) FILTER (WHERE mapped AND base_mapped AND inn<>base_inn)::int AS disagrees FROM ${S}.vline_${b} WHERE country='FR' AND basis_substance_source IS NOT NULL`,
   fr_base_disagreements:`SELECT DISTINCT substance_source, basis_substance_source, inn, base_inn FROM ${S}.vline_${b} WHERE country='FR' AND mapped AND base_mapped AND inn<>base_inn ORDER BY 1 LIMIT 40`,
   layer_size:`SELECT pg_size_pretty(sum(pg_total_relation_size(c.oid))) AS size FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='medicea_search' AND c.relkind='r'`,

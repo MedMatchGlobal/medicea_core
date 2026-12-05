@@ -285,6 +285,47 @@ export async function GET(req:Request){
    const itImpact=await d.$queryRawUnsafe(`SELECT count(*)::int AS ready_italian_packs, count(*) FILTER (WHERE EXISTS(SELECT 1 FROM unnest(string_to_array(p.substance_text,'/')) x JOIN ${V} v ON v.kind='substance' AND v.source_system='IT-AIFA' AND v.source_term=trim(x) WHERE v.state LIKE 'review%'))::int AS blocked_by_a_substance_in_review, count(*) FILTER (WHERE EXISTS(SELECT 1 FROM ${V} v WHERE v.kind='form' AND v.source_system='IT-AIFA' AND v.source_term=p.forms->0->>'text' AND v.state LIKE 'review%'))::int AS blocked_by_a_form_in_review FROM ${P2} p WHERE p.country='IT' AND p.readiness LIKE 'ready%'`);
    return json({step,summary,disagree,overlap,impact,itImpact});
   }
+  if(step==='canon'){
+   // One standard name per substance across all countries. Each distinct standard name already in the vocabulary is checked once:
+   // if it is a synonym or spelling variant of a WHO recommended name, that recommended name is recorded. Two models answer
+   // independently; a change is applied only when both give the same answer. A different substance is never merged.
+   const A=`${S}.inn_alias`;
+   await d.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS ${A}(inn text PRIMARY KEY, answer_a text, answer_b text, canonical text, applied boolean NOT NULL DEFAULT false, updated_at timestamptz NOT NULL DEFAULT now())`);
+   await d.$executeRawUnsafe(`INSERT INTO ${A}(inn) SELECT DISTINCT std->>'inn' FROM ${V} WHERE kind='substance' AND state LIKE 'confirmed%' AND std->>'inn' IS NOT NULL AND state NOT LIKE '%no standard name%' ON CONFLICT DO NOTHING`);
+   const system=`You receive a JSON list of numbered names of pharmaceutical active substances, in English, lowercase. Reply with ONLY a JSON array, one object per name, with the name's number as "n" and "rinn".\n"rinn" is the WHO recommended International Nonproprietary Name (rINN) of exactly that substance, lowercase.\n- If the name is only a synonym or spelling variant of the rINN (a British, American or Japanese name, an older name, or another spelling), return the rINN: cholecalciferol -> colecalciferol; adrenaline -> epinephrine; acetaminophen -> paracetamol; mechlorethamine -> chlormethine; aspirin -> acetylsalicylic acid; frusemide -> furosemide; glyceryl trinitrate -> glyceryl trinitrate (no change: it is the rINN-accepted name in use; when unsure, do not change).\n- If the name is already the rINN, return it unchanged.\n- If the substance has no INN (elements, minerals, extracts, vaccines, blood products, descriptive names), return the name unchanged.\n- Never replace a name by a different substance. A prodrug, ester, isomer, metabolite, or a combination is a different substance: esomeprazole stays esomeprazole, fosphenytoin stays fosphenytoin, levothyroxine stays levothyroxine, dexamfetamine stays dexamfetamine.\n- When in doubt, return the name unchanged.`;
+   const key=process.env.ANTHROPIC_API_KEY?.trim();
+   const totals={calls:0,input:0,output:0,failed:0,first_error:''};
+   for(const [col,model] of [['answer_a','claude-fable-5-2'],['answer_b','claude-opus-5-5']] as const){
+    const rows:any[]=await d.$queryRawUnsafe(`SELECT inn FROM ${A} WHERE ${col} IS NULL ORDER BY ${col==='answer_a'?'inn':'md5(inn)'}`);
+    const jobs:any[][]=[];for(let i=0;i<rows.length;i+=80)jobs.push(rows.slice(i,i+80));
+    let next=0;
+    const worker=async()=>{while(next<jobs.length&&Date.now()-started<200_000){const job=jobs[next++];
+     try{const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),100_000);let payload:any;
+      try{const response=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',cache:'no-store',signal:controller.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+key,'anthropic-version':'2023-06-01'},
+        body:JSON.stringify({model,max_tokens:6000,system,messages:[{role:'user',content:JSON.stringify(job.map((r,i)=>({n:i+1,name:r.inn})))}]})});
+       payload=await response.json();if(!response.ok)throw Error('HTTP_'+response.status+' '+String(payload?.error?.type||''));}finally{clearTimeout(timer);}
+      const text=(payload.content||[]).filter((c:any)=>c.type==='text').map((c:any)=>c.text).join('');
+      let arr:any[]=[];try{arr=JSON.parse(text.slice(text.indexOf('['),text.lastIndexOf(']')+1));}catch{arr=[];}
+      const byN=new Map<number,any>();for(const o of Array.isArray(arr)?arr:[])if(o&&Number.isInteger(o.n))byN.set(o.n,o);
+      totals.calls++;totals.input+=payload.usage?.input_tokens||0;totals.output+=payload.usage?.output_tokens||0;
+      const out=job.map((r,i)=>{const v=spell(String(byN.get(i+1)?.rinn||'').trim().toLowerCase().replace(/\s+/g,' '));return {inn:r.inn,v:v||null};});
+      await d.$executeRawUnsafe(`UPDATE ${A} a SET ${col}=x.v, updated_at=now() FROM jsonb_to_recordset($1::jsonb) AS x(inn text,v text) WHERE a.inn=x.inn`,JSON.stringify(out));
+      await d.$executeRawUnsafe(`INSERT INTO ${U}(model,kind,pass,terms,input_tokens,output_tokens) VALUES($1,'substance',$2,$3,$4,$5)`,model,'canon_'+col,job.length,payload.usage?.input_tokens||0,payload.usage?.output_tokens||0);
+     }catch(e:any){totals.failed++;if(!totals.first_error)totals.first_error=String(e?.message||e).slice(0,140);}
+    }};
+    await Promise.all(Array.from({length:6},worker));
+   }
+   // Applied only when both answers agree and differ from the present name.
+   await d.$executeRawUnsafe(`UPDATE ${A} SET canonical=CASE WHEN answer_a IS NOT NULL AND answer_a=answer_b AND answer_a<>inn THEN answer_a END, applied=(answer_a IS NOT NULL AND answer_a=answer_b AND answer_a<>inn)`);
+   const res=await d.$queryRawUnsafe(`SELECT count(*)::int AS names, count(*) FILTER (WHERE answer_a IS NULL OR answer_b IS NULL)::int AS unanswered, count(*) FILTER (WHERE applied)::int AS renamed, count(*) FILTER (WHERE answer_a IS NOT NULL AND answer_b IS NOT NULL AND answer_a<>answer_b)::int AS models_disagree FROM ${A}`);
+   return json({step,ms:Date.now()-started,...totals,result:res});
+  }
+  if(step==='canon_list'){
+   const A=`${S}.inn_alias`;
+   const applied=await d.$queryRawUnsafe(`SELECT inn, canonical FROM ${A} WHERE applied ORDER BY 1`);
+   const disagree=await d.$queryRawUnsafe(`SELECT inn, answer_a, answer_b FROM ${A} WHERE answer_a IS NOT NULL AND answer_b IS NOT NULL AND answer_a<>answer_b ORDER BY 1 LIMIT 150`);
+   return new NextResponse('RENAMED (both models agree)\n'+(applied as any[]).map(r=>`${r.inn} -> ${r.canonical}`).join('\n')+'\n\nNOT CHANGED (models disagree)\n'+(disagree as any[]).map(r=>`${r.inn}: ${r.answer_a} | ${r.answer_b}`).join('\n'),{headers:{'content-type':'text/plain; charset=utf-8'}});
+  }
   if(step==='owner_sample'){
    // A fixed random sample of confirmed Italian mappings for the owner to read.
    const sys=/^[A-Z]{2}-[A-Za-z]{2,12}$/.test(q.get('system')||'')?q.get('system')!:'IT-AIFA';
