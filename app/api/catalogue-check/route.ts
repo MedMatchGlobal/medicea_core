@@ -123,6 +123,12 @@ const CHECKS:Record<string,string[]>={
     (SELECT count(DISTINCT o.payload->>'route_code')::int FROM medicine_catalogue.dmd_versioned_record v JOIN medicine_catalogue.dmd_record_object o USING(object_sha256) WHERE v.release_sha256=${HEAD} AND v.record_kind='product_route') AS uk_routes_used
    FROM (SELECT DISTINCT coalesce(o.payload->>'basis_substance_id',o.payload->>'substance_id') FROM medicine_catalogue.dmd_versioned_record v JOIN medicine_catalogue.dmd_record_object o USING(object_sha256) WHERE v.release_sha256=${HEAD} AND v.record_kind='composition') t`,
   `SELECT o.payload->>'strength_basis_code' AS basis_code, (o.payload->>'basis_substance_id' IS NOT NULL) AS has_basis_substance, (o.payload->>'denominator_text' IS NOT NULL) AS has_denominator, count(*)::int AS n FROM medicine_catalogue.dmd_versioned_record v JOIN medicine_catalogue.dmd_record_object o USING(object_sha256) WHERE v.release_sha256=${HEAD} AND v.record_kind='composition' GROUP BY 1,2,3 ORDER BY 4 DESC`],
+
+ // Round 4: where the NHS raw record keeps the licensing authority, and which units occur.
+ round4:[`SELECT v.record_key, left(o.payload::text,900) AS payload FROM medicine_catalogue.dmd_versioned_record v JOIN medicine_catalogue.dmd_record_object o USING(object_sha256) WHERE v.release_sha256=${HEAD} AND v.record_kind='source_record' AND o.payload::text LIKE '%LIC_AUTH%' LIMIT 3`,
+  `SELECT o.payload->>'record_tag' AS tag, o.payload->>'source_file' AS file, count(*)::int AS n FROM medicine_catalogue.dmd_versioned_record v JOIN medicine_catalogue.dmd_record_object o USING(object_sha256) WHERE v.release_sha256=${HEAD} AND v.record_kind='source_record' GROUP BY 1,2 ORDER BY 3 DESC LIMIT 40`,
+  `SELECT lower(unit_source) AS unit, lower(per_unit_source) AS per_unit, count(*)::int AS n FROM medicea_search.ingredient_b1204a WHERE country='GB' GROUP BY 1,2 ORDER BY 3 DESC LIMIT 45`,
+  `SELECT unit_source AS unit, per_unit_source AS per_unit, count(*)::int AS n FROM medicea_search.ingredient_b1204a WHERE country='IT' AND amount IS NOT NULL GROUP BY 1,2 ORDER BY 3 DESC LIMIT 25`],
  size:[`SELECT pg_size_pretty(pg_database_size(current_database())) AS database_size`],
 };
 
