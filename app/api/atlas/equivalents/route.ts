@@ -10,7 +10,7 @@ export async function POST(req:Request){
  try{
   const product=await atlasProduct(variantId);
   if(!product)return NextResponse.json({error:'PRODUCT_NOT_FOUND'},{status:404});
-  const diagnostic=body?.diagnostic===true;
+  const diagnostic=body?.diagnostic===true&&process.env.VERCEL_ENV!=='production';
   if(!diagnostic&&(!(await atlasEnabled(String(product.country)))||(destination&&!(await atlasEnabled(destination)))))return NextResponse.json({error:'COUNTRY_NOT_IN_ATLAS'},{status:404});
   const started=Date.now();
   const rows=destination&&destination!==product.country?await atlasEquivalents(variantId,destination):await atlasGenerics(variantId);
