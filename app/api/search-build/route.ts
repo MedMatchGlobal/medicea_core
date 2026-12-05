@@ -111,8 +111,8 @@ function steps(b:string):Record<string,string[]>{
   // prescription-only when any listed condition is one; otherwise not stated. Nothing is deduced from the absence of a condition.
   fr_packs:[
    `CREATE TABLE IF NOT EXISTS ${S}.gpack_${b}(country text NOT NULL, presentation_id text NOT NULL, pack_id text NOT NULL, description text, status_source text, legal_std text NOT NULL, legal_source text NOT NULL, PRIMARY KEY(country,presentation_id,pack_id))`,
-   `UPDATE ${P} p SET status=p.status||jsonb_build_object('legal_std',CASE WHEN x.rx THEN 'prescription-only' ELSE 'not stated' END,
-       'legal_source',CASE WHEN x.n>0 THEN x.src WHEN p.status->>'supply_conditions_state'='not_in_source' THEN 'not stated' ELSE 'no prescription or supply condition listed in the source' END)
+   `UPDATE ${P} p SET status=p.status||jsonb_build_object('legal_std',CASE WHEN x.rx THEN 'prescription-only' WHEN x.n=0 AND p.status->>'supply_conditions_state' IS DISTINCT FROM 'not_in_source' THEN 'pharmacy-only' ELSE 'not stated' END,
+       'legal_source',CASE WHEN x.n>0 THEN x.src WHEN p.status->>'supply_conditions_state'='not_in_source' THEN 'not stated' ELSE 'no prescription or supply condition listed in the source (shown as pharmacy-only by owner decision of 5 Dec 2026)' END)
     FROM (SELECT q.presentation_id, coalesce(bool_or(v.state LIKE 'confirmed%' AND v.std->>'legal'='prescription-only'),false) AS rx, string_agg(c.c,' ; ' ORDER BY c.c) AS src, count(c.c) AS n
           FROM ${P} q LEFT JOIN LATERAL jsonb_array_elements_text(q.status->'supply_conditions') c(c) ON true
           LEFT JOIN ${S}.vocabulary v ON v.kind='legal' AND v.source_system='FR-BDPM' AND v.source_term=c.c WHERE q.country='FR' GROUP BY 1) x
@@ -306,8 +306,9 @@ function tests(b:string):string[]{
       WHERE o.payload IS NULL OR p.name IS DISTINCT FROM o.payload->>'name' OR p.group_id IS DISTINCT FROM o.payload->>'virtual_product_id' OR p.catalogue_ref->>'object_sha256' IS DISTINCT FROM v.object_sha256 OR p.status->>'product_invalid' IS DISTINCT FROM o.payload->>'invalid_code')`,
    `SELECT '500 rows compared on 4 fields'`),
   row('6a','Italy: every amount appears literally in the source text beside it',
-   `NOT EXISTS(SELECT 1 FROM ${I} i JOIN ${P} p USING(country,presentation_id) WHERE i.country='IT' AND i.amount IS NOT NULL AND position(translate(i.amount_text,' '||chr(160)||chr(9),'') IN translate(upper(p.strength_text),' '||chr(160)||chr(9),''))=0)
-    AND NOT EXISTS(SELECT 1 FROM ${I} i WHERE i.country='IT' AND i.amount IS NOT NULL AND replace((regexp_match(i.amount_text,'[0-9]+(?:[.,][0-9]+)?'))[1],',','.')::numeric<>i.amount)`,
+   `NOT EXISTS(SELECT 1 FROM ${I} i JOIN ${P} p USING(country,presentation_id) WHERE i.country='IT' AND i.amount IS NOT NULL AND position(translate(i.amount_text,' ,.'||chr(160)||chr(9),'') IN translate(upper(p.strength_text),' ,.'||chr(160)||chr(9),''))=0)
+    AND NOT EXISTS(SELECT 1 FROM ${I} i WHERE i.country='IT' AND i.amount IS NOT NULL AND replace((regexp_match(i.amount_text,'[0-9]+(?:[.,][0-9]+)?'))[1],',','.')::numeric<>i.amount)
+    AND NOT EXISTS(SELECT 1 FROM ${I} i JOIN ${P} p USING(country,presentation_id) JOIN ${X} x ON x.descr=p.strength_text WHERE i.country='IT' AND i.amount IS NOT NULL AND x.pattern NOT LIKE '%figure with a full stop read by two models%' AND position(translate(i.amount_text,' '||chr(160)||chr(9),'') IN translate(upper(p.strength_text),' '||chr(160)||chr(9),''))=0)`,
    `SELECT count(*)||' Italian amounts checked' FROM ${I} WHERE country='IT' AND amount IS NOT NULL`),
   row('6b','UK: every amount equals the NHS numerator it was copied from',
    `NOT EXISTS(SELECT 1 FROM ${I} WHERE country='GB' AND amount IS NOT NULL AND split_part(amount_text,' ',1)::numeric<>amount)`,
@@ -608,7 +609,8 @@ function variantSteps(b:string):Record<string,string[]>{
           CASE WHEN coalesce(s.unit_words,'')<>coalesce(c.unit_words,'') THEN 'the unit is named differently by the two sources (unit and IU)' END,
           CASE WHEN c.amount_key<>s.amount_key THEN 'one source gives the strength as a percentage; compared on the basis 1% = 10 mg per gram or per ml' END,
           CASE WHEN c.form_std<>s.form_std THEN 'the form as supplied differs ('||s.form_source||' and '||c.form_source||'): one is supplied to be made up before use' END,
-          CASE WHEN s.strength_pattern='amount stated later in the description' THEN 'strength read from the end of the pack description in the '||s.country||' source' WHEN c.strength_pattern='amount stated later in the description' THEN 'strength read from the end of the pack description in the '||c.country||' source' END
+          CASE WHEN s.strength_pattern LIKE 'amount stated later in the description%' THEN 'strength read from the end of the pack description in the '||s.country||' source' WHEN c.strength_pattern LIKE 'amount stated later in the description%' THEN 'strength read from the end of the pack description in the '||c.country||' source' END,
+          CASE WHEN s.strength_pattern LIKE '%figure with a full stop read by two models%' THEN 'the '||s.country||' source writes the amount with a full stop that can mean thousands or a decimal; it was read with computer assistance' WHEN c.strength_pattern LIKE '%figure with a full stop read by two models%' THEN 'the '||c.country||' source writes the amount with a full stop that can mean thousands or a decimal; it was read with computer assistance' END
         ],NULL) AS partial_diffs,
         array_remove(ARRAY[
           CASE WHEN cardinality(s.routes)=0 AND cardinality(c.routes)=0 THEN 'route not stated by either source' WHEN cardinality(c.routes)=0 THEN 'route not stated by the '||c.country||' source' WHEN cardinality(s.routes)=0 THEN 'route not stated by the '||s.country||' source' END,
@@ -683,6 +685,10 @@ function tests2(b:string):Record<string,string>{
   alias_effect:`SELECT country, count(DISTINCT presentation_id)::int AS products_with_a_renamed_substance FROM ${S}.vline_${b} l JOIN ${S}.vocabulary v ON v.kind='substance' AND v.source_term=l.substance_source JOIN ${S}.inn_alias a ON a.applied AND a.inn=v.std->>'inn' GROUP BY 1`,
   fr_base_crosscheck:`SELECT count(*)::int AS lines_with_a_linked_base, count(*) FILTER (WHERE mapped AND base_mapped)::int AS both_mapped, count(*) FILTER (WHERE mapped AND base_mapped AND inn=base_inn)::int AS mapping_agrees_with_the_source, count(*) FILTER (WHERE mapped AND base_mapped AND inn<>base_inn)::int AS disagrees FROM ${S}.vline_${b} WHERE country='FR' AND basis_substance_source IS NOT NULL`,
   fr_base_disagreements:`SELECT DISTINCT substance_source, basis_substance_source, inn, base_inn FROM ${S}.vline_${b} WHERE country='FR' AND mapped AND base_mapped AND inn<>base_inn ORDER BY 1 LIMIT 40`,
+  it_thousands:`SELECT agreed, count(*)::int AS descriptions FROM ${S}.it_thousands GROUP BY 1 ORDER BY 2 DESC`,
+  it_thousands_examples:`SELECT t.descr, t.product_name, t.agreed, x.amounts FROM ${S}.it_thousands t JOIN ${S}.it_strength_${b} x USING(descr) WHERE x.status='ok' ORDER BY md5(t.descr) LIMIT 25`,
+  it_thousands_variants:`SELECT count(*)::int AS variants, count(*) FILTER (WHERE comparable)::int AS comparable FROM ${V} WHERE strength_pattern LIKE '%figure with a full stop read by two models%'`,
+  fr_legal_only_admin:`SELECT count(*)::int AS products_prescription_only_solely_through_an_administration_condition FROM ${S}.presentation_${b} p WHERE p.country='FR' AND p.status->>'legal_std'='prescription-only' AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements_text(p.status->'supply_conditions') c JOIN ${S}.vocabulary v ON v.kind='legal' AND v.source_system='FR-BDPM' AND v.source_term=c WHERE v.std->>'legal'='prescription-only' AND c NOT ILIKE '%administration%')`,
   layer_size:`SELECT pg_size_pretty(sum(pg_total_relation_size(c.oid))) AS size FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='medicea_search' AND c.relkind='r'`,
  };
 }
@@ -700,7 +706,14 @@ export async function GET(req:Request){
    const out=await run(async tx=>{
     const rows:{d:string}[]=await tx.$queryRawUnsafe(`SELECT DISTINCT strength_text AS d FROM ${P} WHERE country='IT' AND category='medicine' AND strength_text IS NOT NULL`);
     await tx.$executeRawUnsafe(`DELETE FROM ${X}`);
-    const parsed=rows.map(r=>{const p=parseItalianStrength(r.d);return {descr:r.d,status:p.status,pattern:p.pattern,amounts:p.amounts,matched_text:p.matched};});
+    // Figures such as "8.000" (eight thousand or eight): where two models read the description independently and agreed, their reading is applied; otherwise the description stays unread.
+    await tx.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS ${S}.it_thousands(descr text PRIMARY KEY, product_name text, substance text, answer_a text, answer_b text, agreed text)`);
+    const agreedRows:{descr:string;agreed:string}[]=await tx.$queryRawUnsafe(`SELECT descr, agreed FROM ${S}.it_thousands WHERE agreed IN ('thousands','decimal')`);
+    const agreed=new Map(agreedRows.map(a=>[a.descr,a.agreed]));
+    const parsed=rows.map(r=>{let p=parseItalianStrength(r.d);const how=agreed.get(r.d);
+     if(how&&/ambiguous/.test(p.status)){const d2=how==='thousands'?r.d.replace(/([0-9])\.([0-9]{3})(?![0-9])/g,'$1$2'):r.d.replace(/([0-9])\.([0-9]{3})(?![0-9])/g,'$1,$2');
+      const p2=parseItalianStrength(d2);if(p2.status==='ok')p={...p2,pattern:(p2.pattern||'')+' | figure with a full stop read by two models ('+how+')'};}
+     return {descr:r.d,status:p.status,pattern:p.pattern,amounts:p.amounts,matched_text:p.matched};});
     for(let i=0;i<parsed.length;i+=4000)await tx.$executeRawUnsafe(`INSERT INTO ${X}(descr,status,pattern,amounts,matched_text) SELECT descr,status,pattern,amounts,matched_text FROM jsonb_to_recordset($1::jsonb) AS t(descr text,status text,pattern text,amounts jsonb,matched_text text)`,JSON.stringify(parsed.slice(i,i+4000)));
     const by:Record<string,number>={};for(const p of parsed)by[p.status]=(by[p.status]||0)+1;
     return {distinct_descriptions:parsed.length,by_status:by};

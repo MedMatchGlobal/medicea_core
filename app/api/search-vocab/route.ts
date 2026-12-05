@@ -326,6 +326,40 @@ export async function GET(req:Request){
    const disagree=await d.$queryRawUnsafe(`SELECT inn, answer_a, answer_b FROM ${A} WHERE answer_a IS NOT NULL AND answer_b IS NOT NULL AND answer_a<>answer_b ORDER BY 1 LIMIT 150`);
    return new NextResponse('RENAMED (both models agree)\n'+(applied as any[]).map(r=>`${r.inn} -> ${r.canonical}`).join('\n')+'\n\nNOT CHANGED (models disagree)\n'+(disagree as any[]).map(r=>`${r.inn}: ${r.answer_a} | ${r.answer_b}`).join('\n'),{headers:{'content-type':'text/plain; charset=utf-8'}});
   }
+  if(step==='thousands'){
+   // Italian pack descriptions with a figure such as "8.000" (eight thousand, or eight to three decimals). Each distinct description is
+   // read once by two models, independently, with the product name and substance beside it. Applied only where both agree (owner approval 5 Dec 2026).
+   if(!/^[a-z0-9]{3,12}$/.test(b))return json({error:'build id needed'},400);
+   const T=`${S}.it_thousands`;
+   await d.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS ${T}(descr text PRIMARY KEY, product_name text, substance text, answer_a text, answer_b text, agreed text)`);
+   await d.$executeRawUnsafe(`INSERT INTO ${T}(descr,product_name,substance) SELECT x.descr, min(p.name), min(p.substance_text) FROM ${S}.it_strength_${b} x JOIN ${S}.presentation_${b} p ON p.country='IT' AND p.strength_text=x.descr WHERE x.status LIKE '%ambiguous%' GROUP BY 1 ON CONFLICT DO NOTHING`);
+   const system=`You receive a JSON list of numbered Italian medicine pack descriptions from the official AIFA register, each with the product name and the active substance(s). Each description contains at least one number written with a full stop followed by exactly three digits, for example "8.000 UI" or "1.000 MG". In such a number the full stop is either a thousands separator (8.000 = eight thousand) or a decimal point (8.000 = eight).\nReply with ONLY a JSON array, one object per item, with the item's number as "n" and "reading": "thousands", "decimal" or "unsure".\nDecide from your knowledge of the medicine: the strengths in which this substance and product are actually authorised and marketed, the unit, the product name (which often repeats the strength), and the rest of the description. Use "thousands" or "decimal" only when you are certain which strength this pack has. If two different dotted numbers in one description would need different readings, or you are not certain, answer "unsure". Never guess.`;
+   const key=process.env.ANTHROPIC_API_KEY?.trim();
+   const totals={calls:0,input:0,output:0,failed:0,first_error:''};
+   for(const [col,model] of [['answer_a','claude-fable-5-2'],['answer_b','claude-opus-5-5']] as const){
+    const rows:any[]=await d.$queryRawUnsafe(`SELECT descr,product_name,substance FROM ${T} WHERE ${col} IS NULL ORDER BY ${col==='answer_a'?'descr':'md5(descr)'}`);
+    const jobs:any[][]=[];for(let i=0;i<rows.length;i+=40)jobs.push(rows.slice(i,i+40));
+    let next=0;
+    const worker=async()=>{while(next<jobs.length&&Date.now()-started<200_000){const job=jobs[next++];
+     try{const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),100_000);let payload:any;
+      try{const response=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',cache:'no-store',signal:controller.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+key,'anthropic-version':'2023-06-01'},
+        body:JSON.stringify({model,max_tokens:4000,system,messages:[{role:'user',content:JSON.stringify(job.map((r,i)=>({n:i+1,description:r.descr,product:r.product_name,substance:r.substance})))}]})});
+       payload=await response.json();if(!response.ok)throw Error('HTTP_'+response.status+' '+String(payload?.error?.type||''));}finally{clearTimeout(timer);}
+      const text=(payload.content||[]).filter((c:any)=>c.type==='text').map((c:any)=>c.text).join('');
+      let arr:any[]=[];try{arr=JSON.parse(text.slice(text.indexOf('['),text.lastIndexOf(']')+1));}catch{arr=[];}
+      const byN=new Map<number,any>();for(const o of Array.isArray(arr)?arr:[])if(o&&Number.isInteger(o.n))byN.set(o.n,o);
+      totals.calls++;totals.input+=payload.usage?.input_tokens||0;totals.output+=payload.usage?.output_tokens||0;
+      const out=job.map((r,i)=>{const v=String(byN.get(i+1)?.reading||'').trim().toLowerCase();return {descr:r.descr,v:['thousands','decimal','unsure'].includes(v)?v:null};});
+      await d.$executeRawUnsafe(`UPDATE ${T} t SET ${col}=x.v FROM jsonb_to_recordset($1::jsonb) AS x(descr text,v text) WHERE t.descr=x.descr`,JSON.stringify(out));
+      await d.$executeRawUnsafe(`INSERT INTO ${U}(model,kind,pass,terms,input_tokens,output_tokens) VALUES($1,'strength',$2,$3,$4,$5)`,model,'thousands_'+col,job.length,payload.usage?.input_tokens||0,payload.usage?.output_tokens||0);
+     }catch(e:any){totals.failed++;if(!totals.first_error)totals.first_error=String(e?.message||e).slice(0,140);}
+    }};
+    await Promise.all(Array.from({length:6},worker));
+   }
+   await d.$executeRawUnsafe(`UPDATE ${T} SET agreed=CASE WHEN answer_a IS NULL OR answer_b IS NULL THEN NULL WHEN answer_a=answer_b AND answer_a IN ('thousands','decimal') THEN answer_a WHEN answer_a=answer_b THEN 'both unsure' ELSE 'not agreed' END`);
+   const res=await d.$queryRawUnsafe(`SELECT coalesce(agreed,'unanswered') AS result, count(*)::int AS descriptions FROM ${T} GROUP BY 1 ORDER BY 2 DESC`);
+   return json({step,ms:Date.now()-started,...totals,result:res});
+  }
   if(step==='owner_sample'){
    // A fixed random sample of confirmed Italian mappings for the owner to read.
    const sys=/^[A-Z]{2}-[A-Za-z]{2,12}$/.test(q.get('system')||'')?q.get('system')!:'IT-AIFA';
