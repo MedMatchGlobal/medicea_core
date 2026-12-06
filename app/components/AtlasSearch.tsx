@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useMemo,useState} from 'react';
 import MedicineNextSteps from './MedicineNextSteps';
-import {atlasCopy,atlasPhrase} from '../i18n/atlas';
+import {atlasCopy,atlasPhrase,atlasForm,atlasRoute} from '../i18n/atlas';
 import {originChoiceCopy} from '../i18n/origin-choice';
 
 type Row=Record<string,any>;
@@ -31,14 +31,14 @@ export function narrowByDosage<T extends {row:Row}>(groups:T[],dosage:string):T[
  const hit=groups.filter(g=>numbers.every(n=>(g.row.ingredients||[]).some((i:Row)=>Number(i.amount)===n)||(g.row.amounts_unpaired||[]).some((a:unknown)=>String(a).includes(String(n)))));
  return hit.length?hit:groups;
 }
-function Product({row,companies,copy}:{row:Row;companies?:string[];copy:ReturnType<typeof atlasCopy>}){
+function Product({row,companies,copy,lang}:{row:Row;companies?:string[];copy:ReturnType<typeof atlasCopy>;lang:string}){
  const legal=row.legal_status==='over-the-counter'?copy.otc:row.legal_status==='pharmacy-only'?copy.pharmacy:row.legal_status==='prescription-only'?copy.prescription:row.legal_status==='varies by pack'?copy.variesByPack:copy.legalNotStated;
  const company=companies&&companies.length>1?copy.suppliers.replace('{count}',String(companies.length)):stated(row.company)?String(row.company):'';
  return <>
   <h4>{row.brand_name}{company?` (${company})`:''}</h4>
   <ul>{(row.ingredients||[]).map((i:Row,index:number)=><li key={index}>{ingredientLine(i,copy)}</li>)}</ul>
   {Array.isArray(row.amounts_unpaired)&&row.amounts_unpaired.length>0&&<p className="search-note">{copy.unpaired.replace('{amounts}',row.amounts_unpaired.join(', '))}</p>}
-  <p>{[stated(row.form)?row.form:row.form_source,stated(row.route)?row.route:''].filter(stated).join(' · ')}</p>
+  <p>{[stated(row.form)&&row.form!=='other'?atlasForm(String(row.form),lang):row.form_source,stated(row.route)&&row.route!=='other'?atlasRoute(String(row.route),lang):row.route==='other'?row.route_source:''].filter(stated).join(' · ')}</p>
   <p className="atlas-badges"><span className={`atlas-badge atlas-legal-${String(row.legal_status).replace(/[^a-z]/g,'')}`}>{legal}</span>{row.marketing_status==='not marketed'&&<span className="atlas-badge atlas-warn">{copy.notMarketed}</span>}</p>
  </>;
 }
@@ -83,7 +83,7 @@ export default function AtlasSearch({mode,origin,target,name,dosage,lang,attribu
    {groups.length===0?<p>{copy.noVariants.replace('{country}',origin)}</p>:<><h3>{choice.title}</h3><p>{choice.body}</p></>}
    {truncated&&<p className="search-note">{copy.truncated}</p>}
    {groups.map(group=><article className="medicine-result-card" key={group.row.variant_id}>
-    <Product row={group.row} companies={group.companies} copy={copy}/>
+    <Product row={group.row} companies={group.companies} copy={copy} lang={lang}/>
     {group.row.comparable!==true&&mode!=='leaflet'&&<p className="search-note">{reason(group.row)}</p>}
     <button className="pill pill--blue" onClick={()=>choose(group)}>{mode==='leaflet'?copy.choose:group.row.comparable===true?choice.choose:copy.choose}</button>
    </article>)}
@@ -91,7 +91,7 @@ export default function AtlasSearch({mode,origin,target,name,dosage,lang,attribu
   {chosen&&<>
    <section className="medicine-result-card" aria-label={copy.chosen}>
     <p className="results-kicker" style={{margin:0,fontWeight:700}}>{copy.chosen}</p>
-    <Product row={chosen.row} companies={chosen.companies} copy={copy}/>
+    <Product row={chosen.row} companies={chosen.companies} copy={copy} lang={lang}/>
     <Links row={chosen.row} copy={copy}/>
     {chosen.row.comparable!==true&&mode!=='leaflet'&&<p><strong>{reason(chosen.row)}</strong></p>}
     <Source row={chosen.row} copy={copy}/>
@@ -104,7 +104,7 @@ export default function AtlasSearch({mode,origin,target,name,dosage,lang,attribu
     {matches&&matches.length>0&&<p className="search-note">{copy.count.replace('{count}',String(matches.length))}{moreMatches?' · '+copy.truncated:''}</p>}
     {matches?.map(row=>{const label=`${row.brand_name} — ${(row.ingredients||[]).map((i:Row)=>ingredientLine(i,copy)).join(' + ')}`;return <article className="medicine-result-card" key={row.variant_id}>
      <p className="atlas-badges"><span className={`atlas-badge ${row.match==='full'?'atlas-full':'atlas-partial'}`}>{row.match==='full'?copy.fullMatch:copy.partialMatch}</span></p>
-     <Product row={row} copy={copy}/>
+     <Product row={row} copy={copy} lang={lang}/>
      {Array.isArray(row.differences)&&row.differences.length>0&&<details><summary>{copy.differences}</summary><ul>{row.differences.map((d:string,index:number)=><li key={index}>{atlasPhrase(String(d),lang)}</li>)}</ul></details>}
      {Array.isArray(row.packs)&&row.packs.length>0&&<details><summary>{copy.packs.replace('{count}',String(row.packs.length))}</summary><ul>{row.packs.map((p:Row,index:number)=><li key={index}>{p.description}</li>)}</ul></details>}
      <Links row={row} copy={copy}/>

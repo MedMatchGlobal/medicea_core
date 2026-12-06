@@ -2,9 +2,10 @@
 // every fixed Atlas phrase is translated with its placeholders; unknown Atlas wording stays in English, unchanged.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript');
 const labels=require('../app/i18n/atlas-labels.json'),reasons=require('../app/i18n/atlas-reasons.json');
+const terms={...require('../app/i18n/atlas-terms-1.json'),...require('../app/i18n/atlas-terms-2.json'),...require('../app/i18n/atlas-terms-3.json'),...require('../app/i18n/atlas-terms-4.json')};
 function load(){const module={exports:{}};const code=ts.transpileModule(fs.readFileSync('app/i18n/atlas.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
- vm.runInNewContext(code,{module,exports:module.exports,Intl,require:n=>n==='./atlas-labels.json'?labels:n==='./atlas-reasons.json'?reasons:require(n)});return module.exports;}
-const {atlasCopy,atlasPhrase}=load();
+ vm.runInNewContext(code,{module,exports:module.exports,Intl,require:n=>n==='./atlas-labels.json'?labels:n==='./atlas-reasons.json'?reasons:n.startsWith('./atlas-terms-')?require('../app/i18n/'+n.slice(2)):require(n)});return module.exports;}
+const {atlasCopy,atlasPhrase,atlasForm,atlasRoute,atlasRelease,ATLAS_TERM_COUNT}=load();
 const LANGS=['af','ar','cs','da','de','el','en','es','fi','fr','he','hi','hu','it','ja','ko','nl','no','pl','pt','ro','ru','sv','tr','zh'];
 const holes=s=>[...s.matchAll(/\{\w+\}/g)].map(m=>m[0]).sort().join(',');
 test('25 languages, every label present with the English placeholders',()=>{
@@ -15,7 +16,7 @@ test('brand is never translated',()=>{for(const l of LANGS)for(const k of ['from
 test('pharmacy-only label (owner decision 6 Dec 2026)',()=>assert.equal(atlasCopy('en').pharmacy,'Pharmacy-only, no prescription needed'));
 test('fixed Atlas phrases are translated; country codes become names; register words are kept',()=>{
  assert.equal(atlasPhrase('route not stated by the GB source','it'),'via di somministrazione non indicata dalla fonte di Regno Unito');
- assert.equal(atlasPhrase('release wording differs: prolonged and modified','fr'),'la libération est décrite différemment : prolonged et modified');
+ assert.equal(atlasPhrase('release wording differs: prolonged and modified','fr'),'la libération est décrite différemment : libération prolongée et libération modifiée');
  assert.equal(atlasPhrase('authorisation not active in the source (Abrogée)','de'),'Zulassung laut Quelle nicht aktiv (Abrogée)');
  for(const l of LANGS.filter(l=>l!=='en'))assert.doesNotMatch(atlasPhrase('pairing of amounts to substances not stated by the IT source',l),/\{|pairing/,l);
 });
@@ -24,3 +25,15 @@ test('unknown wording and English stay exactly as the Atlas sent them',()=>{
  assert.equal(atlasPhrase('route not stated by the GB source','en'),'route not stated by the GB source');
 });
 test('a missing language falls back to English',()=>assert.equal(atlasCopy('xx').choose,'Choose this product'));
+test('form, route and release words: every language has every word; unknown values stay as sent',()=>{
+ assert.equal(ATLAS_TERM_COUNT,155);
+ for(const l of LANGS.filter(l=>l!=='en')){assert.equal(terms[l].length,155,l);for(const t of terms[l])assert.ok(t&&t.trim(),l);}
+ assert.equal(atlasForm('tablet','it'),'compressa');
+ assert.equal(atlasForm('oral or injectable solution','fr'),'solution buvable ou injectable');
+ assert.equal(atlasRoute('intrathecal','de'),'intrathekal');
+ assert.equal(atlasRoute('nail','es'),'uña');
+ assert.equal(atlasRelease('prolonged','it'),'rilascio prolungato');
+ assert.equal(atlasForm('a form the Atlas adds later','de'),'a form the Atlas adds later');
+ assert.equal(atlasForm('tablet','en'),'tablet');
+ assert.equal(atlasPhrase('release wording differs: prolonged and modified','it'),'il rilascio è descritto in modo diverso: rilascio prolungato e rilascio modificato');
+});

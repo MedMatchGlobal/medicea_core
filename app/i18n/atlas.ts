@@ -2,6 +2,10 @@
 // other 24 app languages (not reviewed by native speakers). A missing key or language falls back to English.
 import labels from './atlas-labels.json';
 import reasons from './atlas-reasons.json';
+import terms1 from './atlas-terms-1.json';
+import terms2 from './atlas-terms-2.json';
+import terms3 from './atlas-terms-3.json';
+import terms4 from './atlas-terms-4.json';
 
 const en=labels.en;
 export type AtlasCopy=Record<keyof typeof en,string>;
@@ -59,8 +63,21 @@ export function atlasPhrase(text:string,lang:string):string{
  for(const [pattern,key,slots] of PHRASES){
   const m=text.match(pattern);if(!m)continue;
   const template=table[key];if(!template)return text;
-  let out=template;slots.forEach((slot,i)=>{const value=slot==='c'?countryName(m[i+1],lang):m[i+1];out=out.replace('{'+slot+'}',value);});
+  let out=template;slots.forEach((slot,i)=>{const value=slot==='c'?countryName(m[i+1],lang):key==='releaseDiffers'?atlasRelease(m[i+1],lang):m[i+1];out=out.replace('{'+slot+'}',value);});
   return out;
  }
  return text;
 }
+
+// Standard form, route and release words of the Atlas (medicea_search vocabulary, read 6 December 2026: 84 forms,
+// 67 routes, 4 release words), shown in the reader's language. The Atlas may add values at any time: a value not
+// in these lists is shown as the Atlas sent it. "other" is never shown: the register's own wording is shown instead.
+const FORMS='tablet|effervescent tablet|dispersible tablet|orodispersible tablet|chewable tablet|sublingual tablet|buccal tablet|capsule|chewable capsule|powder|effervescent powder|granules|oral solution|oral suspension|oral drops|syrup|oral spray|solution for injection|powder for injection|concentrate for infusion|cream|ointment|gel|lotion|eye drops|ear drops|nasal spray|inhaler|suppository|transdermal patch|lozenge|suspension for injection|emulsion for injection|dispersion for injection|emulsion for infusion|implant|intrauterine delivery system|vaginal ring|pessary|shampoo|cutaneous solution|cutaneous suspension|cutaneous emulsion|cutaneous spray|cutaneous powder|cutaneous stick|foam|paste|medicated plaster|impregnated dressing|medicated nail lacquer|collodion|bath additive|nasal drops|nebuliser solution|nebuliser suspension|inhalation vapour|medicinal gas|mouthwash|gargle|oromucosal solution|medicated chewing gum|orodispersible film|buccal film|toothpaste|enema|irrigation solution|intravesical solution|solution for haemodialysis or haemofiltration|solution for peritoneal dialysis|solution for organ preservation|radiopharmaceutical kit|radionuclide generator|ophthalmic insert|medicated sponge|tissue sealant|herbal tea|oral gel|oral paste|oral emulsion|dental solution|eye ointment|eye gel|oral or injectable solution'.split('|');
+const ROUTES='oral|sublingual|buccal|topical|transdermal|ophthalmic|otic|nasal|inhalation|rectal|vaginal|intravenous|intramuscular|subcutaneous|intradermal|intrathecal|epidural|intravitreal|intraocular|intracameral|subconjunctival|intravesical|intraarticular|periarticular|intraarterial|intracardiac|intracoronary|intraosseous|intraperitoneal|intrapleural|intralesional|intratumoral|peritumoral|intracavernous|intrauterine|endocervical|intracerebroventricular|intracisternal|intradiscal|intralymphatic|intraglandular|perineural|infiltration|submucosal|dental|gingival|periodontal|oromucosal|oropharyngeal|laryngopharyngeal|endotracheopulmonary|gastroenteral|intestinal|urethral|haemodialysis|extracorporeal|implantation|iontophoresis|epilesional|intraserosal|intradural|intrasternal|intraventricular cardiac|intrabursal|intraepidermal|scalp|nail'.split('|');
+const RELEASES=['immediate','prolonged','delayed','modified'];
+const TERMS:Record<string,string[]>={...terms1,...terms2,...terms3,...terms4};
+function term(list:string[],offset:number,value:string,lang:string){const i=list.indexOf(value);const t=TERMS[lang];return i>=0&&t?.[offset+i]||value;}
+export const atlasForm=(value:string,lang:string)=>term(FORMS,0,value,lang);
+export const atlasRoute=(value:string,lang:string)=>term(ROUTES,FORMS.length,value,lang);
+export const atlasRelease=(value:string,lang:string)=>term(RELEASES,FORMS.length+ROUTES.length,value,lang);
+export const ATLAS_TERM_COUNT=FORMS.length+ROUTES.length+RELEASES.length;
