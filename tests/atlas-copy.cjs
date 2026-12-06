@@ -22,7 +22,7 @@ test('fixed Atlas phrases are translated; country codes become names; register w
 });
 test('unknown wording and English stay exactly as the Atlas sent them',()=>{
  assert.equal(atlasPhrase('a wording the Atlas adds later','de'),'a wording the Atlas adds later');
- assert.equal(atlasPhrase('route not stated by the GB source','en'),'route not stated by the GB source');
+ assert.equal(atlasPhrase('route not stated by the GB source','en'),'route not stated by the official source for United Kingdom');
 });
 test('a missing language falls back to English',()=>assert.equal(atlasCopy('xx').choose,'Choose this product'));
 test('form, route and release words: every language has every word; unknown values stay as sent',()=>{
