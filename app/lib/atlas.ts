@@ -87,6 +87,7 @@ export async function atlasNearMatches(product:any,destination:string,limit=30):
  }
  out.sort((x,y)=>(x.near===y.near?0:x.near==='same'?-1:1)||((LEGAL_ORDER[x.legal_status]??3)-(LEGAL_ORDER[y.legal_status]??3))||(x.near_differences.length-y.near_differences.length)||String(x.brand_name).localeCompare(String(y.brand_name)));
  // One card per product name and form: the register lists each pack separately, which read as duplicates.
- const seen=new Set<string>();
- return out.filter(r=>{const k=[String(r.brand_name).toUpperCase().replace(/[^A-Z0-9]/g,''),r.form,r.legal_status].join('|');if(seen.has(k))return false;seen.add(k);return true;}).slice(0,limit);
+
+ const shown=new Set<string>();
+ return out.filter(r=>{const k=[String(r.brand_name).toUpperCase().replace(/[^A-Z0-9]/g,''),r.form,r.legal_status].join('|');if(shown.has(k))return false;shown.add(k);return true;}).slice(0,limit);
 }
