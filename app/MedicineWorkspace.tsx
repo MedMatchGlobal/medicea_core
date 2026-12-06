@@ -573,6 +573,9 @@ function Home({ petMode = false, originVariantSelectionEnabled=false }: { petMod
   const [atlasQuery,setAtlasQuery]=useState<{mode:'international'|'generic'|'leaflet';origin:string;target:string;name:string;dosage:string;key:number}|null>(null);
   useEffect(()=>{let live=true;fetch('/api/atlas/countries').then(r=>r.ok?r.json():null).then(d=>{if(!live||!Array.isArray(d?.countries))return;const on=d.countries.filter((c:any)=>c.enabled);setAtlas({names:on.map((c:any)=>String(c.name)),attribution:Object.fromEntries(on.map((c:any)=>[String(c.name),String(c.attribution_text||'')]))});}).catch(()=>{});return()=>{live=false;};},[]);
   const DATABASE_COUNTRIES=atlas.names;
+  // Whether someone is signed in: decides the header label (Log in / Account). null until known.
+  const [signedIn,setSignedIn]=useState<boolean|null>(null);
+  useEffect(()=>{if(!membershipEnabled)return;let live=true;fetch('/api/membership/access',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({module:'medicine'})}).then(r=>{if(live)setSignedIn(r.status!==401);}).catch(()=>{});return()=>{live=false;};},[membershipEnabled]);
   const [searched, setSearched] = useState(false);
   const searchVersion = useRef(0);
   const [searchFailed, setSearchFailed] = useState(false);
@@ -875,6 +878,13 @@ function Home({ petMode = false, originVariantSelectionEnabled=false }: { petMod
     /* ---------------------------------------------------------------------- */
     // Atlas countries: answered from the official registers, with no AI call, no sign-in and no usage count.
     if(!selection&&!petMode&&(mode==='international'||mode==='generic'||mode==='leaflet')&&selectedDrug.trim().length>=3&&atlas.names.includes(originCode)&&(mode!=='international'||atlas.names.includes(targetCode))){
+      // Results need a signed-in account (owner, 6 December 2026). Atlas searches are not counted against the allowance.
+      if(membershipEnabled){
+        setCheckingAccess(true);
+        try{const r=await fetch('/api/membership/access',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({module:'medicine'})});
+          if(r.status===401){setSignedIn(false);window.dispatchEvent(new CustomEvent(ACCESS_EVENT,{detail:{reason:'SIGN_IN_REQUIRED'}}));return;}
+        }catch{/* the Atlas routes check again */}finally{setCheckingAccess(false);}
+      }
       setOriginVariants([]);setOriginProduct(null);setLeafletRaw('');setMatches([]);setSearchFailed(false);setResult('');
       setAtlasQuery({mode,origin:originCode,target:targetCode,name:selectedDrug.trim(),dosage:selectedDosage||'',key:Date.now()});
       setSearched(true);showScreen('results');return;
@@ -1223,7 +1233,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
     <main key={lang} className={`medicea-shell flow-${screen}${accountHref ? " membership-preview" : ""}${petMode ? " pet-theme" : ""}${pharmacyOpen ? " pharmacy-trip-active" : ""}`} dir={isRTL(lang) ? 'rtl' : 'ltr'}>
       <header className="site-header">
         <Link className="brand-link" href="/" aria-label="medicea® home"><img src="/brand/medicea-logo.svg" alt="medicéa®" /></Link>
-        {accountHref&&<Link className="header-account" href={accountHref} onClick={()=>rememberSearchReturn()}>{membershipCopy.account}</Link>}
+        {accountHref&&<Link className="header-account" href={accountHref} onClick={()=>rememberSearchReturn()}>{signedIn===false?core.logIn:membershipCopy.account}</Link>}
         <nav className="header-nav" aria-label="Main navigation">
           {([['international','navSearch'],['generic','navGenerics'],['leaflet','navLeaflets']] as const).map(([value,key])=>
             <Link key={value} href="/" aria-current={!pharmacyOpen && !petMode && screen!=='care' && mode===value && !pharmacistHint ? 'page' : undefined} onClick={petMode ? undefined : (event) => {event.preventDefault(); setPharmacistHint(false); setActiveSection('search'); resetFieldsForMode(value);}}>{core[key]}</Link>)}

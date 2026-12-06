@@ -1,9 +1,13 @@
 import {NextResponse} from 'next/server';
+import {membershipPreviewEnabled} from '@/lib/membership/config';
+import {membershipUser} from '@/lib/membership/auth';
 import {atlasCountryCode,atlasEnabled,atlasEquivalents,atlasGenerics,atlasProduct} from '@/app/lib/atlas';
 export const dynamic='force-dynamic';export const maxDuration=30;
 // Equivalents in another Atlas country (v1_equivalents) or generics in the product's own country (v1_generics).
 export async function POST(req:Request){
  const body=await req.json().catch(()=>null);
+ // Results need a signed-in account; Atlas searches are not counted against the monthly allowance.
+ if(membershipPreviewEnabled()&&!(await membershipUser().catch(()=>null)))return NextResponse.json({error:'SIGN_IN_REQUIRED',membershipAccess:true},{status:401});
  const variantId=typeof body?.variantId==='string'?body.variantId.trim().slice(0,200):'';
  const destination=body?.destination?atlasCountryCode(body.destination):null;
  if(!variantId||(body?.destination&&!destination))return NextResponse.json({error:'INVALID_REQUEST'},{status:400});
