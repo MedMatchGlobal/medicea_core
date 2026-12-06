@@ -751,9 +751,8 @@ export async function GET(req:Request){
    // Marks countries `ready` or `in preparation` for the website. Done only on the owner's say-so, after the sample review and the repeat-build test.
    const list=(q.get('countries')||'').split(',').filter(c=>/^[A-Z]{2}$/.test(c)),to=q.get('to')||'';
    if(!list.length||!['ready','in preparation'].includes(to))return json({error:'countries (ISO codes) and to (ready | in preparation) needed'},400);
-   const d=await db();
-   await d.$executeRawUnsafe(`UPDATE ${S}.country_source SET status=$1 WHERE country=ANY($2::text[])`,to,list);
-   const rows=await d.$queryRawUnsafe(`SELECT country, status FROM ${S}.country_source ORDER BY 1`);
+   const rows=await run(async tx=>{await tx.$executeRawUnsafe(`UPDATE ${S}.country_source SET status=$1 WHERE country=ANY($2::text[])`,to,list);
+    return tx.$queryRawUnsafe(`SELECT country, status FROM ${S}.country_source ORDER BY 1`);});
    return json({step,rows});
   }
   if(step==='write_refused'){
