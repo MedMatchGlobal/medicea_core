@@ -736,6 +736,17 @@ export async function GET(req:Request){
    });
    return json({step,build:b,ms:Date.now()-started,result:out});
   }
+  if(step==='compare'){
+   // Repeat-build test: every row of this build must be identical to the same table of another build made from the same sources.
+   const other=q.get('other')||'';const which=q.get('only')||'presentation';
+   if(!/^[a-z0-9]{3,12}$/.test(other)||!['presentation','ingredient','variant','vterm','vline'].includes(which))return json({error:'other build id and a table name needed'},400);
+   const A=`${S}.${which}_${b}`,B=`${S}.${which}_${other}`;
+   const out=await run(async tx=>{await tx.$executeRawUnsafe(`SET LOCAL statement_timeout='280s'`);
+    return tx.$queryRawUnsafe(`WITH a AS (SELECT md5(to_jsonb(t)::text) AS h FROM ${A} t), b AS (SELECT md5(to_jsonb(t)::text) AS h FROM ${B} t)
+      SELECT (SELECT count(*) FROM a)::int AS rows_this_build, (SELECT count(*) FROM b)::int AS rows_other_build,
+       (SELECT count(*) FROM (SELECT h FROM a EXCEPT SELECT h FROM b) x)::int AS only_in_this_build, (SELECT count(*) FROM (SELECT h FROM b EXCEPT SELECT h FROM a) x)::int AS only_in_other_build`);});
+   return json({step,table:which,build:b,other,ms:Date.now()-started,result:out});
+  }
   if(step==='write_refused'){
    // Test 2b: deliberately try to write to a catalogue table. The statement changes no rows even if it were allowed.
    try{await run(tx=>tx.$executeRawUnsafe(`UPDATE ${C}.product SET name=name WHERE false`));return json({step,refused:false,detail:'THE DATABASE ACCEPTED A WRITE STATEMENT ON THE CATALOGUE'},500);}
