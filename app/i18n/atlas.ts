@@ -13,11 +13,11 @@ export type AtlasCopy=Record<keyof typeof en,string>;
 export const ATLAS_LEAFLET_PENDING={
  leafletButton:'medicéa leaflet summary in your language',
  leafletConfirmTitle:'medicéa leaflet summary',
- leafletConfirmBody:'We will read the official leaflet and write a summary in your language. This uses 1 of your 30 free searches this month. Once written, the summary is saved and free for everyone until the official leaflet changes.',
+ leafletConfirmBody:'We will read the official leaflet and write a summary in your language. This uses 1 of your 30 free searches this month.',
  leafletConfirm:'Write the summary (1 search)',
  cancel:'Cancel',
  leafletWriting:'Reading the official leaflet and writing the summary. This can take up to a minute…',
- leafletSavedNote:'Saved summary: free, no search used.',
+ leafletSavedNote:'No search used.',
  leafletLimit:'You have used your free searches for this month.',
 };
 export const atlasCopy=(lang:string):AtlasCopy&typeof ATLAS_LEAFLET_PENDING=>({...ATLAS_LEAFLET_PENDING,...en,...((labels as Record<string,Partial<AtlasCopy>>)[lang]||{})});
