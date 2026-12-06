@@ -61,7 +61,7 @@ export async function atlasGenerics(variantId:string):Promise<any[]>{
 // Each product carries the plain differences, compared field by field as the registers state them.
 const LEGAL_ORDER:Record<string,number>={'over-the-counter':0,'pharmacy-only':1,'prescription-only':2};
 const ingredientNames=(row:any)=>[...new Set<string>((row?.ingredients||[]).map((i:any)=>String(i.name||'')).filter((n:string)=>n&&n!=='not stated'))];
-const strengthOf=(i:any)=>i?[i.amount,i.unit,i.per_amount&&i.per_amount!=='none'?'/'+i.per_amount:'',i.per_unit&&i.per_unit!=='none'?i.per_unit:''].filter(v=>v!==null&&v!==undefined&&v!=='').join(' ').trim():'';
+const strengthOf=(i:any)=>i&&i.amount!==null&&i.amount!==undefined&&String(i.amount)!=='not stated'?[i.amount,i.unit,i.per_amount&&i.per_amount!=='none'?'/'+i.per_amount:'',i.per_unit&&i.per_unit!=='none'?i.per_unit:''].filter(v=>v!==null&&v!==undefined&&v!=='').join(' ').trim():'';
 export async function atlasNearMatches(product:any,destination:string,limit=30):Promise<any[]>{
  if(product?.comparable!==true)return [];
  const names=ingredientNames(product);if(!names.length||names.length>4)return [];
@@ -86,5 +86,7 @@ export async function atlasNearMatches(product:any,destination:string,limit=30):
   out.push({...row,near:kind,near_differences:differences});
  }
  out.sort((x,y)=>(x.near===y.near?0:x.near==='same'?-1:1)||((LEGAL_ORDER[x.legal_status]??3)-(LEGAL_ORDER[y.legal_status]??3))||(x.near_differences.length-y.near_differences.length)||String(x.brand_name).localeCompare(String(y.brand_name)));
- return out.slice(0,limit);
+ // One card per product name and form: the register lists each pack separately, which read as duplicates.
+ const seen=new Set<string>();
+ return out.filter(r=>{const k=[String(r.brand_name).toUpperCase().replace(/[^A-Z0-9]/g,''),r.form,r.legal_status].join('|');if(seen.has(k))return false;seen.add(k);return true;}).slice(0,limit);
 }
