@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useMemo,useState} from 'react';
 import MedicineNextSteps from './MedicineNextSteps';
+import HumanMedicineLeaflet from './HumanMedicineLeaflet';
 import {atlasCopy,atlasPhrase,atlasForm,atlasRoute} from '../i18n/atlas';
 import {originChoiceCopy} from '../i18n/origin-choice';
 import {nearMatchCopy} from '../i18n/near-match';
@@ -20,6 +21,36 @@ function nearLine(d:Row,near:Record<string,string>,lang:string):string{
  if(d.type==='form')return `${atlasForm(String(d.yours),lang)} (${near.yours}) → ${atlasForm(String(d.thisOne),lang)} (${near.thisOne})`;
  if(d.type==='route')return `${atlasRoute(String(d.yours),lang)} (${near.yours}) → ${atlasRoute(String(d.thisOne),lang)} (${near.thisOne})`;
  return '';
+}
+// medicéa leaflet summary for one Atlas product (owner decision, 6 Dec 2026). A saved summary is shown free; a new one is
+// written only after the person confirms that it uses one search. The register's own document links go first.
+function AtlasLeaflet({row,countryName,lang,copy,unavailable}:{row:Row;countryName:string;lang:string;copy:ReturnType<typeof atlasCopy>;unavailable:string}){
+ const [state,setState]=useState<'idle'|'checking'|'confirm'|'writing'|'done'|'error'|'limit'>('idle');
+ const [text,setText]=useState('');const [saved,setSaved]=useState(false);
+ const strength=(i:Row)=>[stated(i.amount)?`${i.amount} ${stated(i.unit)?i.unit:''}`.trim():'not stated',stated(i.per_amount)?`per ${i.per_amount}${stated(i.per_unit)?' '+i.per_unit:''}`:''].filter(Boolean).join(' ');
+ const selectedProduct={productName:String(row.brand_name),form:String(row.form||'not stated'),route:String(row.route||'not stated'),release:String(row.release||'not stated'),
+  ingredients:(row.ingredients||[]).map((i:Row)=>({name:String(i.name&&i.name!=='not stated'?i.name:i.source_name||''),strength:strength(i)})),
+  sources:[httpsUrl(row.leaflet_url),httpsUrl(row.smpc_url)].filter(Boolean)};
+ async function ask(confirmed:boolean){
+  setState(confirmed?'writing':'checking');
+  try{const r=await fetch('/api/atlas/leaflet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({selectedProduct,drugName:String(row.brand_name),originCountry:countryName,lang,confirmed})});
+   const d=await r.json().catch(()=>null);
+   if(r.status===429){setState('limit');return;}
+   if(r.ok&&typeof d?.leaflet_text==='string'&&d.leaflet_text.trim()){setText(d.leaflet_text);setSaved(!!d.saved);setState('done');return;}
+   if(r.ok&&d?.needsConfirmation){setState('confirm');return;}
+   setState('error');
+  }catch{setState('error');}
+ }
+ return <div className="atlas-leaflet">
+  {state==='idle'&&<button type="button" className="pill pill--blue" onClick={()=>ask(false)}>{copy.leafletButton}</button>}
+  {state==='checking'&&<p role="status">{copy.loading}</p>}
+  {state==='confirm'&&<div className="atlas-confirm" role="dialog" aria-labelledby={'lc-'+row.variant_id}><p id={'lc-'+row.variant_id}><strong>{copy.leafletConfirmTitle}</strong></p><p>{copy.leafletConfirmBody}</p>
+   <div className="leaflet-actions"><button type="button" className="pill pill--blue" onClick={()=>ask(true)}>{copy.leafletConfirm}</button><button type="button" className="clear-search" onClick={()=>setState('idle')}>{copy.cancel}</button></div></div>}
+  {state==='writing'&&<p role="status"><strong>{copy.leafletWriting}</strong></p>}
+  {state==='limit'&&<p role="alert">{copy.leafletLimit}</p>}
+  {state==='error'&&<p role="alert">{unavailable}</p>}
+  {state==='done'&&<>{saved&&<p className="search-note">{copy.leafletSavedNote}</p>}<HumanMedicineLeaflet text={text}/></>}
+ </div>;
 }
 export function ingredientLine(i:Row,copy:{amountNotStated:string;per:string}):string{
  const name=String(i.name&&i.name!=='not stated'?i.name:i.source_name||'');
@@ -112,6 +143,7 @@ export default function AtlasSearch({mode,origin,target,name,dosage,lang,attribu
     <p className="results-kicker" style={{margin:0,fontWeight:700}}>{copy.chosen}</p>
     <Product row={chosen.row} companies={chosen.companies} copy={copy} lang={lang}/>
     <Links row={chosen.row} copy={copy}/>
+    {chosen.row.comparable===true||mode==='leaflet'?<AtlasLeaflet key={'l'+chosen.row.variant_id} row={chosen.row} countryName={origin} lang={lang} copy={copy} unavailable={nearCopy.summaryUnavailable}/>:null}
     {chosen.row.comparable!==true&&mode!=='leaflet'&&<p><strong>{reason(chosen.row)}</strong></p>}
     <Source row={chosen.row} copy={copy}/>
     <button className="clear-search" onClick={()=>{setChosen(null);setMatches(null);}}>{copy.change}</button>
@@ -135,6 +167,7 @@ export default function AtlasSearch({mode,origin,target,name,dosage,lang,attribu
       <div className="atlas-differs"><strong>{nearCopy.howDiffers}</strong><ul>{(row.near_differences||[]).map((d:Row,index:number)=><li key={index}>{nearLine(d,nearCopy,lang)}</li>)}</ul></div>
       {controlled&&<p className="atlas-controlled">{strengthDiffers?nearCopy.strengthControlled:nearCopy.controlled}</p>}
       <Links row={row} copy={copy}/>
+      <AtlasLeaflet key={'l'+row.variant_id} row={row} countryName={destination} lang={lang} copy={copy} unavailable={nearCopy.summaryUnavailable}/>
       <div className="leaflet-actions"><button type="button" className="pill pill--blue" aria-expanded={open===row.variant_id} onClick={()=>setOpen(open===row.variant_id?null:row.variant_id)}>{copy.ask} <span aria-hidden="true">{open===row.variant_id?'▴':'▾'}</span></button></div>
       {open===row.variant_id&&<MedicineNextSteps key={row.variant_id} medicine={label} lang={lang} country={destination} defaultLanguage={officialLanguage[String(row.country)]} dosage="" onFind={service=>onFind(destination,String(row.brand_name),service)}/>}
      </article>;})}
@@ -147,6 +180,7 @@ export default function AtlasSearch({mode,origin,target,name,dosage,lang,attribu
      {Array.isArray(row.differences)&&row.differences.length>0&&<details><summary>{copy.differences}</summary><ul>{row.differences.map((d:string,index:number)=><li key={index}>{atlasPhrase(String(d),lang)}</li>)}</ul></details>}
      {Array.isArray(row.packs)&&row.packs.length>0&&<details><summary>{copy.packs.replace('{count}',String(row.packs.length))}</summary><ul>{row.packs.map((p:Row,index:number)=><li key={index}>{p.description}</li>)}</ul></details>}
      <Links row={row} copy={copy}/>
+     <AtlasLeaflet key={'l'+row.variant_id} row={row} countryName={destination} lang={lang} copy={copy} unavailable={nearCopy.summaryUnavailable}/>
      <div className="leaflet-actions"><button type="button" className="pill pill--blue" aria-expanded={open===row.variant_id} onClick={()=>setOpen(open===row.variant_id?null:row.variant_id)}>{copy.ask} <span aria-hidden="true">{open===row.variant_id?'▴':'▾'}</span></button></div>
      {open===row.variant_id&&<MedicineNextSteps key={row.variant_id} medicine={label} lang={lang} country={destination} defaultLanguage={officialLanguage[String(row.country)]} dosage="" onFind={service=>onFind(destination,String(row.brand_name),service)}/>}
     </article>;})}

@@ -9,7 +9,18 @@ import terms4 from './atlas-terms-4.json';
 
 const en=labels.en;
 export type AtlasCopy=Record<keyof typeof en,string>;
-export const atlasCopy=(lang:string):AtlasCopy=>({...en,...((labels as Record<string,Partial<AtlasCopy>>)[lang]||{})});
+// Leaflet-summary wording, English only until the owner approves it (sent 6 December 2026); then all 25 languages.
+export const ATLAS_LEAFLET_PENDING={
+ leafletButton:'medicéa leaflet summary in your language',
+ leafletConfirmTitle:'medicéa leaflet summary',
+ leafletConfirmBody:'We will read the official leaflet and write a summary in your language. This uses 1 of your 30 free searches this month. Once written, the summary is saved and free for everyone until the official leaflet changes.',
+ leafletConfirm:'Write the summary (1 search)',
+ cancel:'Cancel',
+ leafletWriting:'Reading the official leaflet and writing the summary. This can take up to a minute…',
+ leafletSavedNote:'Saved summary: free, no search used.',
+ leafletLimit:'You have used your free searches for this month.',
+};
+export const atlasCopy=(lang:string):AtlasCopy&typeof ATLAS_LEAFLET_PENDING=>({...ATLAS_LEAFLET_PENDING,...en,...((labels as Record<string,Partial<AtlasCopy>>)[lang]||{})});
 
 // The Atlas sends its "cannot be compared" reasons and its "what differs" notes in fixed English wording
 // (medicea_search build, read 6 December 2026). Each known wording is shown in the reader's language.
