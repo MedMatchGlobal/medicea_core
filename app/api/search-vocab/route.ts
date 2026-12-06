@@ -9,6 +9,8 @@ export const maxDuration=300;
 const MODEL='claude-haiku-5-5';
 const S='medicea_search';
 const FORMS=['tablet','effervescent tablet','dispersible tablet','orodispersible tablet','chewable tablet','sublingual tablet','buccal tablet','capsule','chewable capsule','powder','effervescent powder','granules','oral solution','oral suspension','oral drops','syrup','oral spray','solution for injection','powder for injection','concentrate for infusion','cream','ointment','gel','lotion','eye drops','ear drops','nasal spray','inhaler','suppository','transdermal patch','lozenge','other'];
+// Routes added on 6 Dec 2026 (owner request) for terms the first list could only call "other".
+const ROUTES_EXTRA=['intradermal','intrathecal','epidural','intravitreal','intraocular','intracameral','subconjunctival','intravesical','intraarticular','periarticular','intraarterial','intracardiac','intracoronary','intraosseous','intraperitoneal','intrapleural','intralesional','intratumoral','peritumoral','intracavernous','intrauterine','endocervical','intracerebroventricular','intracisternal','intradiscal','intralymphatic','intraglandular','perineural','infiltration','submucosal','dental','gingival','periodontal','oromucosal','oropharyngeal','laryngopharyngeal','endotracheopulmonary','gastroenteral','intestinal','urethral','haemodialysis','extracorporeal','implantation','iontophoresis','epilesional','intraserosal','intradural','intrasternal','intraventricular cardiac','intrabursal','intraepidermal','scalp','nail'];
 // Forms added on 6 Dec 2026 (owner approval) for terms the first list could only call "other". Route stays a separate field.
 const FORMS_EXTRA=['suspension for injection','emulsion for injection','dispersion for injection','emulsion for infusion','implant','intrauterine delivery system','vaginal ring','pessary','shampoo','cutaneous solution','cutaneous suspension','cutaneous emulsion','cutaneous spray','cutaneous powder','cutaneous stick','foam','paste','medicated plaster','impregnated dressing','medicated nail lacquer','collodion','bath additive','nasal drops','nebuliser solution','nebuliser suspension','inhalation vapour','medicinal gas','mouthwash','gargle','oromucosal solution','medicated chewing gum','orodispersible film','buccal film','toothpaste','enema','irrigation solution','intravesical solution','solution for haemodialysis or haemofiltration','solution for peritoneal dialysis','solution for organ preservation','radiopharmaceutical kit','radionuclide generator','ophthalmic insert','medicated sponge','tissue sealant','herbal tea','oral gel','oral paste','oral emulsion','dental solution','eye ointment','eye gel'];
 const ROUTES=['oral','sublingual','buccal','topical','transdermal','ophthalmic','otic','nasal','inhalation','rectal','vaginal','intravenous','intramuscular','subcutaneous','other'];
@@ -137,7 +139,7 @@ export async function GET(req:Request){
   if(step==='settle'){
    // Compare the two passes in code. Agreement and both "sure" -> confirmed. Anything else -> review. No AI here.
    const sys=q.get('system')||'';if(!/^[A-Z]{2}-[A-Za-z]{2,12}$/.test(sys))return json({error:'system needed (for example FR-BDPM): only that source system is settled'},400);
-   const rows:any[]=await d.$queryRawUnsafe(`SELECT kind,source_system,source_term,pass_a,pass_b FROM ${V} WHERE state<>'reviewed' AND state NOT LIKE '%extended form list%' AND source_system=$1`,sys);
+   const rows:any[]=await d.$queryRawUnsafe(`SELECT kind,source_system,source_term,pass_a,pass_b FROM ${V} WHERE state<>'reviewed' AND state NOT LIKE '%extended form list%' AND state NOT LIKE '%extended route list%' AND source_system=$1`,sys);
    const out=rows.map(r=>{const a=typeof r.pass_a==='string'?JSON.parse(r.pass_a):r.pass_a,bb=typeof r.pass_b==='string'?JSON.parse(r.pass_b):r.pass_b;
     const ok=a&&bb&&a.sure!==false&&bb.sure!==false&&KEY[r.kind](a)===KEY[r.kind](bb);
     const std=ok?(r.kind==='substance'?{inn:a.inn,salt:a.salt,kind:a.kind}:r.kind==='form'?{form:a.form,release:a.release,route:a.route}:r.kind==='route'?{route:a.route}:{legal:a.legal}):null;
@@ -262,7 +264,7 @@ export async function GET(req:Request){
    // Final comparison in code. Confirmed when the two Haiku passes agree, or when the stronger model's independent
    // answer agrees with one of them. Anything else stays in review and is never used for matching.
    const sys=q.get('system')||'';if(!/^[A-Z]{2}-[A-Za-z]{2,12}$/.test(sys))return json({error:'system needed (for example FR-BDPM): only that source system is settled'},400);
-   const rows:any[]=await d.$queryRawUnsafe(`SELECT kind,source_system,source_term,pass_a,pass_b,pass_c FROM ${V} WHERE state<>'reviewed' AND state NOT LIKE '%extended form list%' AND source_system=$1`,sys);
+   const rows:any[]=await d.$queryRawUnsafe(`SELECT kind,source_system,source_term,pass_a,pass_b,pass_c FROM ${V} WHERE state<>'reviewed' AND state NOT LIKE '%extended form list%' AND state NOT LIKE '%extended route list%' AND source_system=$1`,sys);
    const P=(v:any)=>typeof v==='string'?JSON.parse(v):v;
    const out=rows.map(r=>{const a=P(r.pass_a),bb=P(r.pass_b),c=P(r.pass_c),key=KEY[r.kind];
     let pick:any=null,how='';
@@ -405,6 +407,48 @@ export async function GET(req:Request){
    // Two French administration conditions were mapped as prescription conditions while their near-identical siblings were not; set by review (6 Dec 2026).
    const nrows=await d.$executeRawUnsafe(`UPDATE ${V} SET std=jsonb_build_object('legal','not stated'), state='reviewed', updated_at=now() WHERE kind='legal' AND source_system='FR-BDPM' AND source_term IN ('L''administration doit être effectuée dans un établissement de santé','deux premières administrations en milieu hospitalier')`);
    return json({step,updated:nrows});
+  }
+  if(step==='routes2'){
+   // Extended standard route list (owner request 6 Dec 2026). Only terms whose agreed route is "other" are looked at again:
+   // route terms, and form terms that themselves name a route. Fable and Opus answer independently; changed only where both agree.
+   await d.$executeRawUnsafe(`ALTER TABLE ${V} ADD COLUMN IF NOT EXISTS route2_a text, ADD COLUMN IF NOT EXISTS route2_b text`);
+   const system=`You receive a JSON list of numbered terms from official medicines registers (Italian, French or English). Each term is either a route of administration, or a pharmaceutical dose form whose wording names a route (for example "cream for dental use"). Reply with ONLY a JSON array, one object per term, with the term's number as "n" and "route".\n"route" is exactly one entry of this closed list: ${JSON.stringify([...ROUTES.filter(r=>r!=='other'),...ROUTES_EXTRA,'other'])}.\nRules:\n- Choose the entry that names the same route as the term states. "cutaneous" is "topical"; "ocular" is "ophthalmic"; "auricular" is "otic".\n- For a dose-form term, answer the route its wording names, not a route you would expect for that kind of product.\n- If the term names two or more routes, or no entry names the same route, answer "other". Never pick an entry that is only similar.`;
+   const key=process.env.ANTHROPIC_API_KEY?.trim();
+   const totals={calls:0,input:0,output:0,failed:0,first_error:''};
+   const allowed=new Set([...ROUTES,...ROUTES_EXTRA]);
+   const WHERE=`kind IN ('route','form') AND state LIKE 'confirmed%' AND std->>'route'='other'`;
+   for(const [col,model] of [['route2_a','claude-fable-5-2'],['route2_b','claude-opus-5-5']] as const){
+    const rows:any[]=await d.$queryRawUnsafe(`SELECT kind,source_system,source_term FROM ${V} WHERE ${WHERE} AND ${col} IS NULL ORDER BY ${col==='route2_a'?'source_term':'md5(source_term)'}`);
+    const jobs:any[][]=[];for(let i=0;i<rows.length;i+=60)jobs.push(rows.slice(i,i+60));
+    let next=0;
+    const worker=async()=>{while(next<jobs.length&&Date.now()-started<200_000){const job=jobs[next++];
+     try{const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),100_000);let payload:any;
+      try{const response=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',cache:'no-store',signal:controller.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+key,'anthropic-version':'2023-06-01'},
+        body:JSON.stringify({model,max_tokens:5000,system,messages:[{role:'user',content:JSON.stringify(job.map((r,i)=>({n:i+1,term:r.source_term})))}]})});
+       payload=await response.json();if(!response.ok)throw Error('HTTP_'+response.status+' '+String(payload?.error?.type||''));}finally{clearTimeout(timer);}
+      const text=(payload.content||[]).filter((c:any)=>c.type==='text').map((c:any)=>c.text).join('');
+      let arr:any[]=[];try{arr=JSON.parse(text.slice(text.indexOf('['),text.lastIndexOf(']')+1));}catch{arr=[];}
+      const byN=new Map<number,any>();for(const o of Array.isArray(arr)?arr:[])if(o&&Number.isInteger(o.n))byN.set(o.n,o);
+      totals.calls++;totals.input+=payload.usage?.input_tokens||0;totals.output+=payload.usage?.output_tokens||0;
+      const out=job.map((r,i)=>{const v=String(byN.get(i+1)?.route||'').trim().toLowerCase();return {kind:r.kind,sys:r.source_system,term:r.source_term,v:allowed.has(v)?v:null};});
+      await d.$executeRawUnsafe(`UPDATE ${V} t SET ${col}=x.v FROM jsonb_to_recordset($1::jsonb) AS x(kind text,sys text,term text,v text) WHERE t.kind=x.kind AND t.source_system=x.sys AND t.source_term=x.term`,JSON.stringify(out));
+      await d.$executeRawUnsafe(`INSERT INTO ${U}(model,kind,pass,terms,input_tokens,output_tokens) VALUES($1,'route',$2,$3,$4,$5)`,model,col,job.length,payload.usage?.input_tokens||0,payload.usage?.output_tokens||0);
+     }catch(e:any){totals.failed++;if(!totals.first_error)totals.first_error=String(e?.message||e).slice(0,140);}
+    }};
+    await Promise.all(Array.from({length:6},worker));
+   }
+   const left:any[]=await d.$queryRawUnsafe(`SELECT count(*)::int AS n FROM ${V} WHERE ${WHERE} AND (route2_a IS NULL OR route2_b IS NULL)`);
+   let applied=0;
+   if(left[0].n===0)applied=await d.$executeRawUnsafe(`UPDATE ${V} SET std=jsonb_set(std,'{route}',to_jsonb(route2_a)), state=state||' ; extended route list, two models agreed', updated_at=now() WHERE ${WHERE} AND route2_a=route2_b AND route2_a<>'other'`);
+   const named=await d.$queryRawUnsafe(`SELECT kind, std->>'route' AS route, count(*)::int AS terms, (array_agg(source_term ORDER BY md5(source_term)))[1:2] AS examples FROM ${V} WHERE state LIKE '%extended route list%' GROUP BY 1,2 ORDER BY 1,3 DESC`);
+   const other=await d.$queryRawUnsafe(`SELECT kind, source_system, source_term, route2_a, route2_b FROM ${V} WHERE ${WHERE} ORDER BY 1,2,3 LIMIT 80`);
+   return json({step,ms:Date.now()-started,...totals,unanswered:left[0].n,applied,named,still_other:other});
+  }
+  if(step==='fix_forms'){
+   // Owner review of the French sample (6 Dec 2026): a solution licensed both to drink and to inject gets its own form name, so the French products of that kind can be compared with each other.
+   const nrows=await d.$executeRawUnsafe(`UPDATE ${V} SET std=jsonb_set(std,'{form}','"oral or injectable solution"'), state='reviewed', updated_at=now() WHERE kind='form' AND source_system='FR-BDPM' AND source_term IN ('solution buvable et injectable','solution injectable et buvable')`);
+   const check=await d.$queryRawUnsafe(`SELECT source_term, std->>'form' AS form, std->>'route' AS route, state FROM ${V} WHERE kind='form' AND source_system='FR-BDPM' AND source_term IN ('vernis à ongles médicamenteux(se)','suspension pour injection','dispersion pour perfusion','solution buvable et injectable','solution injectable et buvable')`);
+   return json({step,updated:nrows,check});
   }
   if(step==='owner_sample'){
    // A fixed random sample of confirmed Italian mappings for the owner to read.
