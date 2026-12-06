@@ -736,6 +736,24 @@ export async function GET(req:Request){
    });
    return json({step,build:b,ms:Date.now()-started,result:out});
   }
+  if(step==='drop_build'){
+   // Remove the tables of one build that is NOT in use (for example a finished repeat-build test). Needs the owner's approval each time.
+   // Safety: the id must be repeated in `confirm`; no view may mention the build; tables are dropped without CASCADE, so anything still depending on them stops the whole step.
+   const dry=q.get('dry')==='1';
+   if(!dry&&q.get('confirm')!==b)return json({error:'repeat the build id in confirm'},400);
+   const out=await run(async tx=>{
+    const used:{viewname:string}[]=await tx.$queryRawUnsafe(`SELECT viewname FROM pg_views WHERE schemaname='${S}' AND definition ~ ('_${b}'||'\\M')`);
+    const tables:{tablename:string;bytes:bigint}[]=await tx.$queryRawUnsafe(`SELECT tablename, pg_total_relation_size(format('%I.%I',schemaname,tablename)::regclass) AS bytes FROM pg_tables WHERE schemaname='${S}' AND tablename ~ ('_${b}'||'$') ORDER BY tablename`);
+    const total=tables.reduce((a,t)=>a+Number(t.bytes),0);
+    if(used.length)return {dropped:false,reason:'this build is in use by views',views:used.map(v=>v.viewname),tables:tables.map(t=>t.tablename),bytes:total};
+    if(dry)return {dropped:false,dry_run:true,tables:tables.map(t=>({table:t.tablename,bytes:Number(t.bytes)})),bytes:total};
+    for(const t of tables)await tx.$executeRawUnsafe(`DROP TABLE ${S}."${t.tablename}"`);
+    await tx.$executeRawUnsafe(`UPDATE ${S}.build_log SET status='tables dropped' WHERE build_id='${b}'`);
+    const left:{n:bigint}[]=await tx.$queryRawUnsafe(`SELECT count(*) AS n FROM pg_tables WHERE schemaname='${S}' AND tablename ~ ('_${b}'||'$')`);
+    return {dropped:true,tables_dropped:tables.length,bytes_freed:total,tables_left:Number(left[0].n)};
+   });
+   return json({step,build:b,ms:Date.now()-started,result:out});
+  }
   if(step==='compare'){
    // Repeat-build test: every row of this build must be identical to the same table of another build made from the same sources.
    const other=q.get('other')||'';const which=q.get('only')||'presentation';
