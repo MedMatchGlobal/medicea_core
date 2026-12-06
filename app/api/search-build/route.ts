@@ -747,6 +747,15 @@ export async function GET(req:Request){
        (SELECT count(*) FROM (SELECT h FROM a EXCEPT SELECT h FROM b) x)::int AS only_in_this_build, (SELECT count(*) FROM (SELECT h FROM b EXCEPT SELECT h FROM a) x)::int AS only_in_other_build`);});
    return json({step,table:which,build:b,other,ms:Date.now()-started,result:out});
   }
+  if(step==='set_status'){
+   // Marks countries `ready` or `in preparation` for the website. Done only on the owner's say-so, after the sample review and the repeat-build test.
+   const list=(q.get('countries')||'').split(',').filter(c=>/^[A-Z]{2}$/.test(c)),to=q.get('to')||'';
+   if(!list.length||!['ready','in preparation'].includes(to))return json({error:'countries (ISO codes) and to (ready | in preparation) needed'},400);
+   const d=await db();
+   await d.$executeRawUnsafe(`UPDATE ${S}.country_source SET status=$1 WHERE country=ANY($2::text[])`,to,list);
+   const rows=await d.$queryRawUnsafe(`SELECT country, status FROM ${S}.country_source ORDER BY 1`);
+   return json({step,rows});
+  }
   if(step==='write_refused'){
    // Test 2b: deliberately try to write to a catalogue table. The statement changes no rows even if it were allowed.
    try{await run(tx=>tx.$executeRawUnsafe(`UPDATE ${C}.product SET name=name WHERE false`));return json({step,refused:false,detail:'THE DATABASE ACCEPTED A WRITE STATEMENT ON THE CATALOGUE'},500);}
