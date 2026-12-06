@@ -28,6 +28,16 @@ export async function reconcileStripeCustomer(customer:string){
    if(source.livemode!==false||source.customer!==customer||source.metadata?.member_id!==member)throw Error('Purchase ownership mismatch');
    await tx.$executeRaw`UPDATE medicea_billing.entitlement SET active=${active},valid_until=${until} WHERE provider='stripe' AND external_id=${row.external_id} AND member_id=${member}::uuid AND customer_id=${customer}`;updated++;
   }
+  // Search bundles: a refunded or lost-dispute purchase no longer counts towards the balance.
+  const bundles=await tx.$queryRaw<Array<{external_id:string}>>`SELECT external_id FROM medicea_billing.search_bundle WHERE provider='stripe' AND customer_id=${customer} AND member_id=${member}::uuid ORDER BY purchased_at DESC LIMIT 101`;
+  if(bundles.length>100)throw Error('Reconciliation requires pagination');
+  for(const row of bundles){
+   if(!/^cs_test_[a-zA-Z0-9]+$/.test(row.external_id))throw Error('Unknown bundle purchase');
+   const source=await stripeRequest('/checkout/sessions/'+row.external_id);
+   if(source.livemode!==false||source.mode!=='payment'||source.client_reference_id!==member||source.customer!==customer||source.metadata?.member_id!==member)throw Error('Bundle ownership mismatch');
+   const active=source.status==='complete'&&source.payment_status==='paid'&&await purchaseSettled(source,'checkout');
+   await tx.$executeRaw`UPDATE medicea_billing.search_bundle SET active=${active} WHERE provider='stripe' AND external_id=${row.external_id} AND member_id=${member}::uuid AND customer_id=${customer}`;updated++;
+  }
   return updated;
  },{timeout:60000});
 }

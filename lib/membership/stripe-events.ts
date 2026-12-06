@@ -1,6 +1,6 @@
 import {queueStripeConfirmation} from './confirmations';
 import {billingDb} from '@/lib/membership/store';
-import {stripeRequest,subscriptionAccess,passAccess} from '@/lib/membership/stripe';
+import {stripeRequest,subscriptionAccess,passAccess,bundlePurchase} from '@/lib/membership/stripe';
 import {completeReservation,reservedPassAccess} from '@/lib/membership/future-access';
 import {purchaseSettled} from '@/lib/membership/settlement';
 import {reconcileStripeCustomer} from '@/lib/membership/stripe-reconcile';
@@ -37,6 +37,30 @@ async function processStripeEventCore(event:any){
     if(owners.length!==1)throw Error('Customer mismatch');
     await tx.$executeRaw`INSERT INTO medicea_billing.entitlement(provider,external_id,member_id,active,valid_until,customer_id) VALUES('stripe',${invoice.id},${member}::uuid,${access.active},${access.until},${invoice.customer}) ON CONFLICT(provider,external_id) DO NOTHING`;
    },{timeout:30000});return Response.json({received:true});
+  }catch{return new Response(null,{status:503});}
+ }
+ // Search bundles: a paid checkout adds the bundle's searches to the member's balance, once (replays change nothing).
+ if(event.type==='checkout.session.completed'&&object?.mode==='payment'&&object?.metadata?.purchase_kind==='search-bundle-v1') {
+  const sessionId=object.id;
+  if(typeof sessionId!=='string'||!/^cs_test_[a-zA-Z0-9]+$/.test(sessionId))return new Response(null,{status:400});
+  try {
+   await billingDb().$transaction(async tx=>{
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${sessionId}::text,1))::text AS result`;
+    let session=await stripeRequest('/checkout/sessions/'+sessionId);
+    if(typeof session.customer!=='string')throw Error('Invalid customer');
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${session.customer}::text,2))::text AS result`;
+    session=await stripeRequest('/checkout/sessions/'+sessionId);
+    const items=await stripeRequest('/checkout/sessions/'+sessionId+'/line_items',undefined,undefined,15000,undefined,new URLSearchParams({'expand[0]':'data.price.product'}));
+    const purchase=bundlePurchase(session,items,event.created);
+    const active=await purchaseSettled(session,'checkout');
+    const member=session.metadata?.member_id;
+    if(typeof member!=='string'||!/^[0-9a-f-]{36}$/i.test(member)||session.client_reference_id!==member||typeof session.customer!=='string')throw new Error('Invalid bundle binding');
+    const owners=await tx.$queryRaw<Array<{member_id:string}>>`SELECT member_id::text FROM medicea_billing.stripe_customer WHERE member_id=${member}::uuid AND customer_id=${session.customer}`;
+    if(owners.length!==1)throw new Error('Customer mismatch');
+    await tx.$executeRaw`INSERT INTO medicea_billing.search_bundle(provider,external_id,member_id,customer_id,plan,searches,currency,amount_minor,purchased_at,active) VALUES('stripe',${sessionId},${member}::uuid,${session.customer},${purchase.bundle},${purchase.searches},${purchase.currency},${purchase.amountMinor},${purchase.purchasedAt},${active}) ON CONFLICT(provider,external_id) DO NOTHING`;
+    await tx.$executeRaw`DELETE FROM medicea_billing.checkout WHERE member_id=${member}::uuid AND session_id=${sessionId}`;
+   },{timeout:45000});
+   return Response.json({received:true});
   }catch{return new Response(null,{status:503});}
  }
  if(event.type==='checkout.session.completed'&&object?.mode==='payment') {

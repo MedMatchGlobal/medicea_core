@@ -23,7 +23,7 @@ export async function finish(user: string, requestId: string, success: boolean) 
   await billingDb().$queryRaw`SELECT medicea_billing.finish_search(${user}::uuid, ${requestId}::uuid, ${success}::boolean)::text AS result`;
 }
 export async function membershipStatus(user: string, email?:string, module:AccessModule='medicine') {
-  const rows = await billingDb().$queryRaw<Array<{result: {used:number; reserved:number; freeReserved:number; trialReserved:number; limit:number; premium:boolean; paidAccess:boolean; complimentary:boolean; portalAccess:boolean; moduleGranted:boolean; moduleRemaining:number|null; moduleAccess:Array<{module:AccessModule;monthlyLimit:number|null;expiresAt:string|null;used:number;remaining:number|null}>; resetsAt:string; trialAvailable:boolean; trialEndsAt:string|null; trialUsed:number; trialLimit:number}}>>`
+  const rows = await billingDb().$queryRaw<Array<{result: {used:number; reserved:number; freeReserved:number; trialReserved:number; limit:number; premium:boolean; paidAccess:boolean; complimentary:boolean; portalAccess:boolean; moduleGranted:boolean; moduleRemaining:number|null; moduleAccess:Array<{module:AccessModule;monthlyLimit:number|null;expiresAt:string|null;used:number;remaining:number|null}>; resetsAt:string; trialAvailable:boolean; trialEndsAt:string|null; trialUsed:number; trialLimit:number; bundleRemaining:number; bundleExpiresAt:string|null}}>>`
     SELECT medicea_billing.member_status(${user}::uuid, ${email||null}::text, ${module}::text) AS result`;
   return rows[0].result;
 }

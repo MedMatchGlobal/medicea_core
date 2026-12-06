@@ -70,3 +70,24 @@ export function membershipOrigin() {
 export function sameOrigin(req: Request) {
   return req.headers.get('origin') === membershipOrigin();
 }
+// Search bundles (owner decision, 6 December 2026): bought once, no subscription. One balance per account;
+// every purchase moves the expiry of the whole balance to 12 months after that purchase (billing database).
+// Prices in minor units, VAT included (owner's pricing model of 6 Dec 2026, 18:07).
+export const SEARCH_BUNDLES = {
+  bundle10: {searches:10},
+  bundle50: {searches:50},
+  bundle100: {searches:100},
+} as const;
+export type SearchBundle = keyof typeof SEARCH_BUNDLES;
+export const BUNDLE_AMOUNTS: Record<BillingCurrency, Record<SearchBundle, number>> = {
+  GBP: {bundle10:250, bundle50:1125, bundle100:2000},
+  USD: {bundle10:369, bundle50:1639, bundle100:2899},
+  EUR: {bundle10:329, bundle50:1449, bundle100:2579},
+};
+export const BUNDLE_VALID_MONTHS = 12;
+export function isSearchBundle(value:unknown):value is SearchBundle {
+  return typeof value==='string'&&Object.prototype.hasOwnProperty.call(SEARCH_BUNDLES,value);
+}
+export function bundleAmount(bundle: SearchBundle, currency: BillingCurrency = 'GBP') {
+  return BUNDLE_AMOUNTS[currency][bundle];
+}

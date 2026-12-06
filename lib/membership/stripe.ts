@@ -1,5 +1,5 @@
 import {createHmac,timingSafeEqual} from 'node:crypto';
-import {stripeTestKey,stripeTaxPreviewEnabled,stripeProductTaxCode,PERSONAL_PLANS,isPersonalPlan,planAmount,isBillingCurrency,BILLING_CURRENCIES,type BillingCurrency,type PersonalPlan} from './config';
+import {stripeTestKey,stripeTaxPreviewEnabled,stripeProductTaxCode,PERSONAL_PLANS,isPersonalPlan,planAmount,isBillingCurrency,BILLING_CURRENCIES,SEARCH_BUNDLES,isSearchBundle,bundleAmount,type BillingCurrency,type PersonalPlan,type SearchBundle} from './config';
 function safeStripeMessage(value:unknown){
  return typeof value==='string'?value.slice(0,600).replace(/\b(?:sk|rk|pk)_(?:test|live)_[A-Za-z0-9_]+/g,'[key]').replace(/\b(?:cus|sub|price|prod|bpc|cs|seti|pm)_[A-Za-z0-9_]+/g,'[id]').replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,'[email]').replace(/https?:\/\/[^\s"']+/g,'[url]'):'';
 }
@@ -71,4 +71,40 @@ export function subscriptionAccess(subscription:any,now=Date.now()) {
  if(subscription.livemode!==false||!item||!Number.isSafeInteger(seconds))throw new Error('Unexpected test subscription');
  const until=new Date(seconds*1000);
  return {active:subscription.status==='active'&&until.getTime()>now,until};
+}
+// Search bundles: one Stripe test price per bundle and currency, found by its lookup key
+// (medicea_bundle10_gbp, medicea_bundle50_eur, ...). A later price change creates a new price and moves the key to it,
+// so the code never holds price ids. The product carries metadata medicea_bundle=<bundle>.
+export const bundleLookupKey=(bundle:SearchBundle,currency:BillingCurrency)=>`medicea_${bundle}_${currency.toLowerCase()}`;
+export async function bundlePrice(bundle:SearchBundle,currency:BillingCurrency='GBP',expandProduct=false) {
+ const query=new URLSearchParams({'lookup_keys[0]':bundleLookupKey(bundle,currency),active:'true',limit:'2'});
+ if(expandProduct)query.set('expand[0]','data.product');
+ const list=await stripeRequest('/prices',undefined,undefined,15000,undefined,query);
+ if(!Array.isArray(list.data)||list.data.length!==1)throw new Error('Test bundle price missing');
+ return list.data[0];
+}
+export function bundlePriceMatches(bundle:SearchBundle,price:any,currency:BillingCurrency='GBP') {
+ return price.livemode===false&&price.active===true&&price.currency===currency.toLowerCase()&&price.unit_amount===bundleAmount(bundle,currency)&&price.recurring==null&&price.lookup_key===bundleLookupKey(bundle,currency);
+}
+export async function validateBundlePrice(bundle:SearchBundle,currency:BillingCurrency='GBP',requireTax=stripeTaxPreviewEnabled()) {
+ const price=await bundlePrice(bundle,currency,true);
+ if(!bundlePriceMatches(bundle,price,currency))throw new Error('Test price does not match the search bundle');
+ if(price.product?.metadata?.medicea_bundle!==bundle||price.product?.livemode!==false||price.product?.active!==true)throw new Error('Test bundle product mismatch');
+ if(requireTax){
+  const code=price.product?.tax_code;
+  if(price.tax_behavior!=='inclusive'||(typeof code==='string'?code:code?.id)!==stripeProductTaxCode())throw Error('Inclusive product tax configuration unavailable');
+ }
+ return price.id as string;
+}
+// A completed bundle checkout: exactly one line, quantity one, of a test price whose product is this bundle, paid.
+// Checked against the product, not the current price, so a checkout started before a price change still counts.
+// items must be fetched with expand[]=data.price.product.
+export function bundlePurchase(session:any,items:any,eventTime:number,now=Date.now()) {
+ const bundle=session.metadata?.plan;
+ if(!isSearchBundle(bundle))throw new Error('Invalid bundle');
+ const currency=session.metadata?.currency;
+ if(!isBillingCurrency(currency))throw new Error('Invalid bundle currency');
+ const lines=items.data,price=Array.isArray(lines)?lines[0]?.price:undefined;
+ if(session.livemode!==false||session.mode!=='payment'||session.status!=='complete'||session.payment_status!=='paid'||!Number.isSafeInteger(eventTime)||eventTime>Math.floor(now/1000)+300||!Array.isArray(lines)||lines.length!==1||items.has_more||lines[0].quantity!==1||price?.livemode!==false||price?.currency!==currency.toLowerCase()||price?.recurring!=null||price?.product?.metadata?.medicea_bundle!==bundle||session.currency!==currency.toLowerCase()||!Number.isSafeInteger(session.amount_total)||session.amount_total<=0)throw new Error('Unexpected bundle checkout');
+ return {bundle,currency,searches:SEARCH_BUNDLES[bundle].searches,amountMinor:Number(session.amount_total),purchasedAt:new Date(eventTime*1000)};
 }
