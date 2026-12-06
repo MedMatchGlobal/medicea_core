@@ -1,7 +1,7 @@
 'use client';
 import {useEffect,useMemo,useState} from 'react';
 import MedicineNextSteps from './MedicineNextSteps';
-import {atlasCopy} from '../i18n/atlas';
+import {atlasCopy,atlasPhrase} from '../i18n/atlas';
 import {originChoiceCopy} from '../i18n/origin-choice';
 
 type Row=Record<string,any>;
@@ -74,7 +74,7 @@ export default function AtlasSearch({mode,origin,target,name,dosage,lang,attribu
   post('/api/atlas/equivalents',{variantId:group.row.variant_id,destination:mode==='international'?target:undefined})
    .then(d=>{setMatches(d.rows||[]);setMoreMatches(!!d.truncated);}).catch(()=>setError(copy.unavailable));
  }
- const reason=(row:Row)=>copy.notComparable.replace('{reason}',stated(row.not_comparable_reason)?String(row.not_comparable_reason):'not stated');
+ const reason=(row:Row)=>copy.notComparable.replace('{reason}',atlasPhrase(stated(row.not_comparable_reason)?String(row.not_comparable_reason):'not stated',lang));
  return <section className="atlas-results" aria-live="polite">
   <p className="atlas-note">{copy.fromAtlas}</p>
   {error&&<p role="alert"><strong>{error}</strong></p>}
@@ -105,7 +105,7 @@ export default function AtlasSearch({mode,origin,target,name,dosage,lang,attribu
     {matches?.map(row=>{const label=`${row.brand_name} — ${(row.ingredients||[]).map((i:Row)=>ingredientLine(i,copy)).join(' + ')}`;return <article className="medicine-result-card" key={row.variant_id}>
      <p className="atlas-badges"><span className={`atlas-badge ${row.match==='full'?'atlas-full':'atlas-partial'}`}>{row.match==='full'?copy.fullMatch:copy.partialMatch}</span></p>
      <Product row={row} copy={copy}/>
-     {Array.isArray(row.differences)&&row.differences.length>0&&<details><summary>{copy.differences}</summary><ul>{row.differences.map((d:string,index:number)=><li key={index}>{d}</li>)}</ul></details>}
+     {Array.isArray(row.differences)&&row.differences.length>0&&<details><summary>{copy.differences}</summary><ul>{row.differences.map((d:string,index:number)=><li key={index}>{atlasPhrase(String(d),lang)}</li>)}</ul></details>}
      {Array.isArray(row.packs)&&row.packs.length>0&&<details><summary>{copy.packs.replace('{count}',String(row.packs.length))}</summary><ul>{row.packs.map((p:Row,index:number)=><li key={index}>{p.description}</li>)}</ul></details>}
      <Links row={row} copy={copy}/>
      <div className="leaflet-actions"><button type="button" className="pill pill--blue" aria-expanded={open===row.variant_id} onClick={()=>setOpen(open===row.variant_id?null:row.variant_id)}>{open===row.variant_id?copy.hide:copy.ask}</button></div>
