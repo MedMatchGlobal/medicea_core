@@ -62,6 +62,12 @@ export default function AtlasSearch({mode,origin,target,name,dosage,lang,attribu
  const [chosen,setChosen]=useState<{row:Row;companies:string[]}|null>(null);
  const [matches,setMatches]=useState<Row[]|null>(null);const [moreMatches,setMoreMatches]=useState(false);
  const [error,setError]=useState('');const [open,setOpen]=useState<string|null>(null);
+ // The destination's official language, from the Atlas (v1_countries.pharmacist_languages), preselected in the
+ // pharmacist conversation when the country has exactly one. Several official languages: nothing is preselected.
+ const [officialLanguage,setOfficialLanguage]=useState<Record<string,string>>({});
+ useEffect(()=>{let live=true;fetch('/api/atlas/countries').then(r=>r.ok?r.json():null).then(d=>{if(!live||!Array.isArray(d?.countries))return;
+  setOfficialLanguage(Object.fromEntries(d.countries.filter((c:any)=>Array.isArray(c.pharmacist_languages)&&c.pharmacist_languages.length===1).map((c:any)=>[c.country,String(c.pharmacist_languages[0])])));}).catch(()=>{});
+  return()=>{live=false;};},[]);
  useEffect(()=>{let live=true;setVariants(null);setChosen(null);setMatches(null);setError('');
   post('/api/atlas/variants',{country:origin,name}).then(d=>{if(!live)return;setVariants(d.rows||[]);setTruncated(!!d.truncated);}).catch(()=>{if(live)setError(copy.unavailable);});
   return()=>{live=false;};
@@ -108,8 +114,8 @@ export default function AtlasSearch({mode,origin,target,name,dosage,lang,attribu
      {Array.isArray(row.differences)&&row.differences.length>0&&<details><summary>{copy.differences}</summary><ul>{row.differences.map((d:string,index:number)=><li key={index}>{atlasPhrase(String(d),lang)}</li>)}</ul></details>}
      {Array.isArray(row.packs)&&row.packs.length>0&&<details><summary>{copy.packs.replace('{count}',String(row.packs.length))}</summary><ul>{row.packs.map((p:Row,index:number)=><li key={index}>{p.description}</li>)}</ul></details>}
      <Links row={row} copy={copy}/>
-     <div className="leaflet-actions"><button type="button" className="pill pill--blue" aria-expanded={open===row.variant_id} onClick={()=>setOpen(open===row.variant_id?null:row.variant_id)}>{open===row.variant_id?copy.hide:copy.ask}</button></div>
-     {open===row.variant_id&&<MedicineNextSteps key={row.variant_id} medicine={label} lang={lang} country={destination} dosage="" onFind={service=>onFind(destination,String(row.brand_name),service)}/>}
+     <div className="leaflet-actions"><button type="button" className="pill pill--blue" aria-expanded={open===row.variant_id} onClick={()=>setOpen(open===row.variant_id?null:row.variant_id)}>{copy.ask} <span aria-hidden="true">{open===row.variant_id?'▴':'▾'}</span></button></div>
+     {open===row.variant_id&&<MedicineNextSteps key={row.variant_id} medicine={label} lang={lang} country={destination} defaultLanguage={officialLanguage[String(row.country)]} dosage="" onFind={service=>onFind(destination,String(row.brand_name),service)}/>}
     </article>;})}
     {matches&&matches[0]&&<Source row={matches[0]} copy={copy}/>}
    </>}

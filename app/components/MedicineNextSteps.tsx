@@ -7,15 +7,16 @@ function LanguageOptions() {
   return <>{conversationLanguages.map(language=><option key={language.code} value={language.code}>{language.name}</option>)}</>;
 }
 
-export default function MedicineNextSteps({medicine,country,dosage,onFind,lang='en'}: {
-  medicine:string;country:string;dosage:string;onFind:(service:'pharmacy'|'gp')=>void;lang?:string;
+export default function MedicineNextSteps({medicine,country,dosage,onFind,lang='en',defaultLanguage}: {
+  medicine:string;country:string;dosage:string;onFind:(service:'pharmacy'|'gp')=>void;lang?:string;defaultLanguage?:string;
 }) {
   // The patient's side is written in the app language; the professional's side in the conversation language.
   const copy=conversationCopy(lang);
   const [recipient,setRecipient]=useState('pharmacist');
   const [text,setText]=useState(copy.defaultMessage.replace('{medicine}',medicine+(dosage?(lang==='en'?` (my entered dosage: ${dosage})`:` (${dosage})`):'')));
   const [patientLanguage,setPatientLanguage]=useState(conversationLanguageName(lang)?lang:'en');
-  const [language,setLanguage]=useState('');
+  // Preselected only when the caller knows the country's single official language; the person can still change it.
+  const [language,setLanguage]=useState(defaultLanguage&&conversationLanguageName(defaultLanguage)?defaultLanguage:'');
   const [translated,setTranslated]=useState('');
   const [reply,setReply]=useState('');
   const [translatedReply,setTranslatedReply]=useState('');

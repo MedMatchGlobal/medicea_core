@@ -244,3 +244,8 @@ body{background:var(--riviera-paper);color:var(--riviera-ink);font-family:Inter,
 .atlas-results .atlas-links small{flex-basis:100%;color:#5b6b70}
 .atlas-results .atlas-links a{text-decoration:none}
 .atlas-results details{margin:6px 0}
+
+/* Secondary buttons were too faint (owner, 6 Dec 2026): darker border and text, readable size. */
+.medicea-shell :is(.atlas-links,.medicine-next-actions,.medicine-next-steps) .clear-search{border:1.5px solid #6d7a7e!important;color:var(--riviera-ink)!important;font-size:14px;font-weight:600;background:#fffdf9!important}
+.medicea-shell :is(.atlas-links,.medicine-next-actions,.medicine-next-steps) .clear-search:not(:disabled):hover{background:#eee7dc!important}
+.medicea-shell .medicine-next-steps .clear-search:disabled{border-style:dashed!important}
