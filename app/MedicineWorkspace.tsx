@@ -571,6 +571,8 @@ function Home({ petMode = false, originVariantSelectionEnabled=false }: { petMod
   // medicéa Atlas (hybrid model): countries the Atlas answers for are read from it; every other country uses the web search.
   const [atlas,setAtlas]=useState<{names:string[];attribution:Record<string,string>}>({names:[],attribution:{}});
   const [atlasQuery,setAtlasQuery]=useState<{mode:'international'|'generic'|'leaflet';origin:string;target:string;name:string;dosage:string;key:number}|null>(null);
+  // Warm the two Atlas search functions as soon as the page opens, so the first search does not wait for them to start.
+  useEffect(()=>{for(const path of ['/api/atlas/variants','/api/atlas/equivalents'])fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({warm:true})}).catch(()=>{});},[]);
   useEffect(()=>{let live=true;fetch('/api/atlas/countries').then(r=>r.ok?r.json():null).then(d=>{if(!live||!Array.isArray(d?.countries))return;const on=d.countries.filter((c:any)=>c.enabled);setAtlas({names:on.map((c:any)=>String(c.name)),attribution:Object.fromEntries(on.map((c:any)=>[String(c.name),String(c.attribution_text||'')]))});}).catch(()=>{});return()=>{live=false;};},[]);
   const DATABASE_COUNTRIES=atlas.names;
   // Whether someone is signed in: decides the header label (Log in / Account). null until known.

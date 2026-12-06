@@ -53,3 +53,38 @@ export async function atlasEquivalents(variantId:string,destination:string):Prom
 export async function atlasGenerics(variantId:string):Promise<any[]>{
  return plain(await (await db()).$queryRawUnsafe('SELECT * FROM medicea_search.v1_generics($1,$2::text[],false)',variantId,CATEGORIES));
 }
+
+// Closest products when the register lists no exact equivalent (owner's near-match design of 4 Dec 2026, applied to
+// the Atlas on 6 Dec). Read from the destination register only, never inferred, never offered as equivalents:
+//  - "same": the same active ingredients, differing in strength, form or route;
+//  - "except": one active ingredient more or fewer (only for products of two or more ingredients).
+// Each product carries the plain differences, compared field by field as the registers state them.
+const LEGAL_ORDER:Record<string,number>={'over-the-counter':0,'pharmacy-only':1,'prescription-only':2};
+const ingredientNames=(row:any)=>[...new Set<string>((row?.ingredients||[]).map((i:any)=>String(i.name||'')).filter((n:string)=>n&&n!=='not stated'))];
+const strengthOf=(i:any)=>i?[i.amount,i.unit,i.per_amount&&i.per_amount!=='none'?'/'+i.per_amount:'',i.per_unit&&i.per_unit!=='none'?i.per_unit:''].filter(v=>v!==null&&v!==undefined&&v!=='').join(' ').trim():'';
+export async function atlasNearMatches(product:any,destination:string,limit=30):Promise<any[]>{
+ if(product?.comparable!==true)return [];
+ const names=ingredientNames(product);if(!names.length||names.length>4)return [];
+ const lists=await Promise.all(names.map(n=>atlasVariants(destination,n).catch(()=>[])));
+ const origin=new Set(names),seen=new Set<string>(),out:any[]=[];
+ for(const row of lists.flat()){
+  if(!row||seen.has(row.variant_id)||row.variant_id===product.variant_id||row.comparable!==true||row.homeopathic==='yes')continue;
+  seen.add(row.variant_id);
+  const set=new Set(ingredientNames(row));
+  const missing=names.filter(n=>!set.has(n)),extra=[...set].filter(n=>!origin.has(n));
+  const kind=!missing.length&&!extra.length?'same':names.length>=2&&missing.length+extra.length===1&&set.size>=1?'except':null;
+  if(!kind)continue;
+  const differences:any[]=[];
+  for(const n of names){if(!set.has(n))continue;
+   const a=strengthOf(product.ingredients.find((i:any)=>i.name===n)),b=strengthOf(row.ingredients.find((i:any)=>i.name===n));
+   if(a!==b)differences.push({type:'strength',name:n,yours:a||'not stated',thisOne:b||'not stated'});}
+  for(const n of missing)differences.push({type:'missing',name:n});
+  for(const n of extra)differences.push({type:'extra',name:n,thisOne:strengthOf(row.ingredients.find((i:any)=>i.name===n))});
+  if(String(row.form)!==String(product.form))differences.push({type:'form',yours:product.form,thisOne:row.form});
+  if(row.route!=='not stated'&&product.route!=='not stated'&&String(row.route)!==String(product.route))differences.push({type:'route',yours:product.route,thisOne:row.route});
+  if(!differences.length)continue;   // identical by every stated field: v1_equivalents decides those, not this list
+  out.push({...row,near:kind,near_differences:differences});
+ }
+ out.sort((x,y)=>(x.near===y.near?0:x.near==='same'?-1:1)||((LEGAL_ORDER[x.legal_status]??3)-(LEGAL_ORDER[y.legal_status]??3))||(x.near_differences.length-y.near_differences.length)||String(x.brand_name).localeCompare(String(y.brand_name)));
+ return out.slice(0,limit);
+}

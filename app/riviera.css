@@ -249,3 +249,18 @@ body{background:var(--riviera-paper);color:var(--riviera-ink);font-family:Inter,
 .medicea-shell :is(.atlas-links,.medicine-next-actions,.medicine-next-steps) .clear-search{border:1.5px solid #6d7a7e!important;color:var(--riviera-ink)!important;font-size:14px;font-weight:600;background:#fffdf9!important}
 .medicea-shell :is(.atlas-links,.medicine-next-actions,.medicine-next-steps) .clear-search:not(:disabled):hover{background:#eee7dc!important}
 .medicea-shell .medicine-next-steps .clear-search:disabled{border-style:dashed!important}
+
+/* Atlas results, owner feedback 6 Dec 2026: legal status colours (green over the counter, amber pharmacy-only,
+   red prescription-only, grey when not stated or varying by pack); clearer headings and the "no exact product" notice. */
+.atlas-results .atlas-legal-overthecounter{background:#d8efe4;color:#0f4f3a}
+.atlas-results .atlas-legal-pharmacyonly{background:#fbe7c2;color:#6b4300}
+.atlas-results .atlas-legal-prescriptiononly{background:#f7d9d4;color:#7a1d12}
+.atlas-results .atlas-legal-variesbypack,.atlas-results .atlas-legal-notstated{background:#e8e4dc;color:#3f3a33}
+.atlas-results .atlas-section-title,.atlas-results .atlas-near-title{font-size:1.35rem;font-weight:700;margin:26px 0 8px;padding-bottom:6px;border-bottom:2px solid var(--riviera-ink)}
+.atlas-results .atlas-notice{border:2px solid #b54a2f;background:#fdf1ec;border-radius:14px;padding:14px 18px;margin:10px 0 18px}
+.atlas-results .atlas-notice p{margin:4px 0}
+.atlas-results .atlas-near{border:2px solid #d9a441;background:#fffaf0}
+.atlas-results .atlas-not-exact{background:#b54a2f;color:#fff;font-weight:700}
+.atlas-results .atlas-differs{background:#fff3d6;border-radius:10px;padding:8px 12px;margin:8px 0}
+.atlas-results .atlas-differs ul{margin:4px 0 0 18px}
+.atlas-results .atlas-controlled{color:#7a1d12;font-weight:600}

@@ -3,11 +3,24 @@ import {useEffect,useMemo,useState} from 'react';
 import MedicineNextSteps from './MedicineNextSteps';
 import {atlasCopy,atlasPhrase,atlasForm,atlasRoute} from '../i18n/atlas';
 import {originChoiceCopy} from '../i18n/origin-choice';
+import {nearMatchCopy} from '../i18n/near-match';
 
 type Row=Record<string,any>;
 const stated=(v:unknown)=>v!==null&&v!==undefined&&v!=='not stated'&&v!=='none'&&v!=='unknown'&&v!=='';
 const httpsUrl=(v:unknown)=>{try{const u=new URL(String(v));return u.protocol==='https:'?u.href:null;}catch{return null;}};
 // One line per ingredient, exactly as the register states it. Nothing is filled in.
+// Controlled medicines: the same fixed name list the web-search near-matches use (owner's design of 4 Dec 2026).
+const CONTROLLED=/codein|morphin|oxycod|tramadol|fentanyl|methadon|buprenorph|hydrocod|dihydrocodein|tapentadol|diazepam|lorazepam|alprazolam|zolpidem|zopiclon|methylphenidat|amfetamin|amphetamin|dexamfetamin|pregabalin|gabapentin/;
+const atlasCode=(country:string)=>{const names:Record<string,string>={'united kingdom':'GB',italy:'IT',france:'FR'};const t=String(country||'').trim();return /^[A-Za-z]{2}$/.test(t)?t.toUpperCase():names[t.toLowerCase()]||t;};
+// One plain line per difference: values exactly as the two registers state them.
+function nearLine(d:Row,near:Record<string,string>,lang:string):string{
+ if(d.type==='strength')return `${d.name}: ${d.yours} (${near.yours}) → ${d.thisOne} (${near.thisOne})`;
+ if(d.type==='missing')return `${d.name}: ${near.notIn}`;
+ if(d.type==='extra')return `${d.name}${d.thisOne?' '+d.thisOne:''}: ${near.extraIn}`;
+ if(d.type==='form')return `${atlasForm(String(d.yours),lang)} (${near.yours}) → ${atlasForm(String(d.thisOne),lang)} (${near.thisOne})`;
+ if(d.type==='route')return `${atlasRoute(String(d.yours),lang)} (${near.yours}) → ${atlasRoute(String(d.thisOne),lang)} (${near.thisOne})`;
+ return '';
+}
 export function ingredientLine(i:Row,copy:{amountNotStated:string;per:string}):string{
  const name=String(i.name&&i.name!=='not stated'?i.name:i.source_name||'');
  const salt=stated(i.salt)?` (${i.salt})`:'';
@@ -56,11 +69,11 @@ export default function AtlasSearch({mode,origin,target,name,dosage,lang,attribu
  mode:'international'|'generic'|'leaflet';origin:string;target:string;name:string;dosage:string;lang:string;
  attribution:Record<string,string>;onFind:(country:string,medicine:string,service:'pharmacy'|'gp')=>void;
 }){
- const copy=atlasCopy(lang),choice=originChoiceCopy(lang);
+ const copy=atlasCopy(lang),choice=originChoiceCopy(lang),nearCopy=nearMatchCopy(lang);
  const destination=mode==='international'?target:origin;
  const [variants,setVariants]=useState<Row[]|null>(null);const [truncated,setTruncated]=useState(false);
  const [chosen,setChosen]=useState<{row:Row;companies:string[]}|null>(null);
- const [matches,setMatches]=useState<Row[]|null>(null);const [moreMatches,setMoreMatches]=useState(false);
+ const [matches,setMatches]=useState<Row[]|null>(null);const [moreMatches,setMoreMatches]=useState(false);const [near,setNear]=useState<Row[]>([]);
  const [error,setError]=useState('');const [open,setOpen]=useState<string|null>(null);
  // The destination's official language, from the Atlas (v1_countries.pharmacist_languages), preselected in the
  // pharmacist conversation when the country has exactly one. Several official languages: nothing is preselected.
@@ -75,10 +88,10 @@ export default function AtlasSearch({mode,origin,target,name,dosage,lang,attribu
  },[origin,name]);
  const groups=useMemo(()=>variants?narrowByDosage(groupVariants(variants),dosage):[],[variants,dosage]);
  function choose(group:{row:Row;companies:string[]}){
-  setChosen(group);setMatches(null);setError('');setOpen(null);
+  setChosen(group);setMatches(null);setNear([]);setError('');setOpen(null);
   if(mode==='leaflet'||group.row.comparable!==true){setMatches([]);return;}
   post('/api/atlas/equivalents',{variantId:group.row.variant_id,destination:mode==='international'?target:undefined})
-   .then(d=>{setMatches(d.rows||[]);setMoreMatches(!!d.truncated);}).catch(()=>setError(copy.unavailable));
+   .then(d=>{setMatches(d.rows||[]);setNear(Array.isArray(d.near)?d.near:[]);setMoreMatches(!!d.truncated);}).catch(()=>setError(copy.unavailable));
  }
  const reason=(row:Row)=>copy.notComparable.replace('{reason}',atlasPhrase(stated(row.not_comparable_reason)?String(row.not_comparable_reason):'not stated',lang));
  return <section className="atlas-results" aria-live="polite">
@@ -104,9 +117,29 @@ export default function AtlasSearch({mode,origin,target,name,dosage,lang,attribu
     <button className="clear-search" onClick={()=>{setChosen(null);setMatches(null);}}>{copy.change}</button>
    </section>
    {mode!=='leaflet'&&chosen.row.comparable===true&&<>
-    <h3>{(mode==='international'?copy.equivalentsIn:copy.genericsIn).replace('{country}',destination)}</h3>
+    <h3 className="atlas-section-title">{(mode==='international'?copy.equivalentsIn:copy.genericsIn).replace('{country}',destination)}</h3>
     {!matches&&!error&&<p role="status"><strong>{copy.loading}</strong></p>}
-    {matches&&matches.length===0&&<p>{copy.noEquivalents.replace('{country}',destination)}</p>}
+    {matches&&matches.length===0&&<div className="atlas-notice" role="status"><p><strong>{copy.noEquivalents.replace('{country}',destination)}</strong></p>
+     {near.length>0&&<p>{nearCopy.noExactBody}</p>}
+     {near.length===0&&<><div className="leaflet-actions"><button type="button" className="pill pill--blue" aria-expanded={open==='origin'} onClick={()=>setOpen(open==='origin'?null:'origin')}>{copy.ask} <span aria-hidden="true">{open==='origin'?'▴':'▾'}</span></button></div>
+      {open==='origin'&&<MedicineNextSteps key="origin" medicine={`${chosen.row.brand_name} — ${(chosen.row.ingredients||[]).map((i:Row)=>ingredientLine(i,copy)).join(' + ')}`} lang={lang} country={destination} defaultLanguage={officialLanguage[atlasCode(destination)]} dosage="" onFind={service=>onFind(destination,String(chosen.row.brand_name),service)}/>}</>}
+    </div>}
+    {matches&&matches.length===0&&near.length>0&&<>
+     <h3 className="atlas-near-title">{nearCopy.closest}</h3>
+     {near.map(row=>{const label=`${row.brand_name} — ${(row.ingredients||[]).map((i:Row)=>ingredientLine(i,copy)).join(' + ')}`;
+      const controlled=(row.ingredients||[]).some((i:Row)=>CONTROLLED.test(String(i.name).toLowerCase()));
+      const strengthDiffers=(row.near_differences||[]).some((d:Row)=>d.type==='strength');
+      return <article className="medicine-result-card atlas-near" key={row.variant_id}>
+      <p className="atlas-badges"><span className="atlas-badge atlas-not-exact">{nearCopy.tag}</span><span className="atlas-badge atlas-partial">{row.near==='same'?nearCopy.sameNotIdentical:nearCopy.sameExcept}</span></p>
+      <Product row={row} copy={copy} lang={lang}/>
+      <div className="atlas-differs"><strong>{nearCopy.howDiffers}</strong><ul>{(row.near_differences||[]).map((d:Row,index:number)=><li key={index}>{nearLine(d,nearCopy,lang)}</li>)}</ul></div>
+      {controlled&&<p className="atlas-controlled">{strengthDiffers?nearCopy.strengthControlled:nearCopy.controlled}</p>}
+      <Links row={row} copy={copy}/>
+      <div className="leaflet-actions"><button type="button" className="pill pill--blue" aria-expanded={open===row.variant_id} onClick={()=>setOpen(open===row.variant_id?null:row.variant_id)}>{copy.ask} <span aria-hidden="true">{open===row.variant_id?'▴':'▾'}</span></button></div>
+      {open===row.variant_id&&<MedicineNextSteps key={row.variant_id} medicine={label} lang={lang} country={destination} defaultLanguage={officialLanguage[String(row.country)]} dosage="" onFind={service=>onFind(destination,String(row.brand_name),service)}/>}
+     </article>;})}
+     <Source row={near[0]} copy={copy}/>
+    </>}
     {matches&&matches.length>0&&<p className="search-note">{copy.count.replace('{count}',String(matches.length))}{moreMatches?' · '+copy.truncated:''}</p>}
     {matches?.map(row=>{const label=`${row.brand_name} — ${(row.ingredients||[]).map((i:Row)=>ingredientLine(i,copy)).join(' + ')}`;return <article className="medicine-result-card" key={row.variant_id}>
      <p className="atlas-badges"><span className={`atlas-badge ${row.match==='full'?'atlas-full':'atlas-partial'}`}>{row.match==='full'?copy.fullMatch:copy.partialMatch}</span></p>
