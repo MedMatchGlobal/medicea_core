@@ -119,6 +119,11 @@ export async function GET(req:Request){
     `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'form','CA-DPD',p.forms->0->>'text' FROM ${P} p WHERE p.country='CA' AND p.readiness LIKE 'ready%' AND coalesce(p.forms->0->>'text','')<>'' ON CONFLICT DO NOTHING`,
     `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'route','CA-DPD',r->>'text' FROM ${P} p, jsonb_array_elements(p.routes) r WHERE p.country='CA' AND p.readiness LIKE 'ready%' AND r->>'text' IS NOT NULL ON CONFLICT DO NOTHING`,
     `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'legal','CA-DPD',c FROM ${P} p, jsonb_array_elements_text(p.status->'schedules') c WHERE p.country='CA' ON CONFLICT DO NOTHING`,
+    // Spain: terms of products that can be compared. The prescription flag is a yes/no column in the source (sw_receta).
+    `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'substance','ES-NOM',i.substance_source FROM ${I} i JOIN ${P} p USING(country,presentation_id) WHERE i.country='ES' AND p.readiness LIKE 'ready%' AND i.substance_source NOT LIKE '[%' ON CONFLICT DO NOTHING`,
+    `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'form','ES-NOM',p.forms->0->>'text' FROM ${P} p WHERE p.country='ES' AND p.readiness LIKE 'ready%' AND coalesce(p.forms->0->>'text','')<>'' ON CONFLICT DO NOTHING`,
+    `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'route','ES-NOM',r->>'text' FROM ${P} p, jsonb_array_elements(p.routes) r WHERE p.country='ES' AND p.readiness LIKE 'ready%' AND r->>'text' IS NOT NULL ON CONFLICT DO NOTHING`,
+    `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'legal','ES-NOM','sw_receta='||(p.status->'flags'->>'sw_receta') FROM ${P} p WHERE p.country='ES' AND p.status->'flags'->>'sw_receta' IS NOT NULL ON CONFLICT DO NOTHING`,
    ];
    const out:number[]=[];for(const sql of sqls)out.push(await d.$executeRawUnsafe(sql));
    return json({step,ms:Date.now()-started,rows_affected:out});
