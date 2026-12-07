@@ -754,6 +754,27 @@ export async function GET(req:Request){
    });
    return json({step,build:b,ms:Date.now()-started,result:out});
   }
+  if(step==='live_build'){
+   // Which build do the website's views point at? Read-only. (`build` is required by the route but not used here.)
+   const out=await run(async tx=>{
+    const v:{viewname:string;definition:string}[]=await tx.$queryRawUnsafe(`SELECT viewname, definition FROM pg_views WHERE schemaname='${S}' AND viewname IN ('current_variant','current_vterm','current_vname')`);
+    const ids=[...new Set(v.map(x=>(x.definition.match(/(?:variant|vterm|vname)_([a-z0-9]{3,12})\b/)||[])[1]).filter(Boolean))];
+    const builds=await tx.$queryRawUnsafe(`SELECT build_id, status, started_at::text, sources FROM ${S}.build_log ORDER BY started_at`);
+    const tables:{b:string}[]=await tx.$queryRawUnsafe(`SELECT DISTINCT substring(tablename from 'variant_([a-z0-9]+)$') AS b FROM pg_tables WHERE schemaname='${S}' AND tablename ~ '^variant_[a-z0-9]+$'`);
+    return {live:ids.length===1?ids[0]:null,views_point_at:ids,views:v.length,builds,builds_with_tables:tables.map(t=>t.b)};
+   });
+   return json({step,ms:Date.now()-started,result:out});
+  }
+  if(step==='init_from'){
+   // Start a build pinned to the SAME sources as another build (used to prove that a rebuild made by the scheduled job is identical). Run `init` straight after.
+   const other=q.get('other')||'';
+   if(!/^[a-z0-9]{3,12}$/.test(other)||other===b)return json({error:'other build id needed'},400);
+   const out=await run(async tx=>{
+    const n=await tx.$executeRawUnsafe(`INSERT INTO ${S}.build_log(build_id,sources) SELECT '${b}', sources FROM ${S}.build_log WHERE build_id='${other}' ON CONFLICT (build_id) DO NOTHING`);
+    return tx.$queryRawUnsafe(`SELECT build_id, status, sources, ${n}::int AS inserted FROM ${S}.build_log WHERE build_id='${b}'`);
+   });
+   return json({step,build:b,other,ms:Date.now()-started,result:out});
+  }
   if(step==='compare'){
    // Repeat-build test: every row of this build must be identical to the same table of another build made from the same sources.
    const other=q.get('other')||'';const which=q.get('only')||'presentation';
