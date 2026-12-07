@@ -48,7 +48,7 @@ test('selected origin and equivalent profiles explicitly render every API and st
  for(const p of [profile,{...profile,ingredients:[...profile.ingredients,{name:'Caffeine',strength:'30 mg per tablet'}]}]){
   const html=renderToStaticMarkup(React.createElement(Panel,{text:'Active Ingredients:\nATC code only.\nStrength:\nEffervescent tablets.',profile:p}));
   for(const i of p.ingredients){assert.ok(html.includes(i.name));assert.ok(html.includes(i.strength));}
-  assert.match(html,/Selected medicine composition/);assert.match(html,/effervescent tablet/);assert.match(html,/Price unavailable/);
+  assert.match(html,/Selected medicine composition/);assert.match(html,/effervescent tablet/);assert.doesNotMatch(html,/Indicative retail price|Price unavailable/); // price hidden (owner, 7 Dec 2026)
  }
 });
 test('prose and bullets both survive; URLs and technical source notes are collapsed',()=>{
