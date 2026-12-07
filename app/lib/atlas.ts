@@ -56,13 +56,20 @@ async function sharedCountries():Promise<any[]>{
  try{const {unstable_cache}=await import('next/cache');cached=unstable_cache(loadCountries,['atlas-v1-countries'],{revalidate:3600});}catch{/* outside Next.js */}
  return cached?cached():loadCountries();
 }
-let countriesCache:{at:number;rows:any[]}|null=null;
+// The country list never makes a person wait: if the Atlas does not answer within 5 s (v1_countries has taken 15–40 s,
+// 7 Dec 2026), the last good list is used — this server's copy, else the snapshot file — and the fresh answer replaces
+// it when it arrives.
+import snapshot from './atlas-countries-snapshot.json';
+let countriesCache:{at:number;rows:any[]}|null=null;let countriesLoading:Promise<any[]>|null=null;
+const shapeCountries=(rows:any[])=>{const preview=previewCodes();return rows.map((r:any)=>({...r,name:atlasCountryName(String(r.country)),enabled:r.status==='ready'||preview.includes(String(r.country)),preview:r.status!=='ready'&&preview.includes(String(r.country))}));};
 export async function atlasCountries():Promise<any[]>{
  if(countriesCache&&Date.now()-countriesCache.at<60*60_000)return countriesCache.rows;
- const rows=await sharedCountries();
- const preview=previewCodes();
- const out=rows.map((r:any)=>({...r,name:atlasCountryName(String(r.country)),enabled:r.status==='ready'||preview.includes(String(r.country)),preview:r.status!=='ready'&&preview.includes(String(r.country))}));
- countriesCache={at:Date.now(),rows:out};return out;
+ if(!countriesLoading){countriesLoading=sharedCountries().then(rows=>{const out=shapeCountries(rows);countriesCache={at:Date.now(),rows:out};return out;}).finally(()=>{countriesLoading=null;});countriesLoading.catch(()=>{});}
+ const timeout=new Promise<null>(resolve=>setTimeout(()=>resolve(null),5_000));
+ const fresh=await Promise.race([countriesLoading.catch(()=>null),timeout]);
+ if(fresh)return fresh;
+ console.warn('[Atlas] countries slow or failed; using',countriesCache?'last list':'snapshot');
+ return countriesCache?.rows||shapeCountries((snapshot as any).countries);
 }
 export async function atlasEnabled(code:string):Promise<boolean>{return (await atlasCountries()).some(c=>c.country===code&&c.enabled);}
 export async function atlasVariants(country:string,typed:string):Promise<any[]>{

@@ -19,7 +19,7 @@ export default function HumanMedicineLeaflet({text,profile,headings={},officialS
    <p>{[leaflet.profile.form,leaflet.profile.route,leaflet.profile.release].filter(known).join(' · ')}{!known(leaflet.profile.route)&&!known(leaflet.profile.release)&&notConfirmedNote?` (${notConfirmedNote})`:''}</p>
   </section>}
   {leaflet.sections.map((s,i)=><section key={i}><h3>{label(s.key)}</h3><Body text={s.text}/></section>)}
-  <section className="leaflet-price"><h3>Indicative retail price</h3><p>{leaflet.price}</p></section>
+  {/* Price no longer shown (owner, 7 Dec 2026). */}
   {(leaflet.sources.length>0||leaflet.notes.length>0||officialSearchUrl)&&<details className="leaflet-sources"><summary>Sources and additional details</summary>
    {!!leaflet.sources.length&&<ol>{leaflet.sources.map((s,i)=><li key={s.url}><a href={s.url} target="_blank" rel="noopener noreferrer">{s.label||`Source ${i+1}`}</a></li>)}</ol>}
    {leaflet.notes.map((s,i)=><section key={i}><h4>{label(s.key)}</h4><Body text={s.text}/></section>)}
