@@ -72,8 +72,7 @@ import enStrings from './i18n/en.json';
 import { isRTL, loadStrings, SUPPORTED_LANGS } from './i18n/i18n';
 import { registerUsage } from './lib/subscriptionClient';
 import { hasFreeQuota, incrementUsage } from './lib/usageTracker';
-// English only until the owner approves it (7 Dec 2026), then 25 languages.
-const SEARCHES_LEFT_EN='searches left';
+import {bundlesCopy} from './i18n/bundles';
 
 // The Atlas country list, tried up to three times: a failed first call must not send an Atlas search to the web.
 const atlasCountriesFetch=async():Promise<Response>=>{let last:Response|null=null;for(let i=0;i<3;i++){try{const r=await fetch('/api/atlas/countries');if(r.ok)return r;last=r;}catch{}await new Promise(w=>setTimeout(w,1500));}return last||new Response(null,{status:503});};
@@ -1252,7 +1251,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
     <main key={lang} className={`medicea-shell flow-${screen}${accountHref ? " membership-preview" : ""}${petMode ? " pet-theme" : ""}${pharmacyOpen ? " pharmacy-trip-active" : ""}`} dir={isRTL(lang) ? 'rtl' : 'ltr'}>
       <header className="site-header">
         <Link className="brand-link" href="/" aria-label="medicea® home"><img src="/brand/medicea-logo.svg" alt="medicéa®" /></Link>
-        {accountHref&&<Link className="header-account" href={accountHref} onClick={()=>rememberSearchReturn()}>{signedIn===false?core.logIn:membershipCopy.account}{signedIn&&searchesLeft&&<span className="header-searches-left" title={SEARCHES_LEFT_EN}> · {searchesLeft} {SEARCHES_LEFT_EN}</span>}</Link>}
+        {accountHref&&<Link className="header-account" href={accountHref} onClick={()=>rememberSearchReturn()}>{signedIn===false?core.logIn:membershipCopy.account}{signedIn&&searchesLeft&&<span className="header-searches-left"> · {searchesLeft==='∞'?bundlesCopy(lang).unlimited:`${searchesLeft} ${bundlesCopy(lang).searchesLeft}`}</span>}</Link>}
         <nav className="header-nav" aria-label="Main navigation">
           {([['international','navSearch'],['generic','navGenerics'],['leaflet','navLeaflets']] as const).map(([value,key])=>
             <Link key={value} href="/" aria-current={!pharmacyOpen && !petMode && screen!=='care' && mode===value && !pharmacistHint ? 'page' : undefined} onClick={petMode ? undefined : (event) => {event.preventDefault(); setPharmacistHint(false); setActiveSection('search'); resetFieldsForMode(value);}}>{core[key]}</Link>)}
