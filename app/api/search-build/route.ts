@@ -824,6 +824,9 @@ function variantSteps(b:string):Record<string,string[]>{
      FROM rows r JOIN ${S}.v1_variant v USING(variant_id) ORDER BY r.legal_rank, cardinality(r.partial_diffs), r.off_market, r.brand_name, r.variant_id $f$`,
    // Third list (owner's instruction of 7 Dec 2026): products with the same active substances that are NOT equivalents, because the strength, the form
    // or the route differs or is not stated. Never mixed with the equivalents: `match` is always 'same active substances' and `differences` says what differs.
+   // The function body is not checked at creation, so that switching back to an older build (whose table lacks the two newer columns) still works;
+   // on such a build the function exists and reports an error only if it is called.
+   `SET LOCAL check_function_bodies = off`,
    `CREATE OR REPLACE FUNCTION ${S}.v1_same_substances(p_variant_id text, p_destination_country text, p_categories text[] DEFAULT NULL, p_include_homeopathic boolean DEFAULT true) RETURNS SETOF ${S}.v1_equivalents_result LANGUAGE sql STABLE AS $f$
      WITH s AS (SELECT * FROM ${S}.current_variant WHERE variant_id=p_variant_id AND substances_known),
      eq AS (SELECT variant_id FROM ${S}.v1_equivalents(p_variant_id,p_destination_country,p_categories,p_include_homeopathic)),
@@ -846,6 +849,7 @@ function variantSteps(b:string):Record<string,string[]>{
      rows AS (SELECT c.*, count(*) OVER () AS total FROM c ORDER BY (NOT c.same_strength), (NOT c.same_form), c.legal_rank, (c.marketing_status='not marketed'), c.brand_name, c.variant_id LIMIT 200)
      SELECT v.*, 'same active substances'::text, to_jsonb(r.diffs), (r.total>200)
      FROM rows r JOIN ${S}.v1_variant v USING(variant_id) ORDER BY (NOT r.same_strength), (NOT r.same_form), r.legal_rank, (r.marketing_status='not marketed'), r.brand_name, r.variant_id $f$`,
+   `SET LOCAL check_function_bodies = on`,
    `CREATE OR REPLACE FUNCTION ${S}.v1_generics(p_variant_id text, p_categories text[] DEFAULT NULL, p_include_homeopathic boolean DEFAULT true) RETURNS SETOF ${S}.v1_equivalents_result LANGUAGE sql STABLE AS $f$
      SELECT * FROM ${S}.v1_equivalents(p_variant_id,(SELECT country FROM ${S}.current_variant WHERE variant_id=p_variant_id),p_categories,p_include_homeopathic) $f$`,
    `CREATE OR REPLACE FUNCTION ${S}.v1_countries() RETURNS TABLE(country text, status text, source_name text, source_date text, source_retrieved text, source_licence text, attribution_text text, categories_present text[], homeopathic_present boolean, variants bigint, variants_comparable bigint, pharmacist_languages text[], pharmacist_languages_source text, data_last_changed text) LANGUAGE sql STABLE AS $f$
