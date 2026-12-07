@@ -9,8 +9,8 @@ test('contact wording exists in all 25 languages with placeholders and the brand
   assert.match(c.replyBody,/medicéa®/);assert.match(c.replyBody,/5/);
  }
 });
-test('limits are 75 / 50 / 2,000 and the auto-reply never repeats the message',()=>{
- const ts=fs.readFileSync('app/i18n/contact.ts','utf8');assert.match(ts,/name:75,medicine:50,message:2000/);
+test('limits are 50 / 100 / 2,000 and the auto-reply never repeats the message',()=>{
+ const ts=fs.readFileSync('app/i18n/contact.ts','utf8');assert.match(ts,/name:50,medicine:100,message:2000/);
  const route=fs.readFileSync('app/api/contact/route.ts','utf8');
  assert.match(route,/MC-/);assert.match(route,/Auto-Submitted/);
  const body=route.match(/const body=\[[^\n]*/)[0];assert.doesNotMatch(body,/\bmessage\b|medicine/);

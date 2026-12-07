@@ -3,7 +3,7 @@
 import table from './contact.json';
 export type ContactCopy=typeof table.en;
 export const CONTACT_TO_DEFAULT='support@medicea.global';
-export const CONTACT_LIMITS={name:75,medicine:50,message:2000} as const;
+export const CONTACT_LIMITS={name:50,medicine:100,message:2000} as const;
 export const contactLanguages=Object.keys(table);
 export const contactCopy=(lang:string):ContactCopy=>{const l=(table as Record<string,ContactCopy>)[lang];return l?{...table.en,...l,topics:{...table.en.topics,...l.topics}}:table.en;};
 export const contactCopyEn=table.en;
