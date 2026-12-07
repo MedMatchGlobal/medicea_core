@@ -208,23 +208,25 @@ function steps(b:string):Record<string,string[]>{
   ],
   // Canada 3. Ingredient lines, copied from the source's own columns: STRENGTH and STRENGTH_UNIT, with DOSAGE_VALUE and DOSAGE_UNIT as the
   // quantity the strength refers to ("5 MG / ML" = per 1 ml; "250 MG / 5 ML"). A percentage keeps its W/W, W/V or V/V wording in the source text.
-  // TAB and CAP mean per unit of the form. The source writes many names as "X (Y)"; the whole name is kept and whether the amount is of X or of Y
-  // is not stated in the file, so the basis is "not stated".
+  // TAB and CAP mean per unit of the form. The source writes many names as "X (Y)". Health Canada's terminology page and its DPD guide state that
+  // the name in brackets is the salt as supplied and that the strength is of the first name ("calcium (calcium carbonate) 200 mg" is 200 mg of calcium).
+  // So such a line is recorded as an amount of the base, with the whole name kept; a name without brackets is an amount of the ingredient as named.
   ca_ingredients:[
    `DELETE FROM ${I} WHERE country='CA'`,
-   `INSERT INTO ${I}(country,presentation_id,ordinal,substance_source,substance_code,amount,unit_source,per_amount,per_unit_source,amount_text,basis,basis_source,pairing)
+   `INSERT INTO ${I}(country,presentation_id,ordinal,substance_source,substance_code,basis_substance_source,amount,unit_source,per_amount,per_unit_source,amount_text,basis,basis_source,pairing)
     WITH c AS (SELECT c.product_key AS pk, c.source_line AS ln, trim(c.substance_name) AS nm, c.substance_code AS code, trim(coalesce(c.strength_raw,'')) AS s, trim(coalesce(c.strength_reference_raw,'')) AS u,
         trim(coalesce(c.raw_fields->>'DOSAGE_VALUE','')) AS dv, trim(coalesce(c.raw_fields->>'DOSAGE_UNIT','')) AS du FROM ${C}.composition c WHERE c.snapshot_id=${SNC}),
     x AS (SELECT c.*, (s ~ '^[0-9]*[.]?[0-9]+$' AND u<>'' AND (dv='' OR dv ~ '^[0-9]*[.]?[0-9]+$')
             AND CASE WHEN u='%' THEN upper(du) IN ('','W/W','W/V','V/V','%') AND dv='' ELSE upper(du) NOT IN ('W/W','W/V','V/V','%') END) AS ok,
           (u='%' OR (upper(du) IN ('','TAB','CAP') AND dv IN ('','1'))) AS plain FROM c)
-    SELECT 'CA', pk, row_number() OVER (PARTITION BY pk ORDER BY ln), nm, code,
+    SELECT 'CA', pk, row_number() OVER (PARTITION BY pk ORDER BY ln), nm, code, CASE WHEN nm ~ '^[^(]+ [(].+[)]$' THEN nm END,
      CASE WHEN ok THEN s::numeric END,
      CASE WHEN ok THEN CASE upper(u) WHEN 'MG' THEN 'mg' WHEN 'G' THEN 'g' WHEN 'MCG' THEN 'mcg' WHEN 'KG' THEN 'kg' WHEN 'ML' THEN 'ml' WHEN 'UNIT' THEN 'unit' ELSE u END END,
      CASE WHEN ok AND NOT plain THEN coalesce(nullif(dv,'')::numeric,1) END,
      CASE WHEN ok AND NOT plain THEN CASE upper(du) WHEN 'ML' THEN 'ml' WHEN 'L' THEN 'l' WHEN 'G' THEN 'g' WHEN 'KG' THEN 'kg' WHEN 'MG' THEN 'mg' ELSE lower(du) END END,
      nullif(concat_ws(' ',nullif(s,''),nullif(u,''),CASE WHEN dv<>'' OR du<>'' THEN '/ '||concat_ws(' ',nullif(dv,''),nullif(du,'')) END),''),
-     'not stated', NULL, 'stated'
+     CASE WHEN s='' THEN 'not stated' WHEN nm ~ '^[^(]+ [(].+[)]$' THEN 'base' ELSE 'ingredient' END,
+     CASE WHEN s='' THEN NULL WHEN nm ~ '^[^(]+ [(].+[)]$' THEN 'Health Canada: the name in brackets is the salt as supplied; the strength is of the first name' ELSE 'Health Canada: the strength is of the ingredient as named' END, 'stated'
     FROM x JOIN ${P} p ON p.country='CA' AND p.presentation_id=x.pk WHERE nm<>''`,
    `UPDATE ${P} p SET readiness=CASE
       WHEN coalesce(q.status->>'status_raw','') NOT IN ('MARKETED','APPROVED','DORMANT') THEN 'status in the source: '||coalesce(q.status->>'status_raw','not stated')
@@ -666,7 +668,9 @@ function variantSteps(b:string):Record<string,string[]>{
      ln.named_key, ln.entity_key,
      ln.unit_words, CASE WHEN ln.n_ing=1 AND ln.all_pct THEN 'mg/mg:'||${S}.numtxt(ln.pct_amount/100) END AS alt_key_w, CASE WHEN ln.n_ing=1 AND ln.all_pct THEN 'mg/ml:'||${S}.numtxt(ln.pct_amount*10) END AS alt_key_v,
      CASE WHEN jsonb_array_length(rep.forms)=1 AND fv.state LIKE 'confirmed%' THEN fv.made_up_as END AS made_up_as, sx.pattern AS strength_pattern,
-     NULL::boolean AS comparable, NULL::text AS not_comparable_reason, rep.readiness
+     NULL::boolean AS comparable, NULL::text AS not_comparable_reason, rep.readiness,
+     (coalesce(ln.all_mapped,false) AND coalesce(ln.n_ing,0)>0) AS substances_known,
+     (coalesce(rep.readiness,'') !~ '^(status in the source|authorisation not active|marked invalid|marketing end date has passed|disinfectant|homeopathic)') AS offerable
     FROM rep JOIN ${CS} cs ON cs.country=rep.country
     LEFT JOIN ln ON ln.country=rep.country AND ln.presentation_id=rep.presentation_id
     LEFT JOIN packs pk ON pk.variant_id=rep.variant_id
@@ -690,6 +694,7 @@ function variantSteps(b:string):Record<string,string[]>{
   ],
   variants_index:[
    `CREATE INDEX ON ${V}(country,md5(inn_key)) WHERE comparable`,
+   `CREATE INDEX ON ${V}(country,md5(inn_key)) WHERE substances_known`,
    `CREATE INDEX ON ${V}(country,name_norm text_pattern_ops)`,
    `DROP TABLE IF EXISTS ${T} CASCADE`,
    `CREATE TABLE ${T} AS SELECT DISTINCT pv.country, pv.variant_id, t.term_norm FROM ${PV} pv JOIN ${L} l USING(country,presentation_id) CROSS JOIN LATERAL (VALUES (${S}.norm(l.inn)),(${S}.norm(l.substance_source))) t(term_norm) WHERE t.term_norm<>''`,
@@ -736,9 +741,10 @@ function variantSteps(b:string):Record<string,string[]>{
    `UPDATE ${V} v SET category=m.category FROM ${S}.category_map m WHERE v.country='GB' AND m.source_system='GB-dmd' AND m.source_term=v.category_source AND v.category IS DISTINCT FROM m.category`,
   ],
   // Canada category: read from the class the source gives each product (Human, Veterinary, Disinfectant, Radiopharmaceutical), not guessed.
+  // Radiopharmaceuticals are shown as human medicines by the owner's decision of 7 Dec 2026 (they are given to people for diagnosis or treatment).
   ca_category:[
    `CREATE TABLE IF NOT EXISTS ${S}.category_map(source_system text NOT NULL, source_term text NOT NULL, category text NOT NULL, PRIMARY KEY(source_system,source_term))`,
-   `INSERT INTO ${S}.category_map VALUES ('CA-DPD','Human','human medicine'),('CA-DPD','Veterinary','veterinary medicine'),('CA-DPD','Disinfectant','not stated'),('CA-DPD','Radiopharmaceutical','not stated') ON CONFLICT DO NOTHING`,
+   `INSERT INTO ${S}.category_map VALUES ('CA-DPD','Human','human medicine'),('CA-DPD','Veterinary','veterinary medicine'),('CA-DPD','Disinfectant','not stated'),('CA-DPD','Radiopharmaceutical','human medicine') ON CONFLICT (source_system,source_term) DO UPDATE SET category=EXCLUDED.category`,
    `ALTER TABLE ${V} ADD COLUMN IF NOT EXISTS category_source text`,
    `UPDATE ${V} v SET category_source=coalesce(p.status->>'class','not stated'), category=coalesce(m.category,'not stated')
       FROM ${P} p LEFT JOIN ${S}.category_map m ON m.source_system='CA-DPD' AND m.source_term=p.status->>'class'
@@ -812,6 +818,30 @@ function variantSteps(b:string):Record<string,string[]>{
      rows AS (SELECT c.variant_id, c.legal_rank, c.brand_name, c.partial_diffs, c.notes, (c.marketing_status='not marketed') AS off_market, count(*) OVER () AS total FROM c ORDER BY c.legal_rank, cardinality(c.partial_diffs), (c.marketing_status='not marketed'), c.brand_name, c.variant_id LIMIT 200)
      SELECT v.*, CASE WHEN cardinality(r.partial_diffs)=0 THEN 'full' ELSE 'partial' END, to_jsonb(r.partial_diffs||r.notes), (r.total>200)
      FROM rows r JOIN ${S}.v1_variant v USING(variant_id) ORDER BY r.legal_rank, cardinality(r.partial_diffs), r.off_market, r.brand_name, r.variant_id $f$`,
+   // Third list (owner's instruction of 7 Dec 2026): products with the same active substances that are NOT equivalents, because the strength, the form
+   // or the route differs or is not stated. Never mixed with the equivalents: `match` is always 'same active substances' and `differences` says what differs.
+   `CREATE OR REPLACE FUNCTION ${S}.v1_same_substances(p_variant_id text, p_destination_country text, p_categories text[] DEFAULT NULL, p_include_homeopathic boolean DEFAULT true) RETURNS SETOF ${S}.v1_equivalents_result LANGUAGE sql STABLE AS $f$
+     WITH s AS (SELECT * FROM ${S}.current_variant WHERE variant_id=p_variant_id AND substances_known),
+     eq AS (SELECT variant_id FROM ${S}.v1_equivalents(p_variant_id,p_destination_country,p_categories,p_include_homeopathic)),
+     c AS (SELECT c.variant_id, c.legal_rank, c.brand_name, c.marketing_status,
+        (c.amount_key IS NOT NULL AND c.amount_key=s.amount_key) AS same_strength,
+        (c.form_std IS NOT NULL AND c.form_std<>'other' AND c.form_std=s.form_std) AS same_form,
+        array_remove(ARRAY[
+          CASE WHEN s.amount_key IS NULL THEN 'strength not stated or not readable in the '||s.country||' source' WHEN c.amount_key IS NULL THEN 'strength not stated or not readable in the '||c.country||' source' WHEN c.amount_key<>s.amount_key THEN 'strength differs' END,
+          CASE WHEN s.form_std IS NULL OR c.form_std IS NULL OR s.form_std='other' OR c.form_std='other' THEN 'form not classified ('||s.form_source||' and '||c.form_source||')' WHEN c.form_std<>s.form_std THEN 'form differs ('||s.form_std||' and '||c.form_std||')' END,
+          CASE WHEN cardinality(s.routes)=0 AND cardinality(c.routes)=0 THEN 'route not stated by either source' WHEN cardinality(c.routes)=0 THEN 'route not stated by the '||c.country||' source' WHEN cardinality(s.routes)=0 THEN 'route not stated by the '||s.country||' source'
+               WHEN NOT (s.routes && c.routes) THEN 'route differs ('||array_to_string(s.routes,', ')||' and '||array_to_string(c.routes,', ')||')' END,
+          CASE WHEN c.release<>s.release THEN 'release wording differs: '||s.release||' and '||c.release END,
+          CASE WHEN c.named_key IS DISTINCT FROM s.named_key THEN 'the salt named differs or is not named by one source' END
+        ],NULL) AS diffs
+       FROM ${S}.current_variant c, s
+       WHERE c.country=upper(p_destination_country) AND c.substances_known AND c.offerable AND c.variant_id<>s.variant_id
+        AND md5(c.inn_key)=md5(s.inn_key) AND c.inn_key=s.inn_key
+        AND c.variant_id NOT IN (SELECT variant_id FROM eq)
+        AND (p_categories IS NULL OR c.category=ANY(p_categories)) AND (p_include_homeopathic OR c.homeopathic<>'yes')),
+     rows AS (SELECT c.*, count(*) OVER () AS total FROM c ORDER BY (NOT c.same_strength), (NOT c.same_form), c.legal_rank, (c.marketing_status='not marketed'), c.brand_name, c.variant_id LIMIT 200)
+     SELECT v.*, 'same active substances'::text, to_jsonb(r.diffs), (r.total>200)
+     FROM rows r JOIN ${S}.v1_variant v USING(variant_id) ORDER BY (NOT r.same_strength), (NOT r.same_form), r.legal_rank, (r.marketing_status='not marketed'), r.brand_name, r.variant_id $f$`,
    `CREATE OR REPLACE FUNCTION ${S}.v1_generics(p_variant_id text, p_categories text[] DEFAULT NULL, p_include_homeopathic boolean DEFAULT true) RETURNS SETOF ${S}.v1_equivalents_result LANGUAGE sql STABLE AS $f$
      SELECT * FROM ${S}.v1_equivalents(p_variant_id,(SELECT country FROM ${S}.current_variant WHERE variant_id=p_variant_id),p_categories,p_include_homeopathic) $f$`,
    `CREATE OR REPLACE FUNCTION ${S}.v1_countries() RETURNS TABLE(country text, status text, source_name text, source_date text, source_retrieved text, source_licence text, attribution_text text, categories_present text[], homeopathic_present boolean, variants bigint, variants_comparable bigint, pharmacist_languages text[], pharmacist_languages_source text, data_last_changed text) LANGUAGE sql STABLE AS $f$

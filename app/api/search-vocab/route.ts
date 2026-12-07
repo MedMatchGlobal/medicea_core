@@ -454,6 +454,11 @@ export async function GET(req:Request){
    const other=await d.$queryRawUnsafe(`SELECT source_system, source_term, form2_a, form2_b FROM ${V} WHERE kind='form' AND state LIKE 'confirmed%' AND std->>'form'='other' ORDER BY 1,2 LIMIT 200`);
    return new NextResponse('NOW NAMED\n'+(named as any[]).map(r=>`${r.form} (${r.terms}): ${r.examples.join(' ; ')}`).join('\n')+'\n\nSTILL OTHER\n'+(other as any[]).map(r=>`${r.source_system} | ${r.source_term} | ${r.form2_a} | ${r.form2_b}`).join('\n'),{headers:{'content-type':'text/plain; charset=utf-8'}});
   }
+  if(step==='owner_legal_ca'){
+   // Owner's decision of 7 Dec 2026: the Canadian schedule ETHICAL (no prescription needed, not on open sale) is shown as pharmacy-only.
+   const n=await d.$executeRawUnsafe(`UPDATE ${V} SET std=jsonb_build_object('legal','pharmacy-only'), state='reviewed', reviewed_by='owner, 7 Dec 2026', updated_at=now() WHERE kind='legal' AND source_system='CA-DPD' AND source_term='ETHICAL'`);
+   return json({step,rows_updated:n});
+  }
   if(step==='fix_legal'){
    // Two French administration conditions were mapped as prescription conditions while their near-identical siblings were not; set by review (6 Dec 2026).
    const nrows=await d.$executeRawUnsafe(`UPDATE ${V} SET std=jsonb_build_object('legal','not stated'), state='reviewed', updated_at=now() WHERE kind='legal' AND source_system='FR-BDPM' AND source_term IN ('L''administration doit être effectuée dans un établissement de santé','deux premières administrations en milieu hospitalier')`);
