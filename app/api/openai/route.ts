@@ -17,10 +17,9 @@ Include:
 - Contraindications and precautions (age, pregnancy, allergy)
 - Side effects
 - Interactions
-- Price in ${originCountry}
 - Manufacturer or brands`;
 
-  const system = `You are a cautious pharmacist. Only respond with factual and known information. Use the local currency for prices and never invent data.`;
+  const system = `You are a cautious pharmacist. Only respond with factual and known information. Do not give prices and never invent data.`;
 
   try {
     const completion = await createChatCompletion({

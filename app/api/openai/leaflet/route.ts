@@ -18,10 +18,9 @@ async function generate(req: Request) {
     if(selectedProduct!=null&&!identity)return NextResponse.json({error:'INVALID_SELECTED_PRODUCT'},{status:400});
     const language = (lang || "en").trim().toLowerCase();
 
-    // ------------------ ORIGINAL PROMPTS (UNCHANGED) ------------------
+    // ------------------ ORIGINAL PROMPTS (price lines removed with owner approval, 7 Dec 2026) ------------------
     const system = `
-You are a knowledgeable and factual medical assistant who writes concise, easy-to-read medicine leaflets for the general public and add indicative price, strength and legal classification.
-Close with average selling price.
+You are a knowledgeable and factual medical assistant who writes concise, easy-to-read medicine leaflets for the general public and add strength and legal classification.
 Return the result as plain JSON with just one key: "leaflet_text".
 Do not invent data if unavailable; use "Not specified" instead.
 `.trim();
@@ -113,7 +112,7 @@ Return JSON with exactly one top-level key: "leaflet_text".
 Target language: ${language}
 
 Translate ONLY the body prose of each section into the target language.
-Keep section headings in ENGLISH (e.g., "Active Ingredients", "Uses", "Dosage", "Contraindications", "Warnings", "Precautions", "Side Effects", "Storage", "Legal Classification", "Average Selling Price", "Manufacturer", "Overview", "Description", "Interactions", "Mechanism of Action", "Note", "Disclaimer").
+Keep section headings in ENGLISH (e.g., "Active Ingredients", "Uses", "Dosage", "Contraindications", "Warnings", "Precautions", "Side Effects", "Storage", "Legal Classification", "Manufacturer", "Overview", "Description", "Interactions", "Mechanism of Action", "Note", "Disclaimer").
 
 Source leaflet_text:
 ${leafletText}

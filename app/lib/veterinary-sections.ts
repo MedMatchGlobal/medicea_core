@@ -1,4 +1,4 @@
-export const VETERINARY_TOPICS = ['Active Ingredients','Strength','Formulation','Animal Species','Indications','Dosage','Contraindications','Warnings','Precautions','Side Effects','Interactions','Legal Classification','Storage','Manufacturer','Average Selling Price','Note'] as const;
+export const VETERINARY_TOPICS = ['Active Ingredients','Strength','Formulation','Animal Species','Indications','Dosage','Contraindications','Warnings','Precautions','Side Effects','Interactions','Legal Classification','Storage','Manufacturer','Note'] as const;
 export type VeterinarySection = {key: typeof VETERINARY_TOPICS[number]; bullets: string[]};
 export function veterinarySections(input: unknown): VeterinarySection[] {
   const values = input && typeof input === 'object' && !Array.isArray(input) ? input as Record<string, unknown> : {};

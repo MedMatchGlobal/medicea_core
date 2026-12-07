@@ -176,7 +176,7 @@
   "app/api/openai/leaflet/route.ts": [
     {
       "name": "system",
-      "expression": "`\nYou are a knowledgeable and factual medical assistant who writes concise, easy-to-read medicine leaflets for the general public and add indicative price, strength and legal classification.\nClose with average selling price.\nReturn the result as plain JSON with just one key: \"leaflet_text\".\nDo not invent data if unavailable; use \"Not specified\" instead.\n`.trim()"
+      "expression": "`\nYou are a knowledgeable and factual medical assistant who writes concise, easy-to-read medicine leaflets for the general public and add strength and legal classification.\nReturn the result as plain JSON with just one key: \"leaflet_text\".\nDo not invent data if unavailable; use \"Not specified\" instead.\n`.trim()"
     },
     {
       "name": "user",
@@ -208,7 +208,7 @@
     },
     {
       "name": "translatorUser",
-      "expression": "`\nTarget language: ${language}\n\nTranslate ONLY the body prose of each section into the target language.\nKeep section headings in ENGLISH (e.g., \"Active Ingredients\", \"Uses\", \"Dosage\", \"Contraindications\", \"Warnings\", \"Precautions\", \"Side Effects\", \"Storage\", \"Legal Classification\", \"Average Selling Price\", \"Manufacturer\", \"Overview\", \"Description\", \"Interactions\", \"Mechanism of Action\", \"Note\", \"Disclaimer\").\n\nSource leaflet_text:\n${leafletText}\n`.trim()"
+      "expression": "`\nTarget language: ${language}\n\nTranslate ONLY the body prose of each section into the target language.\nKeep section headings in ENGLISH (e.g., \"Active Ingredients\", \"Uses\", \"Dosage\", \"Contraindications\", \"Warnings\", \"Precautions\", \"Side Effects\", \"Storage\", \"Legal Classification\", \"Manufacturer\", \"Overview\", \"Description\", \"Interactions\", \"Mechanism of Action\", \"Note\", \"Disclaimer\").\n\nSource leaflet_text:\n${leafletText}\n`.trim()"
     },
     {
       "name": "model",
@@ -230,11 +230,11 @@
   "app/api/openai/route.ts": [
     {
       "name": "prompt",
-      "expression": "`Tell me everything you know about the medicine \"${drugName}\" in ${originCountry}:\nInclude:\n- Active ingredients with available strengths, dosages, and formulations\n- Legal classification (Rx/OTC)\n- Contraindications and precautions (age, pregnancy, allergy)\n- Side effects\n- Interactions\n- Price in ${originCountry}\n- Manufacturer or brands`"
+      "expression": "`Tell me everything you know about the medicine \"${drugName}\" in ${originCountry}:\nInclude:\n- Active ingredients with available strengths, dosages, and formulations\n- Legal classification (Rx/OTC)\n- Contraindications and precautions (age, pregnancy, allergy)\n- Side effects\n- Interactions\n- Manufacturer or brands`"
     },
     {
       "name": "system",
-      "expression": "`You are a cautious pharmacist. Only respond with factual and known information. Use the local currency for prices and never invent data.`"
+      "expression": "`You are a cautious pharmacist. Only respond with factual and known information. Do not give prices and never invent data.`"
     },
     {
       "name": "model",

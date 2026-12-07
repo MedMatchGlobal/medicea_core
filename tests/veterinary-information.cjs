@@ -50,7 +50,7 @@ test('veterinary summary uses the requested product, country and language withou
   const payload=await response.json();
   assert.equal(payload.kind,'ai_veterinary_summary');
   assert.equal(payload.sections[0].bullets[0],'Fictional veterinary summary');
-  assert.deepEqual(payload.sections.find(section => section.key === 'Average Selling Price').bullets, []);
+  assert.equal(payload.sections.some(section => /Price/.test(section.key)), false);
   assert.equal(calls[0].model,'gpt-4o');
   assert.equal(calls[0].temperature,0.2);
   assert.match(calls[0].messages[0].content,/not an official package leaflet/);
@@ -84,13 +84,13 @@ test('shared medicéa leaflet labels cover every language and human official sea
   assert.doesNotMatch(human,/veterinary/);
 });
 
-test('fixed veterinary topics preserve bullet text and show missing price without guessing', () => {
+test('fixed veterinary topics preserve bullet text and never show a price section (owner, 7 Dec 2026)', () => {
   const {veterinarySections,VETERINARY_TOPICS}=load(path.join(root,'app/lib/veterinary-sections.ts'));
   const sections=veterinarySections({'Contraindications':['Contraindications include conditions mentioned in the indications.'],'Active Ingredients':['ExampleIngredient'], 'Average Selling Price':null});
   assert.deepEqual(Array.from(sections, section => section.key),Array.from(VETERINARY_TOPICS));
   const Renderer=load(path.join(root,'app/components/VeterinaryLeafletSections.tsx')).default;
   const html=renderToStaticMarkup(React.createElement(Renderer,{sections,lang:'en',headings:{}}));
   assert.match(html,/<li>Contraindications include conditions mentioned in the indications\.<\/li>/);
-  assert.match(html,/<strong>Average Selling Price:<\/strong><ul><li>Not specified<\/li>/);
+  assert.doesNotMatch(html,/Selling Price/);
   assert.doesNotMatch(html,/£|€|\$/);
 });
