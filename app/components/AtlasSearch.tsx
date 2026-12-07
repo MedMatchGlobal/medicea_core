@@ -40,7 +40,8 @@ function AtlasLeaflet({row,countryName,lang,copy,unavailable}:{row:Row;countryNa
   try{const r=await fetch('/api/atlas/leaflet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({selectedProduct,drugName:String(row.brand_name),originCountry:countryName,lang,confirmed})});
    const d=await r.json().catch(()=>null);
    if(r.status===429){setState('limit');return;}
-   if(r.ok&&typeof d?.leaflet_text==='string'&&d.leaflet_text.trim()){setText(d.leaflet_text);setSaved(!!d.saved);setState('done');if(!d.saved)window.dispatchEvent(new Event('medicea:search-used'));return;}
+   const written=typeof d?.leaflet_text==='string'?d.leaflet_text:typeof d?.leaflet?.leaflet_text==='string'?d.leaflet.leaflet_text:'';
+   if(r.ok&&written.trim()){setText(written);setSaved(!!d.saved);setState('done');return;}
    if(r.ok&&d?.needsConfirmation){setState('confirm');return;}
    setState('error');
   }catch{setState('error');}
