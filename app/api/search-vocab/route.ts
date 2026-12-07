@@ -152,7 +152,8 @@ export async function GET(req:Request){
    return json({step,ms:Date.now()-started,settled:out.length});
   }
   if(step==='status'){
-   const by=await d.$queryRawUnsafe(`SELECT kind,source_system,state,count(*)::int AS terms FROM ${V} GROUP BY 1,2,3 ORDER BY 1,2,3`);
+   const only=q.get('system')||'';
+   const by=await d.$queryRawUnsafe(`SELECT kind,source_system,state,count(*)::int AS terms, count(*) FILTER (WHERE pass_a IS NULL AND tries_a<3)::int AS pass_a_left, count(*) FILTER (WHERE pass_b IS NULL AND tries_b<3)::int AS pass_b_left FROM ${V} WHERE ($1='' OR source_system=$1) GROUP BY 1,2,3 ORDER BY 1,2,3`,only);
    const usage=await d.$queryRawUnsafe(`SELECT model,count(*)::int AS calls,sum(terms)::int AS terms,sum(input_tokens)::bigint AS input_tokens,sum(output_tokens)::bigint AS output_tokens FROM ${U} GROUP BY 1`);
    return json({step,by,usage});
   }

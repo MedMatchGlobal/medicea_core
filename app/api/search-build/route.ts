@@ -335,6 +335,7 @@ function steps(b:string):Record<string,string[]>{
 // The tests. Each returns one row: test number, name, passed, detail.
 function tests(b:string):string[]{
  const P=`${S}.presentation_${b}`,I=`${S}.ingredient_${b}`,X=`${S}.it_strength_${b}`;
+ const SNU=`(SELECT sources->'us'->>'snapshot_id' FROM ${S}.build_log WHERE build_id='${b}')`,NOUS=`(${SNU} IS NULL)`;
  const REL=`(SELECT sources->'gb'->>'release_sha256' FROM ${S}.build_log WHERE build_id='${b}')`;
  const SNAP=`(SELECT sources->'it'->>'snapshot_id' FROM ${S}.build_log WHERE build_id='${b}')`;
  const SNF=`(SELECT jsonb_array_elements_text(sources->'fr'->'snapshot_ids') FROM ${S}.build_log WHERE build_id='${b}')`,FL=`${S}.fr_line_${b}`;
@@ -380,8 +381,27 @@ function tests(b:string):string[]{
    `NOT EXISTS(SELECT 1 FROM ${P} WHERE country='IT' AND presentation_id !~ '^[0-9]{9}$')`,
    `SELECT count(*) FILTER (WHERE presentation_id LIKE '0%')||' AICs start with zero' FROM ${P} WHERE country='IT'`),
   row('8','No row comes from a release or snapshot other than the ones this build is pinned to',
-   `NOT EXISTS(SELECT 1 FROM ${P} WHERE source_snapshot NOT IN (SELECT sources->'gb'->>'release_id' FROM ${S}.build_log WHERE build_id='${b}' UNION ALL SELECT ${SNAP} UNION ALL SELECT jsonb_array_elements_text(coalesce(sources->'fr'->'snapshot_ids','[]'::jsonb)) FROM ${S}.build_log WHERE build_id='${b}'))`,
+   `NOT EXISTS(SELECT 1 FROM ${P} WHERE source_snapshot NOT IN (SELECT sources->'gb'->>'release_id' FROM ${S}.build_log WHERE build_id='${b}' UNION ALL SELECT ${SNAP} UNION ALL SELECT jsonb_array_elements_text(coalesce(sources->'fr'->'snapshot_ids','[]'::jsonb)) FROM ${S}.build_log WHERE build_id='${b}' UNION ALL SELECT coalesce(sources->'us'->>'snapshot_id','') FROM ${S}.build_log WHERE build_id='${b}'))`,
    `SELECT string_agg(DISTINCT source_snapshot,' | ') FROM ${P}`),
+  // USA tests apply only to a build that is pinned to a US copy.
+  row('U1','USA: one presentation per product of the pinned copy, and one ingredient line per source line of an ordinary medicine',
+   `${NOUS} OR ((SELECT count(*) FROM ${P} WHERE country='US')=(SELECT count(*) FROM ${C}.product WHERE snapshot_id=${SNU})
+      AND (SELECT count(*) FROM ${I} WHERE country='US')=(SELECT count(*) FROM ${C}.composition c JOIN ${P} p ON p.country='US' AND p.presentation_id=c.product_key AND p.category='medicine' WHERE c.snapshot_id=${SNU} AND trim(c.substance_name)<>''))`,
+   `SELECT (SELECT count(*) FROM ${P} WHERE country='US')||' presentations, '||(SELECT count(*) FROM ${I} WHERE country='US')||' ingredient lines'`),
+  row('U2','USA read-back: 500 random rows identical to the catalogue, field by field',
+   `${NOUS} OR NOT EXISTS(SELECT 1 FROM (SELECT * FROM ${P} WHERE country='US' ORDER BY md5(presentation_id||'${b}') LIMIT 500) p
+      LEFT JOIN ${C}.product c ON c.snapshot_id=${SNU} AND c.product_key=p.presentation_id
+      WHERE c.product_key IS NULL OR p.name IS DISTINCT FROM coalesce(nullif(trim(c.name),''),'not stated') OR p.company IS DISTINCT FROM nullif(trim(c.holder),'') OR p.forms->0->>'text' IS DISTINCT FROM nullif(c.pharmaceutical_form,'')
+        OR p.status->>'application_number' IS DISTINCT FROM c.authorisation_id OR p.status->>'marketing_category' IS DISTINCT FROM c.authorisation_state_raw OR p.status->>'ndc' IS DISTINCT FROM c.national_product_id)`,
+   `SELECT '500 rows compared on 6 fields'`),
+  row('U3','USA: every amount and unit is the one written in the source text beside it',
+   `${NOUS} OR NOT EXISTS(SELECT 1 FROM ${I} i WHERE i.country='US' AND i.amount IS NOT NULL AND (split_part(i.amount_text,' ',1) !~ '^[0-9]*[.]?[0-9]+$' OR split_part(i.amount_text,' ',1)::numeric<>i.amount
+      OR lower(split_part(split_part(i.amount_text,' ',2),'/',1)) NOT IN (lower(i.unit_source), CASE i.unit_source WHEN 'mcg' THEN 'ug' WHEN 'IU' THEN '[iu]' END)))`,
+   `SELECT count(*) FILTER (WHERE amount IS NOT NULL)||' of '||count(*)||' lines have an amount' FROM ${I} WHERE country='US'`),
+  row('U4','USA: no homeopathic product and no product with a missing amount is marked ready',
+   `${NOUS} OR NOT EXISTS(SELECT 1 FROM ${P} p WHERE p.country='US' AND p.readiness LIKE 'ready%' AND (p.category<>'medicine' OR NOT EXISTS(SELECT 1 FROM ${I} i WHERE i.country='US' AND i.presentation_id=p.presentation_id)
+      OR EXISTS(SELECT 1 FROM ${I} i WHERE i.country='US' AND i.presentation_id=p.presentation_id AND (i.amount IS NULL OR i.unit_source IS NULL))))`,
+   `SELECT count(*) FILTER (WHERE readiness LIKE 'ready%')||' of '||count(*)||' ready' FROM ${P} WHERE country='US'`),
   row('9','No native identifier appears twice in a country',
    `(SELECT count(*) FROM ${P})=(SELECT count(DISTINCT (country,presentation_id)) FROM ${P})`,
    `SELECT count(*)||' rows' FROM ${P}`),
