@@ -7,6 +7,6 @@ export default function MembershipFooter(){
   <a href="/membership/information#terms">{copy.terms}</a>
   <a href="/membership/information#privacy">{copy.privacy}</a>
   <a href="/membership/information#disclaimer">{copy.disclaimer}</a>
-  <a href="mailto:support@medicea.global">{copy.contact}</a>
+  <a href="/contact">{copy.contact}</a>
  </nav>;
 }
