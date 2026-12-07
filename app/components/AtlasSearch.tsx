@@ -56,6 +56,8 @@ function AtlasLeaflet({row,countryName,lang,copy,unavailable}:{row:Row;countryNa
   {state==='done'&&<>{saved&&<p className="search-note">{copy.leafletSavedNote}</p>}<HumanMedicineLeaflet text={text}/></>}
  </div>;
 }
+// An amount the register gives without saying which substance it belongs to, e.g. {amount:'500',unit:'mg'} → "500 mg".
+const unpairedText=(a:unknown):string=>{if(a&&typeof a==='object'){const x=a as Row;return [x.amount,x.unit,x.per_amount?`per ${x.per_amount}${x.per_unit?' '+x.per_unit:''}`:''].filter(v=>v!==null&&v!==undefined&&v!=='').join(' ');}return String(a??'');};
 export function ingredientLine(i:Row,copy:{amountNotStated:string;per:string}):string{
  const name=String(i.name&&i.name!=='not stated'?i.name:i.source_name||'');
  const salt=stated(i.salt)?` (${i.salt})`:'';
@@ -76,7 +78,7 @@ export function groupVariants(rows:Row[]):{row:Row;companies:string[]}[]{
 export function narrowByDosage<T extends {row:Row}>(groups:T[],dosage:string):T[]{
  const numbers=(dosage.match(/\d+(?:[.,]\d+)?/g)||[]).map(n=>Number(n.replace(',','.')));
  if(!numbers.length)return groups;
- const hit=groups.filter(g=>numbers.every(n=>(g.row.ingredients||[]).some((i:Row)=>Number(i.amount)===n)||(g.row.amounts_unpaired||[]).some((a:unknown)=>String(a).includes(String(n)))));
+ const hit=groups.filter(g=>numbers.every(n=>(g.row.ingredients||[]).some((i:Row)=>Number(i.amount)===n)||(g.row.amounts_unpaired||[]).some((a:unknown)=>Number((a as Row)?.amount)===n||unpairedText(a).includes(String(n)))));
  return hit.length?hit:groups;
 }
 function Product({row,companies,copy,lang}:{row:Row;companies?:string[];copy:ReturnType<typeof atlasCopy>;lang:string}){
@@ -85,7 +87,7 @@ function Product({row,companies,copy,lang}:{row:Row;companies?:string[];copy:Ret
  return <>
   <h4>{row.brand_name}{company?` (${company})`:''}</h4>
   <ul>{(row.ingredients||[]).map((i:Row,index:number)=><li key={index}>{ingredientLine(i,copy)}</li>)}</ul>
-  {Array.isArray(row.amounts_unpaired)&&row.amounts_unpaired.length>0&&<p className="search-note">{copy.unpaired.replace('{amounts}',row.amounts_unpaired.join(', '))}</p>}
+  {Array.isArray(row.amounts_unpaired)&&row.amounts_unpaired.length>0&&<p className="search-note">{copy.unpaired.replace('{amounts}',row.amounts_unpaired.map(unpairedText).join(', '))}</p>}
   <p>{[stated(row.form)&&row.form!=='other'?atlasForm(String(row.form),lang):row.form_source,stated(row.route)&&row.route!=='other'?atlasRoute(String(row.route),lang):row.route==='other'?row.route_source:''].filter(stated).join(' · ')}</p>
   <p className="atlas-badges"><span className={`atlas-badge atlas-legal-${String(row.legal_status).replace(/[^a-z]/g,'')}`}>{legal}</span>{row.marketing_status==='not marketed'&&<span className="atlas-badge atlas-warn">{copy.notMarketed}</span>}</p>
  </>;
@@ -178,7 +180,7 @@ export default function AtlasSearch({mode,origin,target,name,dosage,lang,attribu
      <Source row={near[0]} copy={copy}/>
     </>}
     {matches&&matches.length>0&&<p className="search-note">{copy.count.replace('{count}',String(matches.length))}{moreMatches?' · '+copy.truncated:''}</p>}
-    {matches?.map(row=>{const label=`${row.brand_name} — ${(row.ingredients||[]).map((i:Row)=>ingredientLine(i,copy)).join(' + ')}`;return <article className="medicine-result-card" key={row.variant_id}>
+    {matches?.map(row=>{const label=`${row.brand_name} — ${(row.ingredients||[]).map((i:Row)=>ingredientLine(i,copy)).join(' + ')}`;return <article className="medicine-result-card atlas-equivalent" key={row.variant_id}>
      <p className="atlas-badges"><span className={`atlas-badge ${row.match==='full'?'atlas-full':'atlas-partial'}`}>{row.match==='full'?copy.fullMatch:copy.partialMatch}</span></p>
      <Product row={row} copy={copy} lang={lang}/>
      {Array.isArray(row.differences)&&row.differences.length>0&&<details><summary>{copy.differences}</summary><ul>{row.differences.map((d:string,index:number)=><li key={index}>{atlasPhrase(String(d),lang)}</li>)}</ul></details>}

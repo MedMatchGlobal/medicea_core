@@ -267,3 +267,8 @@ body{background:var(--riviera-paper);color:var(--riviera-ink);font-family:Inter,
 
 .atlas-results .atlas-leaflet{margin:10px 0}
 .atlas-results .atlas-confirm{border:2px solid var(--riviera-ink);background:#fffdf9;border-radius:14px;padding:12px 16px}
+
+/* Owner feedback 7 Dec: the equivalents section must stand out from "Your product". */
+.atlas-results h3.atlas-section-title{background:#1f4e6b;color:#fff;border:0;border-radius:14px;padding:14px 18px;margin:34px 0 12px;font-size:1.45rem;box-shadow:0 2px 6px rgba(0,0,0,.12)}
+.atlas-results h3.atlas-section-title::before{content:"↓ ";opacity:.85}
+.atlas-results .atlas-match-list > article,.atlas-results .atlas-equivalent{border-left:5px solid #1f4e6b}
