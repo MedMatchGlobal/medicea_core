@@ -1,21 +1,10 @@
-// Contact page wording. English drafted 7 Dec 2026 for the owner's approval; then all 25 languages.
+// Contact page and auto-reply wording. English approved by the owner on 7 Dec 2026 (reply time: 5 working days);
+// translated into all 25 languages in contact.json.
+import table from './contact.json';
+export type ContactCopy=typeof table.en;
 export const CONTACT_TO_DEFAULT='support@medicea.global';
-export const contactCopyEn={
- title:'Contact us',
- intro:'A question, a problem with a search, or a medicine detail that looks wrong? Write to us and we will reply by email.',
- name:'Your name (optional)',
- email:'Your email address',
- topic:'What is it about?',
- topics:{general:'General question',search:'A problem with a search or a result',info:'Medicine information that looks wrong',account:'My account or signing in',payment:'Payments and search bundles',business:'Business or partnership',privacy:'My personal data',other:'Something else'} as Record<string,string>,
- medicine:'Medicine and countries (optional)',
- medicineHint:'For example: Co-Efferalgan, Italy to United Kingdom.',
- message:'Your message',
- health:'Please do not include health details we do not need. In an emergency, call your local emergency number.',
- privacy:'We use your details only to reply to you.',
- send:'Send message',
- sending:'Sending…',
- sent:'Thank you. Your message has been sent. We will reply to {email}.',
- error:'Sorry, your message could not be sent. Please email {to}.',
- tooMany:'You have sent several messages in a short time. Please try again later.',
- back:'Back to home',
-};
+export const CONTACT_LIMITS={name:75,medicine:50,message:2000} as const;
+export const contactLanguages=Object.keys(table);
+export const contactCopy=(lang:string):ContactCopy=>{const l=(table as Record<string,ContactCopy>)[lang];return l?{...table.en,...l,topics:{...table.en.topics,...l.topics}}:table.en;};
+export const contactCopyEn=table.en;
+export const fillContact=(text:string,params:Record<string,string|number>)=>text.replace(/\{(\w+)\}/g,(m,k)=>k in params?String(params[k]):m);
