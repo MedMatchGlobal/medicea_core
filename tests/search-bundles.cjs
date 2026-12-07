@@ -7,7 +7,7 @@ function load(file,cache={}){if(cache[file])return cache[file];const module={exp
 const config=load('lib/membership/config.ts'),stripe=load('lib/membership/stripe.ts');
 test('agreed prices, VAT included (6 Dec 2026, 18:07)',()=>{
  assert.deepEqual(JSON.parse(JSON.stringify(config.BUNDLE_AMOUNTS)),{GBP:{bundle10:250,bundle50:1125,bundle100:2000},USD:{bundle10:369,bundle50:1639,bundle100:2899},EUR:{bundle10:329,bundle50:1449,bundle100:2579}});
- assert.equal(config.SEARCH_BUNDLES.bundle50.searches,50);assert.equal(config.BUNDLE_VALID_MONTHS,12);
+ assert.equal(config.SEARCH_BUNDLES.bundle50.searches,50);assert.deepEqual(JSON.parse(JSON.stringify(config.BUNDLE_VALID_MONTHS)),{bundle10:3,bundle50:6,bundle100:12});assert.equal(config.BUNDLE_CARRY_FORWARDS,1);
  assert.equal(stripe.bundleLookupKey('bundle100','EUR'),'medicea_bundle100_eur');
 });
 const now=Date.UTC(2026,11,6,18),t=Math.floor(now/1000);

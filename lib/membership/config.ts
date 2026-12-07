@@ -84,7 +84,10 @@ export const BUNDLE_AMOUNTS: Record<BillingCurrency, Record<SearchBundle, number
   USD: {bundle10:369, bundle50:1639, bundle100:2899},
   EUR: {bundle10:329, bundle50:1449, bundle100:2579},
 };
-export const BUNDLE_VALID_MONTHS = 12;
+// Validity by bundle size (owner, 7 Dec 2026). The billing database applies it (medicea_billing.bundle_valid_months);
+// a new purchase carries older bundles forward to its own expiry, once per bundle.
+export const BUNDLE_VALID_MONTHS: Record<SearchBundle, number> = {bundle10:3, bundle50:6, bundle100:12};
+export const BUNDLE_CARRY_FORWARDS = 1;
 export function isSearchBundle(value:unknown):value is SearchBundle {
   return typeof value==='string'&&Object.prototype.hasOwnProperty.call(SEARCH_BUNDLES,value);
 }
