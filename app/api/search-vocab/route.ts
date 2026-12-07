@@ -369,6 +369,46 @@ export async function GET(req:Request){
    const res=await d.$queryRawUnsafe(`SELECT coalesce(agreed,'unanswered') AS result, count(*)::int AS descriptions FROM ${T} GROUP BY 1 ORDER BY 2 DESC`);
    return json({step,ms:Date.now()-started,...totals,result:res});
   }
+  if(step==='formroute'){
+   // General form terms with a separately stated route (owner approval 7 Dec 2026). Where a register gives only a general form word
+   // ("SOLUTION") and states the route in its own field ("ORAL"), the pair is mapped once to the standard form list.
+   // Fable and Opus answer independently; a pair is used only where both give the same form and it is not "other". Needs &build=.
+   if(!/^[a-z0-9]{3,12}$/.test(b))return json({error:'build id needed'},400);
+   const FR=`${S}.form_route`,P=`${S}.presentation_${b}`;
+   await d.$executeRawUnsafe(`CREATE TABLE IF NOT EXISTS ${FR}(source_system text NOT NULL, form_term text NOT NULL, route_text text NOT NULL, answer_a text, answer_b text, form text, updated_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(source_system,form_term,route_text))`);
+   const added=await d.$executeRawUnsafe(`INSERT INTO ${FR}(source_system,form_term,route_text)
+     SELECT DISTINCT cs.source_system, p.forms->0->>'text', (SELECT string_agg(r->>'text',', ') FROM jsonb_array_elements(p.routes) r)
+     FROM ${P} p JOIN ${S}.country_source cs USING(country) JOIN ${V} v ON v.kind='form' AND v.source_system=cs.source_system AND v.source_term=p.forms->0->>'text'
+     WHERE jsonb_array_length(p.forms)=1 AND jsonb_array_length(p.routes)>0 AND v.state LIKE 'confirmed%' AND v.std->>'form'='other' AND p.category='medicine' ON CONFLICT DO NOTHING`);
+   const system=`You receive a JSON list of numbered items from official medicines registers. Each item has "form" (the register's dose-form term, which alone is too general to classify) and "route" (the route or routes of administration the same register states for the product, in a separate field). Reply with ONLY a JSON array, one object per item, with the item's number as "n" and "form".\n"form" is exactly one entry of this closed list: ${JSON.stringify([...FORMS.filter(f=>f!=='other'),...FORMS_EXTRA,'other'])}.\nRules:\n- Choose an entry only when the form term and the stated route together name that entry without doubt: a solution given by mouth is "oral solution"; a suspension given by mouth is "oral suspension"; drops given in the eye are "eye drops"; a spray given in the nose is "nasal spray"; a solution applied to the skin is "cutaneous solution"; a spray applied to the skin is "cutaneous spray"; a solution given only by injection or infusion routes is "solution for injection".\n- The form term must itself name the physical form. A word that does not (for example "liquid", which may be a solution, a suspension or an emulsion; "kit"; "concentrate") is "other" whatever the route.\n- If several routes are stated and they would lead to different entries, answer "other".\n- A term that says the product must be made up first (for example "for suspension", "powder, for solution") is "other".\n- If no entry is certain, answer "other". Never pick an entry that is only similar.`;
+   const key=process.env.ANTHROPIC_API_KEY?.trim();
+   const totals={calls:0,input:0,output:0,failed:0,first_error:''};
+   const allowed=new Set([...FORMS,...FORMS_EXTRA]);
+   for(const [col,model] of [['answer_a','claude-fable-5-2'],['answer_b','claude-opus-5-5']] as const){
+    const rows:any[]=await d.$queryRawUnsafe(`SELECT source_system,form_term,route_text FROM ${FR} WHERE ${col} IS NULL ORDER BY ${col==='answer_a'?'form_term,route_text':'md5(form_term||route_text)'}`);
+    const jobs:any[][]=[];for(let i=0;i<rows.length;i+=50)jobs.push(rows.slice(i,i+50));
+    let next=0;
+    const worker=async()=>{while(next<jobs.length&&Date.now()-started<200_000){const job=jobs[next++];
+     try{const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),100_000);let payload:any;
+      try{const response=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',cache:'no-store',signal:controller.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+key,'anthropic-version':'2023-06-01'},
+        body:JSON.stringify({model,max_tokens:5000,system,messages:[{role:'user',content:JSON.stringify(job.map((r,i)=>({n:i+1,form:r.form_term,route:r.route_text})))}]})});
+       payload=await response.json();if(!response.ok)throw Error('HTTP_'+response.status+' '+String(payload?.error?.type||''));}finally{clearTimeout(timer);}
+      const text=(payload.content||[]).filter((c:any)=>c.type==='text').map((c:any)=>c.text).join('');
+      let arr:any[]=[];try{arr=JSON.parse(text.slice(text.indexOf('['),text.lastIndexOf(']')+1));}catch{arr=[];}
+      const byN=new Map<number,any>();for(const o of Array.isArray(arr)?arr:[])if(o&&Number.isInteger(o.n))byN.set(o.n,o);
+      totals.calls++;totals.input+=payload.usage?.input_tokens||0;totals.output+=payload.usage?.output_tokens||0;
+      const out=job.map((r,i)=>{const v=String(byN.get(i+1)?.form||'').trim().toLowerCase();return {sys:r.source_system,f:r.form_term,r:r.route_text,v:allowed.has(v)?v:null};});
+      await d.$executeRawUnsafe(`UPDATE ${FR} t SET ${col}=x.v, updated_at=now() FROM jsonb_to_recordset($1::jsonb) AS x(sys text,f text,r text,v text) WHERE t.source_system=x.sys AND t.form_term=x.f AND t.route_text=x.r`,JSON.stringify(out));
+      await d.$executeRawUnsafe(`INSERT INTO ${U}(model,kind,pass,terms,input_tokens,output_tokens) VALUES($1,'form+route',$2,$3,$4,$5)`,model,col,job.length,payload.usage?.input_tokens||0,payload.usage?.output_tokens||0);
+     }catch(e:any){totals.failed++;if(!totals.first_error)totals.first_error=String(e?.message||e).slice(0,140);}
+    }};
+    await Promise.all(Array.from({length:6},worker));
+   }
+   const applied=await d.$executeRawUnsafe(`UPDATE ${FR} SET form=answer_a, updated_at=now() WHERE form IS NULL AND answer_a=answer_b AND answer_a<>'other'`);
+   const res=await d.$queryRawUnsafe(`SELECT source_system, count(*)::int AS pairs, count(*) FILTER (WHERE form IS NOT NULL)::int AS named, count(*) FILTER (WHERE answer_a='other' AND answer_b='other')::int AS other_both_agree, count(*) FILTER (WHERE answer_a IS DISTINCT FROM answer_b)::int AS models_disagree, count(*) FILTER (WHERE answer_a IS NULL OR answer_b IS NULL)::int AS unanswered FROM ${FR} GROUP BY 1 ORDER BY 1`);
+   const list=await d.$queryRawUnsafe(`SELECT source_system||' | '||form_term||' + '||route_text||' => '||coalesce(form,'('||coalesce(answer_a,'?')||' / '||coalesce(answer_b,'?')||')') AS line FROM ${FR} ORDER BY (form IS NULL), 1 LIMIT 400`);
+   return json({step,ms:Date.now()-started,added,...totals,applied,result:res,list:(list as any[]).map(r=>r.line)});
+  }
   if(step==='forms2'){
    // Extended standard form list (owner approval 6 Dec 2026). Only terms whose agreed form is "other" are looked at again, in every country.
    // Fable and Opus answer independently; a term changes only where both give the same form and it is not "other".
