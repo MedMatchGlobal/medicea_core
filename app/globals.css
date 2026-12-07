@@ -733,3 +733,5 @@ body { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
  .membership-preview .language-control{grid-column:3}
  .membership-preview .language-control button{min-width:0!important;padding:9px 10px!important;font-size:12px!important}
 }
+
+.membership-preview .header-account .header-searches-left{font-weight:500;color:#4a6b7c;margin-inline-start:4px;white-space:nowrap}

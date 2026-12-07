@@ -4,7 +4,7 @@
 // the medicéa leaflet. Escalation when the result is deficient (owner decision 2026-12-02):
 //   Haiku research  ->  Haiku research aimed at the gaps  ->  Sonnet research aimed at the gaps.
 // Nothing is inferred: every profile field must be stated in text that came from a retrieved source.
-import {claudeResearchText,claudeStructure,claudeWriteFromText} from './claude-preview';
+import {claudeResearchText,claudeStructure,claudeWriteFromText,pdfToText} from './claude-preview';
 import {sameVariant,ingredientKey,variantKey} from './variant-identity';
 import {nearMatchCopy} from '../i18n/near-match';
 import {aiConfig} from './ai-config';
@@ -282,11 +282,31 @@ export function chooseOfficialDocument(documents:{url:string;text:string}[],kind
  return usable.find(d=>d.kind==='PATIENT_LEAFLET')||usable[0]||null;
 }
 // The chosen variant's own official document: opened once, checked by code, saved. Shared by verification and the leaflet.
+// Kind of a register document from its own address only; an address that does not say is not used directly.
+const directKind=(url:string):DocumentKind|null=>/[?&]ts=FI\b|foglio|package-?leaflet|\bpil\b|notice/i.test(url)?'PATIENT_LEAFLET':/[?&]ts=RCP\b|smpc|\bspc\b|\brcp\b/i.test(url)?'PROFESSIONAL_INFORMATION':null;
+async function directOfficialDocument(sources:string[],id:LeafletIdentity):Promise<{url:string;text:string;kind:DocumentKind}|null>{
+ const found:{url:string;text:string;kind:DocumentKind}[]=[];
+ for(const url of sources.filter(u=>/^https:\/\//.test(u)).slice(0,2)){
+  const kind=directKind(url);if(!kind)continue;
+  try{const r=await fetch(url,{signal:AbortSignal.timeout(15_000),headers:{'Accept':'application/pdf,text/html;q=0.8,*/*;q=0.5'},redirect:'follow'});
+   const type=String(r.headers.get('content-type')||'');let text='';
+   if(r.ok&&/pdf/i.test(type)){const buf=Buffer.from(await r.arrayBuffer());if(buf.length<=12_000_000)text=await pdfToText(buf.toString('base64'));}
+   console.info('[Direct document]',{host:new URL(url).hostname,status:r.status,type:type.slice(0,40),chars:text.length,kind});
+   if(text&&documentStatesVariant(text,id))found.push({url,text,kind});
+  }catch(error:any){console.info('[Direct document]',{host:(()=>{try{return new URL(url).hostname}catch{return ''}})(),error:String(error?.name||'error')});}
+ }
+ return found.find(d=>d.kind==='PATIENT_LEAFLET')||found[0]||null;
+}
 export async function variantDocument(id:LeafletIdentity,deadline:number):Promise<{text:string;retrieved:string[];opened:string[];kind?:DocumentKind;checked?:string;leafletLangs?:string[]}|null>{
  const key=leafletDocumentKey(id);
  const saved:any=await readMedicineResearch('document v3: '+key,id.country,KEEP_DAYS);
  if(saved?.text&&documentStatesVariant(saved.text,id)){console.info('[Variant document]',{cached:true,kind:saved.kind});return saved;}
  if(deadline-Date.now()<30_000)return null;
+ // A register's own document address (e.g. AIFA) is first opened directly by the server: no AI cost, and it works
+ // where the AI fetch tool is refused (seen 7 Dec 2026). The same code check applies: the text must state the variant.
+ const direct=await directOfficialDocument(id.sources||[],id);
+ if(direct){const record={text:('['+direct.url+']\n'+direct.text).slice(0,160_000),retrieved:[direct.url],opened:[direct.url],kind:direct.kind,structured:null,tier:'direct',updated:new Date().toISOString(),checked:new Date().toISOString(),leafletLangs:[] as string[]};
+  await writeMedicineResearch('document v3: '+key,id.country,[],record);return record;}
  // Candidate pages go in the user message as plain lines so the fetch tool may open them exactly as written.
  const r=await claudeResearchText(leafletDocumentInstruction(id),`Country: ${id.country}\nProduct: ${id.productName}\nIngredients: ${id.ingredients.map(i=>i.name+' '+i.strength).join(' + ')}\nForm: ${id.form}\nCandidate pages, patient leaflet addresses first:\n${leafletCandidates(id.sources||[]).map(u=>'- '+u).join('\n')}`,deadline,{maxTokens:1500,effort:'low',maxFetches:3,maxContentTokens:24000,maxSearches:3});
  const kinds=documentKinds(r.text),pick=chooseOfficialDocument(r.documents,kinds,id);

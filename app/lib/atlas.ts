@@ -48,10 +48,18 @@ export const atlasCountryCode=(value:unknown):string|null=>{
 // A country is offered to users when the Atlas marks it ready. On non-production deployments the owner may also
 // list countries still in preparation (MEDICEA_ATLAS_PREVIEW_COUNTRIES=GB,IT,FR) to test them before they go live.
 const previewCodes=()=>process.env.VERCEL_ENV==='production'?[]:(process.env.MEDICEA_ATLAS_PREVIEW_COUNTRIES||'').toUpperCase().split(/[\s,]+/).filter(c=>ISO.test(c));
+// v1_countries() takes about 15 s (7 Dec 2026). Its answer is kept in Vercel's shared data cache for an hour and
+// refreshed in the background, so no person waits for it; each server instance also keeps its own copy.
+async function loadCountries(){const t0=Date.now();const rows=plain(await q('SELECT * FROM medicea_search.v1_countries()'));console.info('[Atlas] countries ms',Date.now()-t0);return rows;}
+async function sharedCountries():Promise<any[]>{
+ let cached:null|(()=>Promise<any[]>)=null;
+ try{const {unstable_cache}=await import('next/cache');cached=unstable_cache(loadCountries,['atlas-v1-countries'],{revalidate:3600});}catch{/* outside Next.js */}
+ return cached?cached():loadCountries();
+}
 let countriesCache:{at:number;rows:any[]}|null=null;
 export async function atlasCountries():Promise<any[]>{
  if(countriesCache&&Date.now()-countriesCache.at<60*60_000)return countriesCache.rows;
- const t0=Date.now();const rows=plain(await q('SELECT * FROM medicea_search.v1_countries()'));console.info('[Atlas] countries ms',Date.now()-t0);
+ const rows=await sharedCountries();
  const preview=previewCodes();
  const out=rows.map((r:any)=>({...r,name:atlasCountryName(String(r.country)),enabled:r.status==='ready'||preview.includes(String(r.country)),preview:r.status!=='ready'&&preview.includes(String(r.country))}));
  countriesCache={at:Date.now(),rows:out};return out;

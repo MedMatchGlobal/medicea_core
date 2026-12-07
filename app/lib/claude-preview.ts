@@ -177,7 +177,7 @@ export async function claudeCompletion(endpoint:string,init:RequestInit){
 
 
 // PDF bytes to plain text (no AI). Returns '' when the file cannot be read, for example a scanned image.
-async function pdfToText(base64:string):Promise<string>{
+export async function pdfToText(base64:string):Promise<string>{
  try{
   const {extractText,getDocumentProxy}=await import('unpdf');
   const doc=await getDocumentProxy(new Uint8Array(Buffer.from(base64,'base64')));
