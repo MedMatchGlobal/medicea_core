@@ -2,7 +2,7 @@
 // Contract: project document claude/medicea-search-layer-STATE.md, sections 2 and 3. Columns are read by name.
 // This file never writes; the login it uses (MEDICEA_CATALOGUE_DATABASE_URL) is read-only at the database.
 type Db={$queryRawUnsafe:(query:string,...values:unknown[])=>Promise<any[]>};
-let client:Db|null=null;
+let client:(Db&{$disconnect?:()=>Promise<void>})|null=null;
 async function db():Promise<Db>{
  const raw=(process.env.MEDICEA_CATALOGUE_DATABASE_URL||'').trim().replace(/^['"]|['"]$/g,'');
  if(!raw)throw new Error('ATLAS_NOT_CONFIGURED');
@@ -13,13 +13,28 @@ async function db():Promise<Db>{
   if(/^verify-/.test(u.searchParams.get('sslmode')||''))u.searchParams.set('sslmode','require');
   for(const p of ['sslnegotiation','sslrootcert'])u.searchParams.delete(p);
   if(u.port==='6432')u.searchParams.set('pgbouncer','true');
-  if(!u.searchParams.has('connection_limit'))u.searchParams.set('connection_limit','1');
+  // Several Atlas calls can share one server instance at once (page warm-up, countries, search): allow 3 connections.
+  // A connection the database has silently dropped must fail fast and be replaced, not hang the search for 30 s.
+  if(!u.searchParams.has('connection_limit'))u.searchParams.set('connection_limit','3');
+  for(const [k,v] of [['connect_timeout','8'],['pool_timeout','8'],['socket_timeout','12']])if(!u.searchParams.has(k))u.searchParams.set(k,v);
   connection=u.toString();}catch{/* use as given */}
  return client=new PrismaClient({datasources:{db:{url:connection}},log:['error']}) as unknown as Db;
 }
 // Shown on the site: human medicines and supplements; products with no category stated by the source are kept
 // (the UK source states none for 16,945 products). Homeopathic products are left out of searches (owner, 5 Dec 2026).
 const CATEGORIES=['human medicine','food supplement','not stated'];
+// One Atlas query. On a connection failure (dropped or stale connection, pool timeout) the client is replaced and
+// the query is tried once more, so a person never waits on a dead connection (seen 7 Dec 2026).
+const CONNECTION=/connection|pool|timed out|ECONNRESET|socket|closed|terminat|P1001|P1017|P2024/i;
+async function q(sql:string,...values:unknown[]):Promise<any[]>{
+ try{return await (await db()).$queryRawUnsafe(sql,...values);}
+ catch(error:any){
+  if(!CONNECTION.test(String(error?.message||error?.code||'')))throw error;
+  console.warn('[Atlas] connection replaced',String(error?.code||'').slice(0,12));
+  const old=client;client=null;old?.$disconnect?.().catch(()=>{});
+  return await (await db()).$queryRawUnsafe(sql,...values);
+ }
+}
 const plain=(rows:any[])=>JSON.parse(JSON.stringify(rows,(_k,v)=>typeof v==='bigint'?Number(v):v));
 const ISO=/^[A-Z]{2}$/;
 // Country names as the site's pickers use them. Only countries the Atlas can hold are listed.
@@ -35,23 +50,23 @@ const previewCodes=()=>process.env.VERCEL_ENV==='production'?[]:(process.env.MED
 let countriesCache:{at:number;rows:any[]}|null=null;
 export async function atlasCountries():Promise<any[]>{
  if(countriesCache&&Date.now()-countriesCache.at<5*60_000)return countriesCache.rows;
- const rows=plain(await (await db()).$queryRawUnsafe('SELECT * FROM medicea_search.v1_countries()'));
+ const rows=plain(await q('SELECT * FROM medicea_search.v1_countries()'));
  const preview=previewCodes();
  const out=rows.map((r:any)=>({...r,name:atlasCountryName(String(r.country)),enabled:r.status==='ready'||preview.includes(String(r.country)),preview:r.status!=='ready'&&preview.includes(String(r.country))}));
  countriesCache={at:Date.now(),rows:out};return out;
 }
 export async function atlasEnabled(code:string):Promise<boolean>{return (await atlasCountries()).some(c=>c.country===code&&c.enabled);}
 export async function atlasVariants(country:string,typed:string):Promise<any[]>{
- return plain(await (await db()).$queryRawUnsafe('SELECT * FROM medicea_search.v1_variants($1,$2,$3::text[],false)',country,typed,CATEGORIES));
+ return plain(await q('SELECT * FROM medicea_search.v1_variants($1,$2,$3::text[],false)',country,typed,CATEGORIES));
 }
 export async function atlasProduct(variantId:string):Promise<any|null>{
- return plain(await (await db()).$queryRawUnsafe('SELECT * FROM medicea_search.v1_product($1)',variantId))[0]||null;
+ return plain(await q('SELECT * FROM medicea_search.v1_product($1)',variantId))[0]||null;
 }
 export async function atlasEquivalents(variantId:string,destination:string):Promise<any[]>{
- return plain(await (await db()).$queryRawUnsafe('SELECT * FROM medicea_search.v1_equivalents($1,$2,$3::text[],false)',variantId,destination,CATEGORIES));
+ return plain(await q('SELECT * FROM medicea_search.v1_equivalents($1,$2,$3::text[],false)',variantId,destination,CATEGORIES));
 }
 export async function atlasGenerics(variantId:string):Promise<any[]>{
- return plain(await (await db()).$queryRawUnsafe('SELECT * FROM medicea_search.v1_generics($1,$2::text[],false)',variantId,CATEGORIES));
+ return plain(await q('SELECT * FROM medicea_search.v1_generics($1,$2::text[],false)',variantId,CATEGORIES));
 }
 
 // Closest products when the register lists no exact equivalent (owner's near-match design of 4 Dec 2026, applied to

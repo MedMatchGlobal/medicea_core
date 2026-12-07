@@ -73,6 +73,10 @@ import { isRTL, loadStrings, SUPPORTED_LANGS } from './i18n/i18n';
 import { registerUsage } from './lib/subscriptionClient';
 import { hasFreeQuota, incrementUsage } from './lib/usageTracker';
 
+// The Atlas country list, tried up to three times: a failed first call must not send an Atlas search to the web.
+const atlasCountriesFetch=async():Promise<Response>=>{let last:Response|null=null;for(let i=0;i<3;i++){try{const r=await fetch('/api/atlas/countries');if(r.ok)return r;last=r;}catch{}await new Promise(w=>setTimeout(w,1500));}return last||new Response(null,{status:503});};
+
+
 /** Feature flag: turn free-usage limits on/off from env */
 const BETA_TESTING = process.env.NEXT_PUBLIC_BETA_TESTING === 'true';
 const LIMITS_ON = !BETA_TESTING && process.env.NEXT_PUBLIC_ENABLE_USAGE_LIMITS === 'true';
@@ -573,7 +577,7 @@ function Home({ petMode = false, originVariantSelectionEnabled=false }: { petMod
   const [atlasQuery,setAtlasQuery]=useState<{mode:'international'|'generic'|'leaflet';origin:string;target:string;name:string;dosage:string;key:number}|null>(null);
   // Warm the two Atlas search functions as soon as the page opens, so the first search does not wait for them to start.
   useEffect(()=>{for(const path of ['/api/atlas/variants','/api/atlas/equivalents'])fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({warm:true})}).catch(()=>{});},[]);
-  useEffect(()=>{let live=true;fetch('/api/atlas/countries').then(r=>r.ok?r.json():null).then(d=>{if(!live||!Array.isArray(d?.countries))return;const on=d.countries.filter((c:any)=>c.enabled);setAtlas({names:on.map((c:any)=>String(c.name)),attribution:Object.fromEntries(on.map((c:any)=>[String(c.name),String(c.attribution_text||'')]))});}).catch(()=>{});return()=>{live=false;};},[]);
+  useEffect(()=>{let live=true;atlasCountriesFetch().then(r=>r.ok?r.json():null).then(d=>{if(!live||!Array.isArray(d?.countries))return;const on=d.countries.filter((c:any)=>c.enabled);setAtlas({names:on.map((c:any)=>String(c.name)),attribution:Object.fromEntries(on.map((c:any)=>[String(c.name),String(c.attribution_text||'')]))});}).catch(()=>{});return()=>{live=false;};},[]);
   const DATABASE_COUNTRIES=atlas.names;
   // Whether someone is signed in: decides the header label (Log in / Account). null until known.
   const [signedIn,setSignedIn]=useState<boolean|null>(null);
@@ -879,7 +883,10 @@ function Home({ petMode = false, originVariantSelectionEnabled=false }: { petMod
     }
     /* ---------------------------------------------------------------------- */
     // Atlas countries: answered from the official registers, with no AI call, no sign-in and no usage count.
-    if(!selection&&!petMode&&(mode==='international'||mode==='generic'||mode==='leaflet')&&selectedDrug.trim().length>=3&&atlas.names.includes(originCode)&&(mode!=='international'||atlas.names.includes(targetCode))){
+    // If the Atlas country list has not loaded (database briefly unreachable), ask again before choosing the web search.
+    let atlasNames=atlas.names;
+    if(!atlasNames.length&&!selection&&!petMode){try{const r=await atlasCountriesFetch();const d=r.ok?await r.json():null;if(Array.isArray(d?.countries)){const on=d.countries.filter((c:any)=>c.enabled);atlasNames=on.map((c:any)=>String(c.name));setAtlas({names:atlasNames,attribution:Object.fromEntries(on.map((c:any)=>[String(c.name),String(c.attribution_text||'')]))});}}catch{/* web search as before */}}
+    if(!selection&&!petMode&&(mode==='international'||mode==='generic'||mode==='leaflet')&&selectedDrug.trim().length>=3&&atlasNames.includes(originCode)&&(mode!=='international'||atlasNames.includes(targetCode))){
       // Results need a signed-in account (owner, 6 December 2026). Atlas searches are not counted against the allowance.
       if(membershipEnabled){
         setCheckingAccess(true);

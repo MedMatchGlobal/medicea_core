@@ -6,6 +6,10 @@ import {atlasCopy,atlasPhrase,atlasForm,atlasRoute} from '../i18n/atlas';
 import {originChoiceCopy} from '../i18n/origin-choice';
 import {nearMatchCopy} from '../i18n/near-match';
 
+// The Atlas country list, tried up to three times: a failed first call must not send an Atlas search to the web.
+const atlasCountriesFetch=async():Promise<Response>=>{let last:Response|null=null;for(let i=0;i<3;i++){try{const r=await fetch('/api/atlas/countries');if(r.ok)return r;last=r;}catch{}await new Promise(w=>setTimeout(w,1500));}return last||new Response(null,{status:503});};
+
+
 type Row=Record<string,any>;
 const stated=(v:unknown)=>v!==null&&v!==undefined&&v!=='not stated'&&v!=='none'&&v!=='unknown'&&v!=='';
 const httpsUrl=(v:unknown)=>{try{const u=new URL(String(v));return u.protocol==='https:'?u.href:null;}catch{return null;}};
@@ -109,7 +113,7 @@ export default function AtlasSearch({mode,origin,target,name,dosage,lang,attribu
  // The destination's official language, from the Atlas (v1_countries.pharmacist_languages), preselected in the
  // pharmacist conversation when the country has exactly one. Several official languages: nothing is preselected.
  const [officialLanguage,setOfficialLanguage]=useState<Record<string,string>>({});
- useEffect(()=>{let live=true;fetch('/api/atlas/countries').then(r=>r.ok?r.json():null).then(d=>{if(!live||!Array.isArray(d?.countries))return;
+ useEffect(()=>{let live=true;atlasCountriesFetch().then(r=>r.ok?r.json():null).then(d=>{if(!live||!Array.isArray(d?.countries))return;
   setOfficialLanguage(Object.fromEntries(d.countries.filter((c:any)=>Array.isArray(c.pharmacist_languages)&&c.pharmacist_languages.length===1).map((c:any)=>[c.country,String(c.pharmacist_languages[0])])));}).catch(()=>{});
   return()=>{live=false;};},[]);
  useEffect(()=>{let live=true;setVariants(null);setChosen(null);setMatches(null);setError('');
