@@ -669,6 +669,7 @@ function variantSteps(b:string):Record<string,string[]>{
      ln.unit_words, CASE WHEN ln.n_ing=1 AND ln.all_pct THEN 'mg/mg:'||${S}.numtxt(ln.pct_amount/100) END AS alt_key_w, CASE WHEN ln.n_ing=1 AND ln.all_pct THEN 'mg/ml:'||${S}.numtxt(ln.pct_amount*10) END AS alt_key_v,
      CASE WHEN jsonb_array_length(rep.forms)=1 AND fv.state LIKE 'confirmed%' THEN fv.made_up_as END AS made_up_as, sx.pattern AS strength_pattern,
      NULL::boolean AS comparable, NULL::text AS not_comparable_reason, rep.readiness,
+     NULL::text AS category_source,
      (coalesce(ln.all_mapped,false) AND coalesce(ln.n_ing,0)>0) AS substances_known,
      (coalesce(rep.readiness,'') !~ '^(status in the source|authorisation not active|marked invalid|marketing end date has passed|disinfectant|homeopathic)') AS offerable
     FROM rep JOIN ${CS} cs ON cs.country=rep.country
@@ -760,6 +761,11 @@ function variantSteps(b:string):Record<string,string[]>{
   interface:[
    // Per-country figures are counted once here and stored, so v1_countries() answers at once instead of counting every product on each call
    // (it took 15 to 40 seconds on 7 Dec 2026 once the USA was in the layer).
+   // Columns added to the variant table since the first builds, in the order in which they were added. A view can only gain columns at its end,
+   // so every build must show them in this same order; an older build gets the missing ones here (empty), which also keeps a switch back possible.
+   `ALTER TABLE ${V} ADD COLUMN IF NOT EXISTS category_source text`,
+   `ALTER TABLE ${V} ADD COLUMN IF NOT EXISTS substances_known boolean`,
+   `ALTER TABLE ${V} ADD COLUMN IF NOT EXISTS offerable boolean`,
    `CREATE TABLE IF NOT EXISTS ${S}.cstats_${b} AS SELECT country, max(source_date) AS source_date, max(source_retrieved) AS source_retrieved, array_agg(DISTINCT category) AS categories_present, count(*) AS variants, count(*) FILTER (WHERE comparable) AS variants_comparable FROM ${V} GROUP BY country`,
    `CREATE OR REPLACE VIEW ${S}.current_cstats AS SELECT * FROM ${S}.cstats_${b}`,
    `CREATE OR REPLACE VIEW ${S}.current_variant AS SELECT * FROM ${V}`,
