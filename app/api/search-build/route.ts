@@ -758,6 +758,10 @@ function variantSteps(b:string):Record<string,string[]>{
   ],
   // The website interface, version 1. Views point at this build; functions read the views.
   interface:[
+   // Per-country figures are counted once here and stored, so v1_countries() answers at once instead of counting every product on each call
+   // (it took 15 to 40 seconds on 7 Dec 2026 once the USA was in the layer).
+   `CREATE TABLE IF NOT EXISTS ${S}.cstats_${b} AS SELECT country, max(source_date) AS source_date, max(source_retrieved) AS source_retrieved, array_agg(DISTINCT category) AS categories_present, count(*) AS variants, count(*) FILTER (WHERE comparable) AS variants_comparable FROM ${V} GROUP BY country`,
+   `CREATE OR REPLACE VIEW ${S}.current_cstats AS SELECT * FROM ${S}.cstats_${b}`,
    `CREATE OR REPLACE VIEW ${S}.current_variant AS SELECT * FROM ${V}`,
    `CREATE OR REPLACE VIEW ${S}.current_vterm AS SELECT * FROM ${T}`,
    `CREATE OR REPLACE VIEW ${S}.current_vname AS SELECT * FROM ${S}.vname_${b}`,
@@ -845,9 +849,9 @@ function variantSteps(b:string):Record<string,string[]>{
    `CREATE OR REPLACE FUNCTION ${S}.v1_generics(p_variant_id text, p_categories text[] DEFAULT NULL, p_include_homeopathic boolean DEFAULT true) RETURNS SETOF ${S}.v1_equivalents_result LANGUAGE sql STABLE AS $f$
      SELECT * FROM ${S}.v1_equivalents(p_variant_id,(SELECT country FROM ${S}.current_variant WHERE variant_id=p_variant_id),p_categories,p_include_homeopathic) $f$`,
    `CREATE OR REPLACE FUNCTION ${S}.v1_countries() RETURNS TABLE(country text, status text, source_name text, source_date text, source_retrieved text, source_licence text, attribution_text text, categories_present text[], homeopathic_present boolean, variants bigint, variants_comparable bigint, pharmacist_languages text[], pharmacist_languages_source text, data_last_changed text) LANGUAGE sql STABLE AS $f$
-     SELECT cs.country, cs.status, cs.source_name, max(v.source_date), max(v.source_retrieved), cs.source_licence, cs.attribution_text, array_agg(DISTINCT v.category), cs.marks_homeopathic, count(*), count(*) FILTER (WHERE v.comparable), cs.pharmacist_languages, cs.pharmacist_languages_source,
+     SELECT cs.country, cs.status, cs.source_name, st.source_date, st.source_retrieved, cs.source_licence, cs.attribution_text, st.categories_present, cs.marks_homeopathic, st.variants, st.variants_comparable, cs.pharmacist_languages, cs.pharmacist_languages_source,
       (SELECT left(coalesce(finished_at,started_at)::text,10) FROM ${S}.build_log WHERE build_id='${b}')
-     FROM ${S}.country_source cs JOIN ${S}.current_variant v USING(country) GROUP BY cs.country, cs.status, cs.source_name, cs.source_licence, cs.attribution_text, cs.marks_homeopathic, cs.pharmacist_languages, cs.pharmacist_languages_source $f$`,
+     FROM ${S}.country_source cs JOIN ${S}.current_cstats st USING(country) $f$`,
   ],
  };
 }
