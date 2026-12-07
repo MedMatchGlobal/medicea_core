@@ -412,7 +412,8 @@ export async function GET(req:Request){
    const applied=await d.$executeRawUnsafe(`UPDATE ${FR} SET form=answer_a, updated_at=now() WHERE form IS NULL AND answer_a=answer_b AND answer_a<>'other'`);
    const res=await d.$queryRawUnsafe(`SELECT source_system, count(*)::int AS pairs, count(*) FILTER (WHERE form IS NOT NULL)::int AS named, count(*) FILTER (WHERE answer_a='other' AND answer_b='other')::int AS other_both_agree, count(*) FILTER (WHERE answer_a IS DISTINCT FROM answer_b)::int AS models_disagree, count(*) FILTER (WHERE answer_a IS NULL OR answer_b IS NULL)::int AS unanswered FROM ${FR} GROUP BY 1 ORDER BY 1`);
    const list=await d.$queryRawUnsafe(`SELECT source_system||' | '||form_term||' + '||route_text||' => '||coalesce(form,'('||coalesce(answer_a,'?')||' / '||coalesce(answer_b,'?')||')') AS line FROM ${FR} ORDER BY (form IS NULL), 1 LIMIT 400`);
-   return json({step,ms:Date.now()-started,added,...totals,applied,result:res,list:(list as any[]).map(r=>r.line)});
+   const only=q.get('system')||'';
+   return json({step,ms:Date.now()-started,added,...totals,applied,result:res,list:(list as any[]).map(r=>r.line).filter(l=>!only||l.startsWith(only+' |')).filter(l=>q.get('quiet')!=='1'||!l.endsWith(')'))});
   }
   if(step==='forms2'){
    // Extended standard form list (owner approval 6 Dec 2026). Only terms whose agreed form is "other" are looked at again, in every country.
@@ -492,6 +493,7 @@ export async function GET(req:Request){
    if(left[0].n===0)applied=await d.$executeRawUnsafe(`UPDATE ${V} SET std=jsonb_set(std,'{route}',to_jsonb(route2_a)), state=state||' ; extended route list, two models agreed', updated_at=now() WHERE ${WHERE} AND route2_a=route2_b AND route2_a<>'other'`);
    const named=await d.$queryRawUnsafe(`SELECT kind, std->>'route' AS route, count(*)::int AS terms, (array_agg(source_term ORDER BY md5(source_term)))[1:2] AS examples FROM ${V} WHERE state LIKE '%extended route list%' GROUP BY 1,2 ORDER BY 1,3 DESC`);
    const other=await d.$queryRawUnsafe(`SELECT kind, source_system, source_term, route2_a, route2_b FROM ${V} WHERE ${WHERE} ORDER BY 1,2,3 LIMIT 80`);
+   if(q.get('quiet')==='1')return json({step,ms:Date.now()-started,...totals,unanswered:left[0].n,applied,named_kinds:(named as any[]).length,still_other:(other as any[]).length});
    return json({step,ms:Date.now()-started,...totals,unanswered:left[0].n,applied,named,still_other:other});
   }
   if(step==='fix_forms'){
