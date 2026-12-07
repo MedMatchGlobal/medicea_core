@@ -110,6 +110,10 @@ export async function GET(req:Request){
     `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'form','FR-BDPM',p.forms->0->>'text' FROM ${P} p WHERE p.country='FR' AND p.category='medicine' AND coalesce(p.forms->0->>'text','')<>'' ON CONFLICT DO NOTHING`,
     `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'route','FR-BDPM',r->>'text' FROM ${P} p, jsonb_array_elements(p.routes) r WHERE p.country='FR' AND r->>'text' IS NOT NULL ON CONFLICT DO NOTHING`,
     `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'legal','FR-BDPM',c FROM ${P} p, jsonb_array_elements_text(p.status->'supply_conditions') c WHERE p.country='FR' ON CONFLICT DO NOTHING`,
+    `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'substance','US-NDC',substance_source FROM ${I} WHERE country='US' ON CONFLICT DO NOTHING`,
+    `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'form','US-NDC',p.forms->0->>'text' FROM ${P} p WHERE p.country='US' AND p.category='medicine' AND coalesce(p.forms->0->>'text','')<>'' ON CONFLICT DO NOTHING`,
+    `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'route','US-NDC',r->>'text' FROM ${P} p, jsonb_array_elements(p.routes) r WHERE p.country='US' AND p.category='medicine' AND r->>'text' IS NOT NULL ON CONFLICT DO NOTHING`,
+    `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'legal','US-NDC',p.status->>'product_type' FROM ${P} p WHERE p.country='US' AND coalesce(p.status->>'product_type','')<>'' ON CONFLICT DO NOTHING`,
    ];
    const out:number[]=[];for(const sql of sqls)out.push(await d.$executeRawUnsafe(sql));
    return json({step,ms:Date.now()-started,rows_affected:out});

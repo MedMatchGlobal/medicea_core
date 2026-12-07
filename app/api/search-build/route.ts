@@ -36,6 +36,8 @@ function steps(b:string):Record<string,string[]>{
  const NUMERIC=`'^[0-9]+(\\.[0-9]+)?$'`;
  const SNF=`(SELECT jsonb_array_elements_text(sources->'fr'->'snapshot_ids') FROM ${S}.build_log WHERE build_id='${b}')`;
  const FS=`${S}.fr_strength_${b}`,FL=`${S}.fr_line_${b}`;
+ const SNU=`(SELECT sources->'us'->>'snapshot_id' FROM ${S}.build_log WHERE build_id='${b}')`;
+ const UW=(x:string)=>`(CASE ${x} WHEN 'ug' THEN 'mcg' WHEN '[iU]' THEN 'IU' WHEN 'mL' THEN 'ml' WHEN 'L' THEN 'l' WHEN 'uL' THEN 'microlitre' ELSE ${x} END)`;
  return {
   // France 1. Pin the newest verified pair of French snapshots (the public medicines database and the regulator's wider register).
   fr_pin:[
@@ -121,6 +123,67 @@ function steps(b:string):Record<string,string[]>{
    `INSERT INTO ${S}.gpack_${b}(country,presentation_id,pack_id,description,status_source,legal_std,legal_source)
     SELECT 'FR', k.product_key, k.pack_key, k.label, concat_ws(' ; ',k.status_raw,k.marketing_state_raw), p.status->>'legal_std', p.status->>'legal_source'
     FROM ${C}.pack k JOIN ${P} p ON p.country='FR' AND p.presentation_id=k.product_key WHERE k.snapshot_id IN ${SNF}`,
+  ],
+  // USA 1. Pin the newest verified copy of the FDA NDC Directory (the list of medicines that companies have listed with FDA as marketed).
+  us_pin:[
+   `UPDATE ${S}.build_log SET sources=sources||jsonb_build_object('us',(SELECT to_jsonb(x) FROM (SELECT snapshot_id,dataset,retrieved_at,import_verified FROM ${C}.source_snapshot WHERE market_code='US' AND snapshot_id LIKE 'us-ndc-%' AND import_verified ORDER BY retrieved_at DESC LIMIT 1) x))
+    WHERE build_id='${b}' AND sources->'us' IS NULL AND EXISTS(SELECT 1 FROM ${C}.source_snapshot WHERE market_code='US' AND snapshot_id LIKE 'us-ndc-%' AND import_verified)`,
+  ],
+  // USA 2. Presentations: one row per product listing (FDA PRODUCTID) of the pinned copy. The company is the labeler, as FDA calls it.
+  us_presentations:[
+   `DELETE FROM ${P} WHERE country='US'`,
+   `INSERT INTO ${P}(country,presentation_id,group_id,name,company,company_role,forms,routes,category,status,documents,substance_text,source_snapshot,source_date,source_retrieved,source_hash,catalogue_ref)
+    SELECT 'US', p.product_key, NULL, coalesce(nullif(trim(p.name),''),'not stated'), nullif(trim(p.holder),''), 'labeler',
+     CASE WHEN coalesce(p.pharmaceutical_form,'')='' THEN '[]'::jsonb ELSE jsonb_build_array(jsonb_build_object('code',NULL,'text',p.pharmaceutical_form)) END,
+     coalesce((SELECT jsonb_agg(jsonb_build_object('code',NULL,'text',x.r) ORDER BY x.ord) FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(to_jsonb(p.routes))='array' THEN to_jsonb(p.routes) ELSE '[]'::jsonb END) WITH ORDINALITY x(r,ord)),'[]'::jsonb),
+     CASE WHEN p.authorisation_state_raw='UNAPPROVED HOMEOPATHIC' THEN 'homeopathic' ELSE 'medicine' END,
+     jsonb_build_object('product_type',to_jsonb(p.supply_conditions)->>'product_type','marketing_category',p.authorisation_state_raw,'application_number',p.authorisation_id,'dea_schedule',to_jsonb(p.supply_conditions)->>'dea_schedule','ndc',p.national_product_id,
+       'start_marketing_date',m.s,'end_marketing_date',m.e,'marketing_state_raw',nullif(concat_ws('; ','marketing start date '||nullif(m.s,''),'marketing end date '||nullif(m.e,'')),'')),
+     '[]'::jsonb, CASE WHEN p.authorisation_state_raw='UNAPPROVED HOMEOPATHIC' THEN hc.t END,
+     p.snapshot_id, s.source_effective_date, s.retrieved_at::date, coalesce(p.provenance->>'archive_sha256',p.provenance->>'sha256','missing'),
+     jsonb_build_object('table','${C}.product','snapshot_id',p.snapshot_id,'product_key',p.product_key,'source_line',p.provenance->'source_line')
+    FROM ${C}.product p JOIN ${C}.source_snapshot s USING(snapshot_id)
+    CROSS JOIN LATERAL (SELECT (p.marketing_state_raw::jsonb)->>'start_marketing_date' AS s, (p.marketing_state_raw::jsonb)->>'end_marketing_date' AS e) m
+    LEFT JOIN (SELECT c.product_key, string_agg(trim(c.substance_name),'/' ORDER BY c.source_line) AS t FROM ${C}.composition c WHERE c.snapshot_id=${SNU} GROUP BY 1) hc ON hc.product_key=p.product_key
+    WHERE p.snapshot_id=${SNU}`,
+  ],
+  // USA 3. Ingredient lines, copied from the source's own columns: one substance, one amount and one unit per line, so the pairing is stated.
+  // The unit is written as "unit/quantity" (for example mg/1 = per dose unit, mg/5mL, g/100g). Standard unit codes are written as the layer's
+  // plain units (ug = microgram, [iU] = international unit). The NDC Directory does not say whether an amount is of the salt or the base.
+  us_ingredients:[
+   `DELETE FROM ${I} WHERE country='US'`,
+   `INSERT INTO ${I}(country,presentation_id,ordinal,substance_source,amount,unit_source,per_amount,per_unit_source,amount_text,basis,basis_source,pairing)
+    WITH c AS (SELECT c.product_key AS pk, c.source_line AS ln, trim(c.substance_name) AS nm, trim(coalesce(c.strength_raw,'')) AS s, trim(coalesce(c.strength_reference_raw,'')) AS r
+        FROM ${C}.composition c JOIN ${P} p ON p.country='US' AND p.presentation_id=c.product_key AND p.category='medicine' WHERE c.snapshot_id=${SNU}),
+    u AS (SELECT c.*, split_part(r,'/',1) AS nu, CASE WHEN position('/' in r)>0 THEN substr(r,position('/' in r)+1) END AS den FROM c),
+    d AS (SELECT u.*, substring(den from '^([0-9]*[.]?[0-9]+)') AS dn, regexp_replace(coalesce(den,''),'^[0-9]*[.]?[0-9]+','') AS du FROM u),
+    x AS (SELECT d.*, coalesce(s ~ '^[0-9]*[.]?[0-9]+$' AND nu<>'' AND nu !~ '[0-9]' AND (den IS NULL OR (position('/' in den)=0 AND du !~ '[0-9]' AND (du<>'' OR dn::numeric=1))),false) AS ok FROM d)
+    SELECT 'US', pk, row_number() OVER (PARTITION BY pk ORDER BY ln), nm,
+     CASE WHEN ok THEN s::numeric END, CASE WHEN ok THEN ${UW('nu')} END,
+     CASE WHEN ok AND du<>'' THEN coalesce(dn::numeric,1) END, CASE WHEN ok AND du<>'' THEN ${UW('du')} END,
+     nullif(trim(s||' '||r),''), 'not stated', NULL, 'stated'
+    FROM x WHERE nm<>''`,
+   `UPDATE ${P} p SET readiness=CASE
+      WHEN q.category='homeopathic' THEN 'homeopathic: the source gives a dilution, not an amount'
+      WHEN coalesce(q.status->>'end_marketing_date','')<>'' AND q.status->>'end_marketing_date' < to_char(q.source_retrieved,'YYYYMMDD') THEN 'marketing end date has passed in the source'
+      WHEN a.pk IS NULL THEN 'no ingredient data in the source'
+      WHEN a.unread>0 THEN 'strength not readable: the amount or unit is not in a plain pattern'
+      WHEN jsonb_array_length(q.forms)=0 THEN 'no form in the source'
+      ELSE 'ready' END
+    FROM ${P} q LEFT JOIN (SELECT presentation_id AS pk, count(*) FILTER (WHERE amount IS NULL) AS unread FROM ${I} WHERE country='US' GROUP BY 1) a ON a.pk=q.presentation_id
+    WHERE p.country='US' AND q.country='US' AND q.presentation_id=p.presentation_id`,
+  ],
+  // USA 4 (after the vocabulary mapping of the FDA product types). Legal status of each product from its FDA product type, and its package rows.
+  us_packs:[
+   `CREATE TABLE IF NOT EXISTS ${S}.gpack_${b}(country text NOT NULL, presentation_id text NOT NULL, pack_id text NOT NULL, description text, status_source text, legal_std text NOT NULL, legal_source text NOT NULL, PRIMARY KEY(country,presentation_id,pack_id))`,
+   `UPDATE ${P} p SET status=p.status||jsonb_build_object('legal_std',coalesce(CASE WHEN v.state LIKE 'confirmed%' OR v.state='reviewed' THEN v.std->>'legal' END,'not stated'),
+       'legal_source',coalesce(nullif(concat_ws('; ',nullif(q.status->>'product_type',''),'DEA schedule '||nullif(q.status->>'dea_schedule','')),''),'not stated'))
+    FROM ${P} q LEFT JOIN ${S}.vocabulary v ON v.kind='legal' AND v.source_system='US-NDC' AND v.source_term=q.status->>'product_type'
+    WHERE p.country='US' AND q.country='US' AND q.presentation_id=p.presentation_id`,
+   `DELETE FROM ${S}.gpack_${b} WHERE country='US'`,
+   `INSERT INTO ${S}.gpack_${b}(country,presentation_id,pack_id,description,status_source,legal_std,legal_source)
+    SELECT 'US', k.product_key, k.pack_key, k.label, k.marketing_state_raw, p.status->>'legal_std', p.status->>'legal_source'
+    FROM ${C}.pack k JOIN ${P} p ON p.country='US' AND p.presentation_id=k.product_key WHERE k.snapshot_id=${SNU}`,
   ],
   // 1. Tables, and the sources this build is pinned to (the active NHS release and the newest verified Italian snapshot).
   init:[
@@ -381,7 +444,8 @@ function variantSteps(b:string):Record<string,string[]>{
    `INSERT INTO ${CS} VALUES
      ('GB','GB-dmd','NHS dictionary of medicines and devices (dm+d), NHS Business Services Authority','Open Government Licence v3.0','Contains public sector information licensed under the Open Government Licence v3.0. Source: NHS dictionary of medicines and devices (dm+d), NHSBSA.',NULL,false,true,ARRAY['en'],'general reference (official language of the country); not taken from the medicines source','in preparation'),
      ('IT','IT-AIFA','AIFA, Anagrafica dei farmaci (confezioni e fornitura)','Creative Commons Attribution 4.0 (CC BY 4.0), as stated by AIFA for its open data','Fonte: Agenzia Italiana del Farmaco (AIFA), dati aperti, licenza CC BY 4.0.','human medicine',true,false,ARRAY['it'],'general reference (official language of the country); not taken from the medicines source','in preparation'),
-     ('FR','FR-BDPM','Base de données publique des médicaments (BDPM; ANSM, HAS, UNCAM), with the ANSM Répertoire des spécialités pharmaceutiques for authorised products the BDPM does not list','Licence terms on the BDPM download page: free to reproduce, redistribute and exploit the data; do not alter it or distort its meaning; cite the source and its update date; no official endorsement implied; keep the copy up to date','Source : base de données publique des médicaments (https://base-donnees-publique.medicaments.gouv.fr), ANSM, HAS, UNCAM. Cette mention ne confère aucun caractère officiel à la réutilisation de ces données.','human medicine',true,true,ARRAY['fr'],'general reference (official language of the country); not taken from the medicines source','in preparation')
+     ('FR','FR-BDPM','Base de données publique des médicaments (BDPM; ANSM, HAS, UNCAM), with the ANSM Répertoire des spécialités pharmaceutiques for authorised products the BDPM does not list','Licence terms on the BDPM download page: free to reproduce, redistribute and exploit the data; do not alter it or distort its meaning; cite the source and its update date; no official endorsement implied; keep the copy up to date','Source : base de données publique des médicaments (https://base-donnees-publique.medicaments.gouv.fr), ANSM, HAS, UNCAM. Cette mention ne confère aucun caractère officiel à la réutilisation de ces données.','human medicine',true,true,ARRAY['fr'],'general reference (official language of the country); not taken from the medicines source','in preparation'),
+     ('US','US-NDC','FDA National Drug Code (NDC) Directory, finished drug products, U.S. Food and Drug Administration','U.S. Government work published by FDA; no licence terms are stated in the file (to be confirmed before going live)','Source: U.S. Food and Drug Administration, National Drug Code Directory. FDA has not reviewed or endorsed this use of its data.','human medicine',true,true,ARRAY['en'],'general reference (official language of the country); not taken from the medicines source','in preparation')
     ON CONFLICT (country) DO UPDATE SET source_system=EXCLUDED.source_system, source_name=EXCLUDED.source_name, source_licence=EXCLUDED.source_licence, attribution_text=EXCLUDED.attribution_text, default_category=EXCLUDED.default_category, marks_homeopathic=EXCLUDED.marks_homeopathic, variant_is_presentation=EXCLUDED.variant_is_presentation, pharmacist_languages=EXCLUDED.pharmacist_languages, pharmacist_languages_source=EXCLUDED.pharmacist_languages_source`,
    `CREATE TABLE IF NOT EXISTS ${S}.inn_alias(inn text PRIMARY KEY, answer_a text, answer_b text, canonical text, applied boolean NOT NULL DEFAULT false, updated_at timestamptz NOT NULL DEFAULT now())`,
    `CREATE TABLE IF NOT EXISTS ${S}.status_map(source_system text NOT NULL, source_term text NOT NULL, marketing_status text NOT NULL, PRIMARY KEY(source_system,source_term))`,
