@@ -775,6 +775,16 @@ export async function GET(req:Request){
    });
    return json({step,build:b,other,ms:Date.now()-started,result:out});
   }
+  if(step==='analyze'){
+   // Refresh the planner's statistics on this build's tables. Changes no data. Needed when steps run back to back
+   // (a scheduled rebuild), because the database has not yet gathered statistics on tables filled seconds earlier.
+   const out=await run(async tx=>{
+    const tables:{tablename:string}[]=await tx.$queryRawUnsafe(`SELECT tablename FROM pg_tables WHERE schemaname='${S}' AND tablename ~ ('_${b}'||'$') ORDER BY tablename`);
+    for(const t of tables)await tx.$executeRawUnsafe(`ANALYZE ${S}."${t.tablename}"`);
+    return {analyzed:tables.map(t=>t.tablename)};
+   });
+   return json({step,build:b,ms:Date.now()-started,result:out});
+  }
   if(step==='compare'){
    // Repeat-build test: every row of this build must be identical to the same table of another build made from the same sources.
    const other=q.get('other')||'';const which=q.get('only')||'presentation';
