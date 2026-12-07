@@ -3,7 +3,7 @@ import {membershipAccountEnabled} from '@/lib/membership/config';
 import {membershipUser} from '@/lib/membership/auth';
 import {membershipStatus} from '@/lib/membership/store';
 import {membershipPlans} from '@/lib/membership/active-plans';
-export async function GET(req?:Request) {
+export async function GET(req:Request) {
  if(!membershipAccountEnabled())return new Response(null,{status:404});
  try {
   const user=await membershipUser();
