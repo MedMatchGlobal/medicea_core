@@ -1,5 +1,5 @@
 // Contact page wording. English drafted 7 Dec 2026 for the owner's approval; then all 25 languages.
-export const CONTACT_TO_DEFAULT='info@medicea.global';
+export const CONTACT_TO_DEFAULT='support@medicea.global';
 export const contactCopyEn={
  title:'Contact us',
  intro:'A question, a problem with a search, or a medicine detail that looks wrong? Write to us and we will reply by email.',

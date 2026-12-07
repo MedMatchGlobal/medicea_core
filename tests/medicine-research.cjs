@@ -85,10 +85,10 @@ t('known official sites: the patient-leaflet address is offered first',()=>{
 t('a summary whose key sections are not stated is rejected in any language',()=>{
  const body=['Indications','Warnings','Contraindications','Side Effects','How to Use'].map((h,i)=>h+':\n- '+(i<3?m.NOT_STATED:'testo in italiano')).join('\n');
  assert.strictEqual(m.leafletGaps(body).length,3);});
-t('core-first legal text: 25 languages, four disclaimer paragraphs, fourteen terms each',()=>{
+t('core-first legal text: 25 languages, four disclaimer paragraphs, fifteen terms each (Searches and bundles added 7 Dec 2026)',()=>{
  const legal=JSON.parse(fs.readFileSync(__dirname+'/../app/i18n/legal-core.json','utf8'));
  assert.strictEqual(Object.keys(legal).length,25);
- for(const [l,v] of Object.entries(legal)){assert.strictEqual(v.d.length,4,l);assert.strictEqual(v.t.length,14,l);assert.ok(v.accept.length>20&&v.details.length>3,l);
+ for(const [l,v] of Object.entries(legal)){assert.strictEqual(v.d.length,4,l);assert.strictEqual(v.t.length,15,l);assert.ok(v.accept.length>20&&v.details.length>3,l);
   for(const [title,body] of v.t)assert.ok(title.length>=2&&body.length>=10,l+' '+title);
   assert.ok(!/triage|AI-assisted/i.test(JSON.stringify(v)),l+' mentions a hidden feature');}});
 t('conversation panel wording exists in all 25 languages with the medicine placeholder',()=>{

@@ -22,7 +22,7 @@ import {bundlesCopy,fillText,BUNDLE_OFFER} from '../i18n/bundles';
 export default function MembershipPreview({billingEnabled=true,currency:detectedCurrency='GBP'}:{billingEnabled?:boolean;currency?:BillingCurrency}){
  const {copy,lang,dir}=useMembershipCopy();
  const {t}=useLanguage();
- const [email,setEmail]=useState(''),[code,setCode]=useState(''),[status,setStatus]=useState<any>(null),[message,setMessage]=useState<MembershipKey|null>(null),[busy,setBusy]=useState(false),[native,setNative]=useState(true);
+ const [email,setEmail]=useState(''),[code,setCode]=useState(''),[status,setStatus]=useState<any>(null),[message,setMessage]=useState<MembershipKey|null>(null),[busy,setBusy]=useState(false),[bundleConsent,setBundleConsent]=useState(false),[consentHint,setConsentHint]=useState(false),[native,setNative]=useState(true);
  const [android,setAndroid]=useState(false);
  const [portalDiagnostic,setPortalDiagnostic]=useState('');
  const [reservation,setReservation]=useState<Reservation|null>(null),[reservationUnavailable,setReservationUnavailable]=useState(true);
@@ -107,10 +107,11 @@ export default function MembershipPreview({billingEnabled=true,currency:detected
    {lots.length>0&&<><p><strong>{fillText(b.bundleLeft,{count:Number(status.bundleRemaining||0)})}</strong></p><ul>{lots.map((l,i)=><li key={i}>{fillText(b.lotLine,{count:l.remaining,date:date(l.expiresAt)})}</li>)}</ul><p className={styles.small}>{b.expiryNote}</p></>}
   </div></section>
   <section className={styles.options} id="buy" aria-labelledby="buy-heading"><h2 id="buy-heading">{b.buyHeading}</h2><p className={styles.sectionIntro}>{b.buyIntro}</p>
+   <label style={{display:'flex',gap:10,alignItems:'flex-start',margin:'8px 0 14px'}}><input type="checkbox" checked={bundleConsent} onChange={e=>{setBundleConsent(e.target.checked);setConsentHint(false);}} style={{marginTop:4,width:18,height:18}}/><span>{b.consent}</span></label>{consentHint&&<p role="alert" className={styles.small}><strong>{b.consentNeeded}</strong></p>}
    <div className={styles.travelPlans}>{BUNDLE_OFFER.map(o=><article className={styles.plan} key={o.bundle}><h3>{fillText(b.searchesN,{count:o.searches})}</h3>
     <p style={{fontSize:'1.6rem',fontWeight:700,margin:'6px 0'}}>{status.bundleOffer?.amounts?money(status.bundleOffer.amounts[o.bundle]):''}</p>
     <p className={styles.small}>{fillText(b.validMonths,{months:o.months})}{o.save?' · '+fillText(b.save,{pct:o.save}):''}</p>
-    <button className={styles.primary} disabled={busy} onClick={async()=>{setBusy(true);try{const r=await fetch('/api/membership/bundle-checkout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bundle:o.bundle,currency:status.bundleOffer?.currency})});const d=await r.json().catch(()=>null);if(r.ok&&d?.url){window.location.assign(d.url);return;}setMessage('errorCheckout');}catch{setMessage('errorCheckout');}finally{setBusy(false);}}}>{b.buy}</button></article>)}</div>
+    <button className={styles.primary} disabled={busy} onClick={async()=>{if(!bundleConsent){setConsentHint(true);return;}setBusy(true);try{const r=await fetch('/api/membership/bundle-checkout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bundle:o.bundle,currency:status.bundleOffer?.currency,consent:true})});const d=await r.json().catch(()=>null);if(r.ok&&d?.url){window.location.assign(d.url);return;}setMessage('errorCheckout');}catch{setMessage('errorCheckout');}finally{setBusy(false);}}}>{b.buy}</button></article>)}</div>
    <p className={styles.terms}>{b.pricesNote}</p></section></>;})()}
  {signedIn&&billingEnabled&&!native&&<PaymentHistory key={`payments:${status.email}`}/>}
  {signedIn&&<HomeCountrySettings key={`home-country:${status.email}`} country={status.homeCountry} onSaved={homeCountry=>setStatus((previous:any)=>({...previous,homeCountry}))}/>}
