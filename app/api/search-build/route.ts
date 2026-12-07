@@ -594,7 +594,7 @@ function variantSteps(b:string):Record<string,string[]>{
       WHEN readiness IS NULL OR readiness NOT LIKE 'ready%' THEN coalesce(readiness,'not assessed')
       WHEN inn_key IS NULL OR n_ing=0 THEN 'a substance name is not yet standardised'
       WHEN form_std IS NULL THEN 'the form is not yet standardised'
-      WHEN form_std='other' THEN 'the form is outside the standard list'
+      WHEN form_std='other' AND cardinality(array_remove(routes,'other'))=0 THEN 'the form is given only in general terms and no route is stated'
       WHEN amount_key IS NULL THEN 'an amount or unit is missing'
       END`,
    `UPDATE ${V} v SET not_comparable_reason='a substance name is not yet standardised' WHERE not_comparable_reason IS NULL AND EXISTS(SELECT 1 FROM ${PV} pv JOIN ${L} l USING(country,presentation_id) WHERE pv.variant_id=v.variant_id AND (NOT l.mapped OR (l.basis='base' AND NOT l.base_mapped)))`,
@@ -694,7 +694,8 @@ function variantSteps(b:string):Record<string,string[]>{
           CASE WHEN c.release<>s.release THEN 'release wording differs: '||s.release||' and '||c.release END,
           CASE WHEN coalesce(s.unit_words,'')<>coalesce(c.unit_words,'') THEN 'the unit is named differently by the two sources (unit and IU)' END,
           CASE WHEN c.amount_key<>s.amount_key THEN 'one source gives the strength as a percentage; compared on the basis 1% = 10 mg per gram or per ml' END,
-          CASE WHEN c.form_std<>s.form_std THEN 'the form as supplied differs ('||s.form_source||' and '||c.form_source||'): one is supplied to be made up before use' END,
+          CASE WHEN c.form_std='other' OR s.form_std='other' THEN 'the form is given only in general terms by the '||CASE WHEN c.form_std='other' AND s.form_std='other' THEN 'sources ('||s.form_source||' and '||c.form_source||')' WHEN c.form_std='other' THEN c.country||' source ('||c.form_source||')' ELSE s.country||' source ('||s.form_source||')' END||'; matched on substances, strength and route, so the form must be checked'
+               WHEN c.form_std<>s.form_std THEN 'the form as supplied differs ('||s.form_source||' and '||c.form_source||'): one is supplied to be made up before use' END,
           CASE WHEN s.strength_pattern LIKE 'amount stated later in the description%' THEN 'strength read from the end of the pack description in the '||s.country||' source' WHEN c.strength_pattern LIKE 'amount stated later in the description%' THEN 'strength read from the end of the pack description in the '||c.country||' source' END,
           CASE WHEN s.strength_pattern LIKE '%figure with a full stop read by two models%' THEN 'the '||s.country||' source writes the amount with a full stop that can mean thousands or a decimal; it was read with computer assistance' WHEN c.strength_pattern LIKE '%figure with a full stop read by two models%' THEN 'the '||c.country||' source writes the amount with a full stop that can mean thousands or a decimal; it was read with computer assistance' END
         ],NULL) AS partial_diffs,
@@ -705,7 +706,8 @@ function variantSteps(b:string):Record<string,string[]>{
        FROM ${S}.current_variant c, s
        WHERE c.country=upper(p_destination_country) AND c.comparable AND c.variant_id<>s.variant_id
         AND md5(c.inn_key)=md5(s.inn_key) AND c.inn_key=s.inn_key
-        AND (c.form_std=s.form_std OR c.made_up_as=s.form_std OR s.made_up_as=c.form_std)
+        AND ((c.form_std=s.form_std AND s.form_std<>'other') OR c.made_up_as=s.form_std OR s.made_up_as=c.form_std
+             OR ((c.form_std='other' OR s.form_std='other') AND array_remove(s.routes,'other') && array_remove(c.routes,'other')))
         AND (c.amount_key=s.amount_key OR (s.n_ing=1 AND (c.amount_key IN (s.alt_key_w,s.alt_key_v) OR s.amount_key IN (c.alt_key_w,c.alt_key_v))))
         AND (NOT (s.pairing_stated AND c.pairing_stated) OR c.full_key=s.full_key OR c.amount_key<>s.amount_key)
         AND (c.release=s.release OR (c.release IN ('prolonged','modified','delayed') AND s.release IN ('prolonged','modified','delayed')))
