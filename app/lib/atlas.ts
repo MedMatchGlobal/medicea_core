@@ -16,7 +16,7 @@ async function db():Promise<Db>{
   // Several Atlas calls can share one server instance at once (page warm-up, countries, search): allow 3 connections.
   // A connection the database has silently dropped must fail fast and be replaced, not hang the search for 30 s.
   if(!u.searchParams.has('connection_limit'))u.searchParams.set('connection_limit','3');
-  for(const [k,v] of [['connect_timeout','8'],['pool_timeout','8'],['socket_timeout','12']])if(!u.searchParams.has(k))u.searchParams.set(k,v);
+  for(const [k,v] of [['connect_timeout','8'],['pool_timeout','8'],['socket_timeout','40']])if(!u.searchParams.has(k))u.searchParams.set(k,v);
   connection=u.toString();}catch{/* use as given */}
  return client=new PrismaClient({datasources:{db:{url:connection}},log:['error']}) as unknown as Db;
 }
@@ -29,7 +29,8 @@ const CONNECTION=/connection|pool|timed out|ECONNRESET|socket|closed|terminat|P1
 async function q(sql:string,...values:unknown[]):Promise<any[]>{
  try{return await (await db()).$queryRawUnsafe(sql,...values);}
  catch(error:any){
-  if(!CONNECTION.test(String(error?.message||error?.code||'')))throw error;
+  const text=String(error?.message||error?.code||'');
+  if(!CONNECTION.test(text)||/query execution/i.test(text))throw error; // a slow query is not retried
   console.warn('[Atlas] connection replaced',String(error?.code||'').slice(0,12));
   const old=client;client=null;old?.$disconnect?.().catch(()=>{});
   return await (await db()).$queryRawUnsafe(sql,...values);
@@ -49,8 +50,8 @@ export const atlasCountryCode=(value:unknown):string|null=>{
 const previewCodes=()=>process.env.VERCEL_ENV==='production'?[]:(process.env.MEDICEA_ATLAS_PREVIEW_COUNTRIES||'').toUpperCase().split(/[\s,]+/).filter(c=>ISO.test(c));
 let countriesCache:{at:number;rows:any[]}|null=null;
 export async function atlasCountries():Promise<any[]>{
- if(countriesCache&&Date.now()-countriesCache.at<5*60_000)return countriesCache.rows;
- const rows=plain(await q('SELECT * FROM medicea_search.v1_countries()'));
+ if(countriesCache&&Date.now()-countriesCache.at<60*60_000)return countriesCache.rows;
+ const t0=Date.now();const rows=plain(await q('SELECT * FROM medicea_search.v1_countries()'));console.info('[Atlas] countries ms',Date.now()-t0);
  const preview=previewCodes();
  const out=rows.map((r:any)=>({...r,name:atlasCountryName(String(r.country)),enabled:r.status==='ready'||preview.includes(String(r.country)),preview:r.status!=='ready'&&preview.includes(String(r.country))}));
  countriesCache={at:Date.now(),rows:out};return out;

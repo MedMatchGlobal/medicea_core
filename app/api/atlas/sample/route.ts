@@ -1,6 +1,6 @@
 import {NextResponse} from 'next/server';
 import {atlasCountryCode,atlasVariants,atlasEquivalents,atlasGenerics,atlasNearMatches,atlasProduct} from '@/app/lib/atlas';
-export const dynamic='force-dynamic';export const maxDuration=30;
+export const dynamic='force-dynamic';export const maxDuration=60;
 // Development check only (never on production): a few rows from the Atlas, to verify the shape the site reads.
 export async function GET(req:Request){
  if(process.env.VERCEL_ENV==='production')return new NextResponse(null,{status:404});

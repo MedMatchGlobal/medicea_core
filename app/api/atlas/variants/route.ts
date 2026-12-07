@@ -2,7 +2,7 @@ import {NextResponse} from 'next/server';
 import {membershipPreviewEnabled} from '@/lib/membership/config';
 import {membershipUser} from '@/lib/membership/auth';
 import {atlasCountries,atlasCountryCode,atlasEnabled,atlasVariants} from '@/app/lib/atlas';
-export const dynamic='force-dynamic';export const maxDuration=30;
+export const dynamic='force-dynamic';export const maxDuration=60;
 // The exact products matching a typed name in one Atlas country (interface v1_variants).
 export async function POST(req:Request){
  const body=await req.json().catch(()=>null);

@@ -2,7 +2,7 @@ import {NextResponse} from 'next/server';
 import {membershipPreviewEnabled} from '@/lib/membership/config';
 import {membershipUser} from '@/lib/membership/auth';
 import {atlasCountries,atlasCountryCode,atlasEnabled,atlasEquivalents,atlasGenerics,atlasNearMatches,atlasProduct} from '@/app/lib/atlas';
-export const dynamic='force-dynamic';export const maxDuration=30;
+export const dynamic='force-dynamic';export const maxDuration=60;
 // Equivalents in another Atlas country (v1_equivalents) or generics in the product's own country (v1_generics).
 export async function POST(req:Request){
  const body=await req.json().catch(()=>null);
