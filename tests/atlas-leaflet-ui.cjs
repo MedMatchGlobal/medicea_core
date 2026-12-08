@@ -13,6 +13,7 @@ test('every language has every string with the brand and placeholders',()=>{
 });
 test('Account stays "Account" in all 25 languages; equivalents capped at 50, closest first, no arrow',()=>{
  for(const l of Object.keys(ui))assert.equal(membership(l).account,'Account',l);
- const code=fs.readFileSync('app/components/AtlasSearch.tsx','utf8');assert.match(code,/SHOW_LIMIT=50/);assert.match(code,/rankMatches\(matches\)\.slice\(0,SHOW_LIMIT\)/);
+ const code=fs.readFileSync('app/components/AtlasSearch.tsx','utf8');assert.match(code,/SHOW_LIMIT=50/);assert.match(code,/rankMatches\(shownMatches\(matches\)\)\.slice\(0,SHOW_LIMIT\)/);assert.match(code,/FULL_ENOUGH=5/);
+ assert.match(fs.readFileSync('app/api/atlas/equivalents/route.ts','utf8'),/marketing_status!=='not marketed'/);
  assert.doesNotMatch(fs.readFileSync('app/riviera.css','utf8'),/content:"↓ "/);
 });

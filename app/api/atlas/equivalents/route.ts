@@ -19,9 +19,11 @@ export async function POST(req:Request){
   const diagnostic=body?.diagnostic===true&&process.env.VERCEL_ENV!=='production';
   if(!diagnostic&&(!(await atlasEnabled(String(product.country)))||(destination&&!(await atlasEnabled(destination)))))return NextResponse.json({error:'COUNTRY_NOT_IN_ATLAS'},{status:404});
   const started=Date.now();
-  const rows=destination&&destination!==product.country?await atlasEquivalents(variantId,destination):await atlasGenerics(variantId);
+  // Products the register marks as no longer marketed are never offered as equivalents (owner, 8 Dec 2026).
+  const sold=(r:any)=>r?.marketing_status!=='not marketed';
+  const rows=(destination&&destination!==product.country?await atlasEquivalents(variantId,destination):await atlasGenerics(variantId)).filter(sold);
   // No exact equivalent: the closest products in the same register, clearly marked as not equivalent.
-  const near=rows.length?[]:await atlasNearMatches(product,destination||String(product.country)).catch(()=>[]);
+  const near=rows.length?[]:(await atlasNearMatches(product,destination||String(product.country)).catch(()=>[])).filter(sold);
   console.info('[Atlas] equivalents',{from:product.country,to:destination||product.country,rows:rows.length,near:near.length,ms:Date.now()-started});
   return NextResponse.json({product,rows,near,truncated:rows.some((r:any)=>r.truncated===true)});
  }catch(error){console.error('[Atlas] equivalents',(error as Error)?.message?.slice(0,200));return NextResponse.json({error:'ATLAS_UNAVAILABLE'},{status:503});}

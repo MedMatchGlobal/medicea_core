@@ -27,9 +27,12 @@ function nearLine(d:Row,near:Record<string,string>,lang:string):string{
  return '';
 }
 // Equivalents shown (owner, 8 Dec 2026): at most 50, closest first. The Atlas gives no numeric score, so the order uses
-// only what it states: full equivalence before partial, then fewer listed differences, then products on the market,
-// then over-the-counter, pharmacy-only, prescription-only, then name. Counts above the list cover every product found.
+// only what it states: full equivalence before partial, then fewer listed differences (products no longer marketed
+// are removed by the server), then over-the-counter, pharmacy-only, prescription-only, then name. Counts above the list cover every product found.
 const SHOW_LIMIT=50;
+// With 5 or more fully equivalent products, partly equivalent ones are not shown at all (owner, 8 Dec 2026).
+const FULL_ENOUGH=5;
+const shownMatches=(rows:Row[])=>rows.filter(r=>r.match==='full').length>=FULL_ENOUGH?rows.filter(r=>r.match==='full'):rows;
 const LEGAL_RANK:Record<string,number>={'over-the-counter':0,'pharmacy-only':1,'prescription-only':2};
 function rankMatches(rows:Row[]){return rows.map((row,i)=>({row,i})).sort((a,b)=>
  (a.row.match==='full'?0:1)-(b.row.match==='full'?0:1)||
@@ -194,10 +197,10 @@ export default function AtlasSearch({mode,origin,target,name,dosage,lang,attribu
      </article>;})}
      <Source row={near[0]} copy={copy}/>
     </>}
-    {matches&&matches.length>0&&<p className="atlas-found-counts"><strong>{copy.foundCounts.replace('{full}',String(matches.filter(r=>r.match==='full').length)).replace('{partial}',String(matches.filter(r=>r.match!=='full').length))}</strong></p>}
-    {matches&&matches.length>SHOW_LIMIT&&<p className="search-note">{copy.showing.replace('{shown}',String(SHOW_LIMIT)).replace('{total}',String(matches.length))}</p>}
+    {matches&&matches.length>0&&<p className="atlas-found-counts"><strong>{shownMatches(matches).every(r=>r.match==='full')?copy.foundCounts.split(' · ')[0].replace('{full}',String(shownMatches(matches).length)):copy.foundCounts.replace('{full}',String(matches.filter(r=>r.match==='full').length)).replace('{partial}',String(matches.filter(r=>r.match!=='full').length))}</strong></p>}
+    {matches&&shownMatches(matches).length>SHOW_LIMIT&&<p className="search-note">{copy.showing.replace('{shown}',String(SHOW_LIMIT)).replace('{total}',String(shownMatches(matches).length))}</p>}
     {moreMatches&&<p className="search-note">{copy.truncated}</p>}
-    {matches&&rankMatches(matches).slice(0,SHOW_LIMIT).map(row=>{const label=`${row.brand_name} — ${(row.ingredients||[]).map((i:Row)=>ingredientLine(i,copy)).join(' + ')}`;return <article className="medicine-result-card atlas-equivalent" key={row.variant_id}>
+    {matches&&rankMatches(shownMatches(matches)).slice(0,SHOW_LIMIT).map(row=>{const label=`${row.brand_name} — ${(row.ingredients||[]).map((i:Row)=>ingredientLine(i,copy)).join(' + ')}`;return <article className="medicine-result-card atlas-equivalent" key={row.variant_id}>
      <p className="atlas-badges"><span className={`atlas-badge ${row.match==='full'?'atlas-full':'atlas-partial'}`}>{row.match==='full'?copy.fullMatch:copy.partialMatch}</span></p>
      <Product row={row} copy={copy} lang={lang}/>
      {Array.isArray(row.differences)&&row.differences.length>0&&<details><summary>{copy.differences}</summary><ul>{row.differences.map((d:string,index:number)=><li key={index}>{atlasPhrase(String(d),lang)}</li>)}</ul></details>}
