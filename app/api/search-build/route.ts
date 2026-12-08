@@ -510,7 +510,9 @@ function steps(b:string):Record<string,string[]>{
   // An equivalent (O) is preferred to the substance as supplied, but only when exactly one of the listed equivalents fits any figure. In a product with several
   // substances each must claim its own figure of the strength text (so "49MG/51MG" cannot give both substances 51), and a trailing
   // "/0,5G" is the second substance, not "per 0,5 g", when the text has exactly one figure per substance. A product is read as a whole or not at all.
-  // Where nothing agrees with the strength text (a patch labelled by release rate, a range), the product is left unread.
+  //  4 (9 Dec 2026) one active substance labelled per hour (a patch's release rate), or per dose while the composition gives a concentration:
+  //    the composition cannot state such an amount, so the strength text alone is read and what it is expressed as stays "not stated".
+  // Where the two give the same kind of figure and disagree (a range, a different amount), the product is left unread.
   cz_ingredients:[
    `DELETE FROM ${I} WHERE country='CZ'`,
    `CREATE OR REPLACE FUNCTION ${S}.cz_cands(a text, u text, ranged boolean, d numeric, adu text, dr numeric, tn numeric[], ts text[], tu text[], skiplast boolean, pa numeric, pu text, pct boolean, vol numeric) RETURNS jsonb LANGUAGE plpgsql IMMUTABLE AS $f$
@@ -632,7 +634,15 @@ function steps(b:string):Record<string,string[]>{
         IF (c->>'lvl')::int=lvl AND NOT (c->>'k' = ANY(seen)) THEN seen := seen || (c->>'k'); cs := cs || (c || jsonb_build_object('basis','ingredient')); END IF;
        END LOOP;
       END LOOP;
-      IF jsonb_array_length(cs)=0 THEN RETURN NULL; END IF;
+      IF jsonb_array_length(cs)=0 THEN
+       -- one active substance, labelled by release rate (per hour) or per dose while the composition gives a concentration: the composition cannot state
+       -- such an amount, so the strength text alone is read; what the amount is expressed as stays "not stated"
+       IF n=1 AND pu IS NOT NULL AND (pu='H' OR (pu='DÁV' AND na>=1)) AND nt-(CASE WHEN skiplast THEN 1 ELSE 0 END)=1 AND tn[1]>0 AND tu[1] IN ('MG','MCG','G','NG','U','IU') THEN
+        RETURN jsonb_build_array(jsonb_build_object('k','text','amount',tn[1],'unit',CASE tu[1] WHEN 'MG' THEN 'mg' WHEN 'MCG' THEN 'mcg' WHEN 'G' THEN 'g' WHEN 'NG' THEN 'ng' WHEN 'IU' THEN 'IU' ELSE 'unit' END,
+          'pa',pa,'pu',CASE pu WHEN 'H' THEN 'h' ELSE 'dose' END,'lvl',4,'basis','not stated','sq',(lrow[1]->>0)::int));
+       END IF;
+       RETURN NULL;
+      END IF;
       lines := lines || cs;
      END LOOP;
      -- each substance must claim its own figure of the strength text
@@ -682,7 +692,7 @@ function steps(b:string):Record<string,string[]>{
      (e->>'amount')::numeric, e->>'unit', (e->>'pa')::numeric, e->>'pu',
      nullif(concat_ws(' ',nullif(a,''),nullif(u,''),CASE WHEN on_>=1 THEN '(= '||otxt||')' END,CASE WHEN an>=1 THEN 'ad '||concat_ws(' ',nullif(ada,''),nullif(adu,'')) END,'| strength text: '||nullif(sila,'')),''),
      CASE WHEN e IS NULL THEN 'not stated' ELSE e->>'basis' END,
-     CASE WHEN e IS NULL THEN NULL ELSE
+     CASE WHEN e IS NULL THEN NULL WHEN (e->>'lvl')::int=4 THEN 'SÚKL: the strength text of the product alone (a release rate or an amount per dose, which the composition does not give)' ELSE
        CASE WHEN e->>'basis'='base' THEN 'SÚKL lists '||(e->>'onm')||' as corresponding to this substance, and the strength text of the product states that amount' ELSE 'SÚKL: the strength text of the product states the amount of the substance as listed' END
        || CASE (e->>'lvl')::int WHEN 1 THEN ' (after converting the unit prefix, or with the solvent supplied in the pack)' WHEN 2 THEN ' (the strength text gives the listed amount rounded)' WHEN 3 THEN ' (the strength text gives the content of the whole container; the volume is taken from the pack description)' ELSE '' END END, 'stated'
     FROM l`,
