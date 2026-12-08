@@ -217,7 +217,7 @@
  "app/lib/veterinary-sections.ts": {
   "strings": [],
   "lists": {
-   "VETERINARY_TOPICS": "['Active Ingredients','Strength','Formulation','Animal Species','Indications','Dosage','Contraindications','Warnings','Precautions','Side Effects','Interactions','Legal Classification','Storage','Manufacturer','Note'] as const"
+   "VETERINARY_TOPICS": "['Active Ingredients','Strength','Formulation','Animal Species','Indications','How to Use','Contraindications','Warnings','Precautions','Side Effects','Interactions','Legal Classification','Storage','Manufacturer','Note'] as const"
   }
  },
  "app/lib/readable-leaflet.ts": {

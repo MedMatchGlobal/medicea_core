@@ -52,7 +52,9 @@ test('combined veterinary discovery keeps the location encoded in one Maps searc
   const url = new URL(veterinaryCareUrl('  São Paulo & Centro  '));
   assert.equal(url.origin, 'https://www.google.com');
   assert.equal(url.searchParams.get('api'), '1');
-  assert.equal(url.searchParams.get('query'), 'veterinarians veterinary clinics near São Paulo & Centro');
+  // Owner approved 8 December 2026: vets and pharmacies, because some veterinary medicines are dispensed
+  // by pharmacies rather than by the practice itself.
+  assert.equal(url.searchParams.get('query'), 'veterinarians veterinary clinics and pharmacies near São Paulo & Centro');
   assert.equal([...url.searchParams.keys()].length, 2);
   const {veterinaryCareCopy} = load('app/i18n/veterinary-care.ts');
   for (const lang of ['en','af','ar','cs','da','de','el','es','fi','fr','he','hi','hu','it','ja','ko','nl','no','pl','pt','ro','ru','sv','tr','zh']) {
