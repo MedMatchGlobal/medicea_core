@@ -26,9 +26,18 @@ export function parseReadableLeaflet(input:string,profile?:LeafletProfile):Reada
  function finish(){current.text=current.text.trim();if(current.text)blocks.push(current);}
  for(const line of text.split('\n')){const match=line.match(pattern);if(match){finish();current={key:canonical(match[1]),text:match[2]||''};}else current.text+=(current.text?'\n':'')+line;}
  finish();
- const notes=blocks.filter(b=>['Note','Sources'].includes(b.key));
- const sections=blocks.filter(b=>!['Note','Sources','Typical selling price'].includes(b.key));
- const priceBlock=blocks.find(b=>b.key==='Typical selling price');
+ // The model sometimes emits the same heading twice: seen on 8 December 2026 with "Summary", once for the line
+ // naming the document and once for the bullets, which showed the heading twice on the page. A repeat is folded
+ // into the first block of that key, in the order the text arrived, so nothing is lost or reordered.
+ // Repeated Note and Sources blocks are legitimate and stay separate; only a repeated section heading is folded.
+ const merged:LeafletSection[]=[];
+ for(const block of blocks){
+  const first=['Note','Sources'].includes(block.key)?undefined:merged.find(b=>b.key===block.key);
+  if(first)first.text+=(first.text?'\n':'')+block.text; else merged.push({...block});
+ }
+ const notes=merged.filter(b=>['Note','Sources'].includes(b.key));
+ const sections=merged.filter(b=>!['Note','Sources','Typical selling price'].includes(b.key));
+ const priceBlock=merged.find(b=>b.key==='Typical selling price');
  // Only display a price already supplied as a compact monetary/pack statement.
  // Never derive a strength or price from a source URL or stray numbers in notes.
  const priceLines=(priceBlock?.text||'').split('\n').map(s=>s.replace(/^\s*[-*•]\s*/,'').trim()).filter(Boolean);

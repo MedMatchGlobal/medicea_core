@@ -73,6 +73,28 @@ test('owner-authorised format addition reaches human leaflet requests but not tr
  assert.match(sysText(requests[0]),/Do not search for or report any price/);assert.doesNotMatch(sysText(requests[0]),/Indicative Retail Price|typical online price|NHS reimbursement price/);
  assert.doesNotMatch(sysText(requests[1]),/focused price lookup|EVERY active ingredient/);assert.equal(requests[0].model,'claude-sonnet-5-5');assert.equal(requests[0].output_config.effort,'medium');
 });
+test('a heading the model repeats is shown once, keeping both parts in order',()=>{
+ // Seen 8 December 2026: the model wrote "Summary" twice, once for the line naming the document and once for the
+ // bullets, and the page showed "Samenvatting" twice.
+ const view=parseReadableLeaflet('Summary:\nPatient leaflet for Example 10 mg, Example Pharma.\nSummary:\n- It lowers cholesterol.\nIndications:\n- High cholesterol.');
+ const summaries=view.sections.filter(s=>s.key==='Summary');
+ assert.equal(summaries.length,1,'the repeated heading must be folded into one section');
+ assert.match(summaries[0].text,/Patient leaflet for Example 10 mg/);
+ assert.match(summaries[0].text,/It lowers cholesterol/);
+ assert.ok(summaries[0].text.indexOf('Patient leaflet')<summaries[0].text.indexOf('It lowers'),'order must be kept');
+ assert.equal(view.sections.filter(s=>s.key==='Indications').length,1,'other sections are untouched');
+});
+test('repeated Note blocks are still kept separate',()=>{
+ const view=parseReadableLeaflet('Summary:\n- One.\nNote:\nFirst note.\nNote:\nSecond note.');
+ assert.equal(view.notes.filter(s=>s.key==='Note').length,2,'notes are deliberately listed one by one');
+});
+test('separated repeats of a heading are also folded together',()=>{
+ const view=parseReadableLeaflet('Warnings:\n- First warning.\nStorage:\n- Below 25 C.\nWarnings:\n- Second warning.');
+ const warnings=view.sections.filter(s=>s.key==='Warnings');
+ assert.equal(warnings.length,1);
+ assert.match(warnings[0].text,/First warning/);
+ assert.match(warnings[0].text,/Second warning/);
+});
 test('both leaflet views use the same renderer, chosen origin button is removed, equivalent hint uses its own strengths',()=>{
  const code=fs.readFileSync('app/MedicineWorkspace.tsx','utf8');assert.match(code,/renderLeafletPretty\(extractLeafletText\(leafletRaw\), t, originProduct\|\|undefined,officialMedicineLeafletSearch/);assert.match(code,/renderLeafletPretty\(extractLeafletText\(leafletText\), t,m,officialMedicineLeafletSearch/);assert.doesNotMatch(code,/originChoiceHistory.current.length>1&&<button/);assert.match(code,/drugDosage: profile\?\.ingredients\?\.map/);
 });
