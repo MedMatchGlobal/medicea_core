@@ -70,7 +70,9 @@ function AtlasLeaflet({row,countryName,lang,copy,unavailable}:{row:Row;countryNa
   {state==='writing'&&<p role="status"><strong>{copy.leafletWriting}</strong></p>}
   {state==='limit'&&<p role="alert">{copy.leafletLimit}</p>}
   {state==='error'&&<p role="alert">{unavailable} {copy.leafletSavedNote}</p>}
-  {state==='done'&&<>{saved&&<p className="search-note">{copy.leafletSavedNote}</p>}<HumanMedicineLeaflet text={text} lang={lang}/>
+  {state==='done'&&<>{/* Close button above and below the summary (owner, 8 Dec 2026). */}
+   <div className="leaflet-actions"><button type="button" className="clear-search" onClick={()=>setState('idle')}><BrandedText text={copy.leafletClose}/></button></div>
+   {saved&&<p className="search-note">{copy.leafletSavedNote}</p>}<HumanMedicineLeaflet text={text} lang={lang}/>
    <div className="leaflet-actions"><button type="button" className="clear-search" onClick={()=>setState('idle')}><BrandedText text={copy.leafletClose}/></button></div></>}
  </div>;
 }
