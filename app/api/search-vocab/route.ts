@@ -135,6 +135,10 @@ export async function GET(req:Request){
     `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'form','CZ-SUKL',p.forms->0->>'text' FROM ${P} p WHERE p.country='CZ' AND p.readiness LIKE 'ready%' AND coalesce(p.forms->0->>'text','')<>'' ON CONFLICT DO NOTHING`,
     `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'route','CZ-SUKL',r->>'text' FROM ${P} p, jsonb_array_elements(p.routes) r WHERE p.country='CZ' AND p.readiness LIKE 'ready%' AND r->>'text' IS NOT NULL ON CONFLICT DO NOTHING`,
     `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'legal','CZ-SUKL',c FROM ${P} p, jsonb_array_elements_text(p.status->'dispensing') c WHERE p.country='CZ' AND p.status->>'reg' IN ('R','B') ON CONFLICT DO NOTHING`,
+    // Austria: terms of products that can be compared (the register's German substance names and form terms); the legal term is the register's prescription status and supply channel, joined.
+    `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'substance','AT-BASG',i.substance_source FROM ${I} i JOIN ${P} p USING(country,presentation_id) WHERE i.country='AT' AND p.readiness LIKE 'ready%' ON CONFLICT DO NOTHING`,
+    `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'form','AT-BASG',p.forms->0->>'text' FROM ${P} p WHERE p.country='AT' AND p.readiness LIKE 'ready%' AND coalesce(p.forms->0->>'text','')<>'' ON CONFLICT DO NOTHING`,
+    `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'legal','AT-BASG',p.status->>'legal' FROM ${P} p WHERE p.country='AT' AND p.status->>'legal' IS NOT NULL ON CONFLICT DO NOTHING`,
    ];
    const out:number[]=[];for(const sql of sqls)out.push(await d.$executeRawUnsafe(sql));
    return json({step,ms:Date.now()-started,rows_affected:out});

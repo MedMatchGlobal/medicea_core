@@ -41,6 +41,7 @@ function steps(b:string):Record<string,string[]>{
  const SNE=`(SELECT sources->'es'->>'snapshot_id' FROM ${S}.build_log WHERE build_id='${b}')`;
  const SNB=`(SELECT sources->'be'->>'snapshot_id' FROM ${S}.build_log WHERE build_id='${b}')`;
  const SNZ=`(SELECT sources->'cz'->>'snapshot_id' FROM ${S}.build_log WHERE build_id='${b}')`;
+ const SNA=`(SELECT sources->'at'->>'snapshot_id' FROM ${S}.build_log WHERE build_id='${b}')`;
  const UW=(x:string)=>`(CASE ${x} WHEN 'ug' THEN 'mcg' WHEN '[iU]' THEN 'IU' WHEN 'mL' THEN 'ml' WHEN 'L' THEN 'l' WHEN 'uL' THEN 'microlitre' ELSE ${x} END)`;
  return {
   // France 1. Pin the newest verified pair of French snapshots (the public medicines database and the regulator's wider register).
@@ -707,6 +708,207 @@ function steps(b:string):Record<string,string[]>{
     LEFT JOIN ${C}.pack k ON k.snapshot_id=q.snapshot_id AND k.pack_key=q.product_key
     LEFT JOIN ${S}.vocabulary v ON v.kind='legal' AND v.source_system='CZ-SUKL' AND v.source_term=(q.supply_conditions->>'VYDEJ')||': '||(q.supply_conditions->>'name') AND (v.state LIKE 'confirmed%' OR v.state='reviewed')`,
   ],
+  // Austria 1. Pin the newest verified copy of the BASG register export (Medikamente Info Austria, human medicines).
+  at_pin:[
+   `UPDATE ${S}.build_log SET sources=sources||jsonb_build_object('at',(SELECT to_jsonb(x) FROM (SELECT snapshot_id,dataset,retrieved_at,import_verified FROM ${C}.source_snapshot WHERE market_code='AT' AND snapshot_id LIKE 'at-basg-%' AND import_verified ORDER BY retrieved_at DESC LIMIT 1) x))
+    WHERE build_id='${b}' AND sources->'at' IS NULL AND EXISTS(SELECT 1 FROM ${C}.source_snapshot WHERE market_code='AT' AND snapshot_id LIKE 'at-basg-%' AND import_verified)`,
+  ],
+  // Austria 2. One presentation per authorisation number. The register gives no packs and no route; the form is the register's own term.
+  // Marketing: the register only flags products whose holder has reported that placing on the market has stopped; nothing else is said.
+  at_presentations:[
+   `DELETE FROM ${P} WHERE country='AT'`,
+   `INSERT INTO ${P}(country,presentation_id,group_id,name,company,company_role,forms,routes,category,status,documents,substance_text,strength_text,source_snapshot,source_date,source_retrieved,source_hash,catalogue_ref)
+    SELECT 'AT', p.product_key, NULL, coalesce(nullif(trim(p.raw_fields->>'Name'),''),nullif(trim(p.name),''),'not stated'), nullif(trim(p.raw_fields->>'Inhaber:in'),''), 'authorisation holder',
+     CASE WHEN coalesce(trim(p.raw_fields->>'Darreichungsform'),'')<>'' THEN jsonb_build_array(jsonb_build_object('code',trim(p.raw_fields->>'Darreichungsform'),'text',trim(p.raw_fields->>'Darreichungsform'))) ELSE '[]'::jsonb END,
+     '[]'::jsonb,
+     CASE WHEN p.raw_fields->>'Arzneimittelkategorie'='Homöopathika' THEN 'homeopathic' ELSE 'medicine' END,
+     jsonb_build_object('status_raw','listed in the register','marketing_state_raw',CASE WHEN p.raw_fields->>'Einstellung des In-Verkehr-Bringens gemeldet'='Ja' THEN 'Einstellung des In-Verkehr-Bringens gemeldet: Ja' ELSE 'not stated' END,
+       'category_raw',p.raw_fields->>'Arzneimittelkategorie','legal',nullif(concat_ws(' | ',nullif(trim(p.raw_fields->>'Rezeptpflichtstatus'),''),nullif(trim(p.raw_fields->>'Abgabestatus'),'')),''),
+       'staerke',p.raw_fields->>'Stärke','einheit',p.raw_fields->>'Einheit Stärke','atc',p.raw_fields->>'ATC Code','registration_number',p.raw_fields->>'Zulassungsnummer',
+       'narcotic',p.raw_fields->>'relevant gemäß Suchtgift VO','psychotropic',p.raw_fields->>'relevant gemäß Psychotropen VO'),
+     coalesce((SELECT jsonb_agg(jsonb_build_object('type',d.t,'url',d.u,'language','de','state','unverified pointer') ORDER BY d.n)
+        FROM (VALUES (1,'leaflet',trim(p.raw_fields->>'Gebrauchsinformation')),(2,'SmPC',trim(p.raw_fields->>'Fachinformation'))) d(n,t,u) WHERE d.u ~ '^https://medikamente[.]basg[.]gv[.]at/[^ ]+$'),'[]'::jsonb),
+     nullif(trim(p.raw_fields->>'Wirkstoff(e)'),''), nullif(trim(concat_ws(' ',nullif(trim(p.raw_fields->>'Stärke'),''),nullif(trim(p.raw_fields->>'Einheit Stärke'),''))),''),
+     p.snapshot_id, s.source_effective_date, s.retrieved_at::date, coalesce(p.provenance->>'source_csv_sha256','missing'),
+     jsonb_build_object('table','${C}.product','snapshot_id',p.snapshot_id,'product_key',p.product_key,'source_row',p.provenance->'source_row')
+    FROM ${C}.product p JOIN ${C}.source_snapshot s USING(snapshot_id) WHERE p.snapshot_id=${SNA}`,
+  ],
+  // Austria 3. Ingredient lines. The register gives the substances as one text joined with commas, a strength and a unit. Rules (8 Dec 2026):
+  //  - The text is separated at commas outside brackets, but only when every name is also listed on its own as the whole substance text of
+  //    another product, or when the strength gives exactly one amount per name. Otherwise the list is left whole and the product is not read.
+  //  - An amount is used only when the product's own name states the same figure with the same unit (the unit column has errors: a
+  //    3,5 mg product listed with "mEq/ml"). A figure such as "10.000" (ten thousand, or ten) is left unread.
+  //  - Where a product has several substances the register does not say which amount belongs to which, so the amounts are kept as a set
+  //    and the pairing is "not stated", as for Italy.
+  at_ingredients:[
+   `DELETE FROM ${I} WHERE country='AT'`,
+   `CREATE OR REPLACE FUNCTION ${S}.at_num(s_in text) RETURNS numeric[] LANGUAGE plpgsql IMMUTABLE AS $f$
+    DECLARE s text := trim(s_in);
+    BEGIN
+     IF s ~ '^[0-9]+$' THEN RETURN ARRAY[s::numeric,0]; END IF;
+     IF s ~ '^[0-9]+,[0-9]+$' THEN RETURN ARRAY[replace(s,',','.')::numeric,0]; END IF;
+     IF s ~ '^0[.][0-9]+$' THEN RETURN ARRAY[s::numeric,0]; END IF;
+     IF s ~ '^[0-9]{1,3}( [0-9]{3})+(,[0-9]+)?$' THEN RETURN ARRAY[replace(replace(s,' ',''),',','.')::numeric,0]; END IF;
+     IF s ~ '^[0-9]{1,3}([.][0-9]{3})+$' THEN RETURN ARRAY[replace(s,'.','')::numeric, CASE WHEN length(s)-length(replace(s,'.',''))=1 THEN 1 ELSE 0 END]; END IF;
+     IF s ~ '^[0-9]{1,3}([.][0-9]{3})+,[0-9]+$' THEN RETURN ARRAY[replace(replace(s,'.',''),',','.')::numeric,0]; END IF;
+     IF s ~ '^[0-9]+[.][0-9]+$' THEN RETURN ARRAY[s::numeric,0]; END IF;
+     RETURN NULL;
+    END $f$`,
+   `CREATE OR REPLACE FUNCTION ${S}.at_unit(u_in text) RETURNS text[] LANGUAGE sql IMMUTABLE AS $f$
+    SELECT CASE regexp_replace(lower(trim(u_in)),'\\s+',' ','g')
+     WHEN 'mg' THEN ARRAY['mg','1'] WHEN 'g' THEN ARRAY['g','1'] WHEN 'µg' THEN ARRAY['mcg','1'] WHEN 'mikrogramm' THEN ARRAY['mcg','1'] WHEN 'mcg' THEN ARRAY['mcg','1'] WHEN 'microgram(s)' THEN ARRAY['mcg','1']
+     WHEN 'ng' THEN ARRAY['ng','1'] WHEN 'nanogramm' THEN ARRAY['ng','1']
+     WHEN 'ie' THEN ARRAY['IU','1'] WHEN 'i.e.' THEN ARRAY['IU','1'] WHEN 'iu' THEN ARRAY['IU','1'] WHEN 'i.u.' THEN ARRAY['IU','1']
+     WHEN 'e' THEN ARRAY['unit','1'] WHEN 'e.' THEN ARRAY['unit','1'] WHEN 'u' THEN ARRAY['unit','1'] WHEN 'einheiten' THEN ARRAY['unit','1']
+     WHEN 'mie' THEN ARRAY['IU','1000000'] WHEN 'mio. ie' THEN ARRAY['IU','1000000'] WHEN 'mio. i.e.' THEN ARRAY['IU','1000000'] WHEN 'mio.e.' THEN ARRAY['unit','1000000'] WHEN 'mio. e.' THEN ARRAY['unit','1000000']
+     WHEN 'kie' THEN ARRAY['IU','1000']
+     WHEN '%' THEN ARRAY['%','1'] WHEN 'mmol' THEN ARRAY['mmol','1'] WHEN 'ml' THEN ARRAY['ml','1'] WHEN 'mbq' THEN ARRAY['MBq','1'] WHEN 'gbq' THEN ARRAY['GBq','1'] END $f$`,
+   `CREATE OR REPLACE FUNCTION ${S}.at_den(u_in text) RETURNS text LANGUAGE sql IMMUTABLE AS $f$
+    SELECT CASE lower(trim(u_in)) WHEN 'ml' THEN 'ml' WHEN 'l' THEN 'l' WHEN 'g' THEN 'g' WHEN 'kg' THEN 'kg' WHEN 'h' THEN 'h' WHEN 'stunde' THEN 'h' WHEN 'stunden' THEN 'h'
+     WHEN 'dose' THEN 'dose' WHEN 'dosis' THEN 'dose' WHEN 'sprühstoß' THEN 'dose' WHEN 'hub' THEN 'dose' WHEN 'actuation' THEN 'dose' WHEN 'einzeldosis' THEN 'dose' END $f$`,
+   `CREATE OR REPLACE FUNCTION ${S}.at_toks(t_in text) RETURNS jsonb LANGUAGE plpgsql IMMUTABLE AS $f$
+    DECLARE t text := replace(coalesce(t_in,''),chr(160),' '); m text[]; u text[]; pa numeric; pu text; part text; v numeric[]; out jsonb := '[]'::jsonb; grp jsonb; okk boolean;
+     nr constant text := '(?:[0-9]{1,3}(?:[. ][0-9]{3})+(?:,[0-9]+)?|[0-9]+(?:[.,][0-9]+)?)';
+     uw constant text := '(?:Mio[.] ?I[.]E[.]|Mio[.] ?IE|Mio[.] ?E[.]|I[.]E[.]|I[.]U[.]|IE|IU|MIE|KIE|Mikrogramm|Nanogramm|microgram[(]s[)]|µg|mcg|mg|ng|g|ml|mmol|MBq|GBq|Einheiten|E[.]|E|U|%)';
+     dw constant text := '(?:ml|l|g|kg|h|Stunden|Stunde|Dosis|Dose|Sprühstoß|Hub|Einzeldosis|actuation)';
+     wc constant text := '[0-9A-Za-zÄÖÜäöüßµ]';
+    BEGIN
+     FOR m IN SELECT regexp_matches(t, '(?<![0-9A-Za-zÄÖÜäöüßµ,.])('||nr||'(?:\\s*/\\s*'||nr||')*)\\s*('||uw||')(?!'||wc||')(?:\\s*(?:/|pro)\\s*('||nr||')?\\s*('||dw||')(?!'||wc||'))?', 'gi') LOOP
+      u := ${S}.at_unit(m[2]);
+      IF u IS NULL THEN CONTINUE; END IF;
+      pa := NULL; pu := NULL;
+      IF m[4] IS NOT NULL THEN
+       pu := ${S}.at_den(m[4]);
+       IF m[3] IS NOT NULL THEN v := ${S}.at_num(m[3]); IF v IS NULL THEN CONTINUE; END IF; pa := v[1]; ELSE pa := 1; END IF;
+      END IF;
+      FOREACH part IN ARRAY regexp_split_to_array(m[1],'\\s*/\\s*') LOOP
+       v := ${S}.at_num(part);
+       EXIT WHEN v IS NULL;
+       out := out || jsonb_build_array(jsonb_build_array(v[1]*u[2]::numeric, u[1], pa, pu, v[2]));
+      END LOOP;
+     END LOOP;
+     RETURN out;
+    END $f$`,
+   `CREATE OR REPLACE FUNCTION ${S}.at_pieces(s text) RETURNS text[] LANGUAGE plpgsql IMMUTABLE AS $f$
+    DECLARE out text[] := '{}'; cur text := ''; depth int := 0; i int := 1; ch text; n int := length(coalesce(s,''));
+    BEGIN
+     WHILE i<=n LOOP
+      ch := substr(s,i,1);
+      IF ch IN ('(','[') THEN depth := depth+1; ELSIF ch IN (')',']') THEN depth := greatest(0,depth-1); END IF;
+      IF depth=0 AND substr(s,i,2)=', ' THEN
+       IF trim(cur)<>'' THEN out := out || trim(cur); END IF; cur := ''; i := i+2; CONTINUE;
+      END IF;
+      cur := cur || ch; i := i+1;
+     END LOOP;
+     IF trim(cur)<>'' THEN out := out || trim(cur); END IF;
+     RETURN out;
+    END $f$`,
+   `CREATE OR REPLACE FUNCTION ${S}.at_agree(x jsonb, y jsonb) RETURNS boolean LANGUAGE sql IMMUTABLE AS $f$
+    SELECT a.ux=a.uy AND abs(a.vx-a.vy)<=0.000000001*greatest(1,abs(a.vy))
+       AND ((x->>3) IS NULL)=((y->>3) IS NULL) AND ((x->>3) IS NULL OR ((x->>3)=(y->>3) AND abs((x->>2)::numeric-(y->>2)::numeric)<=0.000000001*greatest(1,abs((y->>2)::numeric))))
+    FROM (SELECT CASE WHEN x->>1 IN ('g','mg','mcg','ng') THEN 'mg' ELSE x->>1 END AS ux, CASE WHEN y->>1 IN ('g','mg','mcg','ng') THEN 'mg' ELSE y->>1 END AS uy,
+       (x->>0)::numeric * CASE x->>1 WHEN 'g' THEN 1000 WHEN 'mcg' THEN 0.001 WHEN 'ng' THEN 0.000001 ELSE 1 END AS vx,
+       (y->>0)::numeric * CASE y->>1 WHEN 'g' THEN 1000 WHEN 'mcg' THEN 0.001 WHEN 'ng' THEN 0.000001 ELSE 1 END AS vy) a $f$`,
+   `CREATE OR REPLACE FUNCTION ${S}.at_read(name text, st_in text, eu_in text, np int, allknown boolean, homeo boolean) RETURNS jsonb LANGUAGE plpgsql IMMUTABLE AS $f$
+    DECLARE st text := trim(coalesce(st_in,'')); eu text := trim(coalesce(eu_in,'')); cands jsonb := '[]'::jsonb; v numeric[]; u text[]; pe_u text[]; pe_pa numeric; pe_pu text; has_pe boolean := false;
+     parts text[]; vals jsonb := '[]'::jsonb; p text; us text[]; allu boolean; c jsonb; lst jsonb; i int; n int; sep boolean := true; ts jsonb; nt jsonb; fit jsonb := '[]'::jsonb; ok jsonb := '[]'::jsonb;
+     k0 text; k text; good boolean; m text[]; right_ text; nstr boolean;
+    BEGIN
+     nstr := (st='' OR st='-');
+     IF NOT nstr THEN
+      -- the unit column as "unit" or "unit / [number] quantity"
+      IF eu<>'' AND length(eu)-length(replace(eu,'/',''))<=1 THEN
+       IF position('/' IN eu)=0 THEN pe_u := ${S}.at_unit(eu); has_pe := pe_u IS NOT NULL;
+       ELSE
+        pe_u := ${S}.at_unit(split_part(eu,'/',1)); right_ := trim(split_part(eu,'/',2)); m := regexp_match(right_,'^([0-9]+)?\\s*(.+)$');
+        IF pe_u IS NOT NULL AND m IS NOT NULL AND ${S}.at_den(m[2]) IS NOT NULL THEN has_pe := true; pe_pa := coalesce(m[1]::numeric,1); pe_pu := ${S}.at_den(m[2]); END IF;
+       END IF;
+      END IF;
+      v := ${S}.at_num(st);
+      IF v IS NOT NULL THEN
+       IF has_pe THEN cands := jsonb_build_array(jsonb_build_array(jsonb_build_array(v[1]*pe_u[2]::numeric, pe_u[1], pe_pa, pe_pu, v[2]))); END IF;
+      ELSE
+       ts := ${S}.at_toks(st);
+       IF jsonb_array_length(ts)>0 THEN cands := cands || jsonb_build_array(ts); END IF;
+       parts := regexp_split_to_array(st,'\\s*[/+]\\s*'); good := array_length(parts,1)>=2 AND eu<>'';
+       IF good THEN
+        FOREACH p IN ARRAY parts LOOP v := ${S}.at_num(p); IF v IS NULL THEN good := false; EXIT; END IF; vals := vals || jsonb_build_array(jsonb_build_array(v[1],v[2])); END LOOP;
+       END IF;
+       IF good THEN
+        us := string_to_array(eu,'/'); allu := true;
+        FOREACH p IN ARRAY us LOOP IF ${S}.at_unit(p) IS NULL THEN allu := false; END IF; END LOOP;
+        IF allu AND array_length(us,1)=jsonb_array_length(vals) THEN
+         lst := '[]'::jsonb;
+         FOR i IN 1..array_length(us,1) LOOP u := ${S}.at_unit(us[i]); lst := lst || jsonb_build_array(jsonb_build_array((vals->(i-1)->>0)::numeric*u[2]::numeric, u[1], NULL, NULL, (vals->(i-1)->>1)::numeric)); END LOOP;
+         cands := cands || jsonb_build_array(lst);
+        END IF;
+        IF array_length(us,1)=1 AND allu THEN
+         u := ${S}.at_unit(us[1]); lst := '[]'::jsonb;
+         FOR i IN 0..jsonb_array_length(vals)-1 LOOP lst := lst || jsonb_build_array(jsonb_build_array((vals->i->>0)::numeric*u[2]::numeric, u[1], NULL, NULL, (vals->i->>1)::numeric)); END LOOP;
+         cands := cands || jsonb_build_array(lst);
+        END IF;
+        IF has_pe AND pe_pu IS NOT NULL THEN
+         lst := '[]'::jsonb;
+         FOR i IN 0..jsonb_array_length(vals)-1 LOOP lst := lst || jsonb_build_array(jsonb_build_array((vals->i->>0)::numeric*pe_u[2]::numeric, pe_u[1], pe_pa, pe_pu, (vals->i->>1)::numeric)); END LOOP;
+         cands := cands || jsonb_build_array(lst);
+        END IF;
+       END IF;
+      END IF;
+     END IF;
+     -- how many substances: the comma-separated names, when each is known on its own or the strength gives one amount per name
+     IF np<=1 OR allknown THEN n := np;
+     ELSIF EXISTS(SELECT 1 FROM jsonb_array_elements(cands) e WHERE jsonb_array_length(e)=np) THEN n := np;
+     ELSE n := 1; sep := false; END IF;
+     IF homeo THEN RETURN jsonb_build_object('r','homeopathic: the register gives no amount','sep',sep); END IF;
+     IF np=0 THEN RETURN jsonb_build_object('r','no substance in the register','sep',sep); END IF;
+     IF nstr THEN RETURN jsonb_build_object('r','no strength in the register','sep',sep); END IF;
+     IF NOT sep THEN RETURN jsonb_build_object('r','substances could not be separated: the register joins them with commas','sep',sep); END IF;
+     IF jsonb_array_length(cands)=0 THEN RETURN jsonb_build_object('r','strength not readable','sep',sep); END IF;
+     SELECT coalesce(jsonb_agg(e ORDER BY ord),'[]'::jsonb) INTO fit FROM jsonb_array_elements(cands) WITH ORDINALITY t(e,ord) WHERE jsonb_array_length(e)=n;
+     IF jsonb_array_length(fit)=0 THEN RETURN jsonb_build_object('r','number of amounts differs from number of substances','sep',sep); END IF;
+     nt := ${S}.at_toks(name);
+     SELECT coalesce(jsonb_agg(e ORDER BY ord),'[]'::jsonb) INTO ok FROM jsonb_array_elements(fit) WITH ORDINALITY t(e,ord)
+      WHERE NOT EXISTS(SELECT 1 FROM jsonb_array_elements(e) x WHERE NOT EXISTS(SELECT 1 FROM jsonb_array_elements(nt) y WHERE ${S}.at_agree(x,y)));
+     IF jsonb_array_length(ok)=0 THEN RETURN jsonb_build_object('r','strength not confirmed by the product name','sep',sep); END IF;
+     FOR i IN 0..jsonb_array_length(ok)-1 LOOP
+      SELECT string_agg(concat_ws('|',round((x->>0)::numeric,9)::float8::text,x->>1,coalesce((x->>2)::numeric,0)::float8::text,coalesce(x->>3,'')),';' ORDER BY round((x->>0)::numeric,9), x->>1, coalesce((x->>2)::numeric,0), coalesce(x->>3,'')) INTO k FROM jsonb_array_elements(ok->i) x;
+      IF i=0 THEN k0 := k; ELSIF k<>k0 THEN RETURN jsonb_build_object('r','strength can be read in more than one way','sep',sep); END IF;
+     END LOOP;
+     c := ok->0;
+     IF EXISTS(SELECT 1 FROM jsonb_array_elements(c) x WHERE (x->>4)::numeric=1) THEN RETURN jsonb_build_object('r','a figure can be read two ways (thousands or decimal)','sep',sep); END IF;
+     RETURN jsonb_build_object('r',CASE WHEN n=1 THEN 'ready' ELSE 'ready (pairing of amounts to substances not stated)' END,'sep',sep,
+       'a',(SELECT jsonb_agg(jsonb_build_object('amount',(x->>0)::numeric,'unit',x->>1,'per_amount',(x->>2)::numeric,'per_unit',x->>3) ORDER BY ord) FROM jsonb_array_elements(c) WITH ORDINALITY t(x,ord)));
+    END $f$`,
+   `DROP TABLE IF EXISTS ${S}.at_read_${b}`,
+   `CREATE TABLE ${S}.at_read_${b} AS
+    WITH k AS (SELECT DISTINCT substance_text AS s FROM ${P} WHERE country='AT' AND substance_text IS NOT NULL AND cardinality(${S}.at_pieces(substance_text))=1),
+    x AS (SELECT p.presentation_id, p.substance_text, ${S}.at_pieces(p.substance_text) AS pc FROM ${P} p WHERE p.country='AT')
+    SELECT x.presentation_id, x.pc, ${S}.at_read(q.name, q.status->>'staerke', q.status->>'einheit', cardinality(x.pc),
+        coalesce((SELECT bool_and(pp IN (SELECT s FROM k)) FROM unnest(x.pc) pp),true), q.category='homeopathic') AS j
+    FROM x JOIN ${P} q ON q.country='AT' AND q.presentation_id=x.presentation_id`,
+   `CREATE UNIQUE INDEX ON ${S}.at_read_${b}(presentation_id)`,
+   `INSERT INTO ${I}(country,presentation_id,ordinal,substance_source,amount,unit_source,per_amount,per_unit_source,amount_text,basis,basis_source,pairing)
+    SELECT 'AT', r.presentation_id, s.ord, s.nm,
+     CASE WHEN r.j->>'r'='ready' THEN (r.j->'a'->0->>'amount')::numeric END, CASE WHEN r.j->>'r'='ready' THEN r.j->'a'->0->>'unit' END,
+     CASE WHEN r.j->>'r'='ready' THEN (r.j->'a'->0->>'per_amount')::numeric END, CASE WHEN r.j->>'r'='ready' THEN r.j->'a'->0->>'per_unit' END,
+     p.strength_text, 'not stated', NULL, CASE WHEN s.n=1 THEN 'stated' ELSE 'not stated' END
+    FROM ${S}.at_read_${b} r JOIN ${P} p ON p.country='AT' AND p.presentation_id=r.presentation_id
+    CROSS JOIN LATERAL (SELECT t.nm, t.ord, count(*) OVER () AS n FROM unnest(CASE WHEN (r.j->>'sep')::boolean THEN r.pc ELSE ARRAY[p.substance_text] END) WITH ORDINALITY t(nm,ord)) s
+    WHERE p.substance_text IS NOT NULL`,
+   `UPDATE ${P} p SET readiness=r.j->>'r', amount_set=CASE WHEN r.j->>'r' LIKE 'ready (pairing%' THEN r.j->'a' END
+    FROM ${S}.at_read_${b} r WHERE p.country='AT' AND p.presentation_id=r.presentation_id`,
+   `DROP TABLE ${S}.at_read_${b}`,
+  ],
+  // Austria 4. The register has no packs. One entry per authorisation carries the legal status, as the register lists it
+  // (prescription status and where the product may be supplied).
+  at_packs:[
+   `CREATE TABLE IF NOT EXISTS ${S}.gpack_${b}(country text NOT NULL, presentation_id text NOT NULL, pack_id text NOT NULL, description text, status_source text, legal_std text NOT NULL, legal_source text NOT NULL, PRIMARY KEY(country,presentation_id,pack_id))`,
+   `DELETE FROM ${S}.gpack_${b} WHERE country='AT'`,
+   `INSERT INTO ${S}.gpack_${b}(country,presentation_id,pack_id,description,status_source,legal_std,legal_source)
+    SELECT 'AT', p.presentation_id, p.presentation_id, 'the register lists no pack sizes', p.status->>'marketing_state_raw', coalesce(v.std->>'legal','not stated'), coalesce(p.status->>'legal','not stated')
+    FROM ${P} p LEFT JOIN ${S}.vocabulary v ON v.kind='legal' AND v.source_system='AT-BASG' AND v.source_term=p.status->>'legal' AND (v.state LIKE 'confirmed%' OR v.state='reviewed')
+    WHERE p.country='AT'`,
+  ],
   // 1. Tables, and the sources this build is pinned to (the active NHS release and the newest verified Italian snapshot).
   init:[
    `CREATE TABLE IF NOT EXISTS ${S}.build_log(build_id text PRIMARY KEY, started_at timestamptz NOT NULL DEFAULT now(), finished_at timestamptz, status text NOT NULL DEFAULT 'building', sources jsonb NOT NULL, counts jsonb NOT NULL DEFAULT '{}', tests jsonb NOT NULL DEFAULT '[]')`,
@@ -862,6 +1064,7 @@ function tests(b:string):string[]{
  const SNE=`(SELECT sources->'es'->>'snapshot_id' FROM ${S}.build_log WHERE build_id='${b}')`,NOES=`(${SNE} IS NULL)`;
  const SNB=`(SELECT sources->'be'->>'snapshot_id' FROM ${S}.build_log WHERE build_id='${b}')`,NOBE=`(${SNB} IS NULL)`;
  const SNZ=`(SELECT sources->'cz'->>'snapshot_id' FROM ${S}.build_log WHERE build_id='${b}')`,NOCZ=`(${SNZ} IS NULL)`;
+ const SNA=`(SELECT sources->'at'->>'snapshot_id' FROM ${S}.build_log WHERE build_id='${b}')`,NOAT=`(${SNA} IS NULL)`;
  const REL=`(SELECT sources->'gb'->>'release_sha256' FROM ${S}.build_log WHERE build_id='${b}')`;
  const SNAP=`(SELECT sources->'it'->>'snapshot_id' FROM ${S}.build_log WHERE build_id='${b}')`;
  const SNF=`(SELECT jsonb_array_elements_text(sources->'fr'->'snapshot_ids') FROM ${S}.build_log WHERE build_id='${b}')`,FL=`${S}.fr_line_${b}`;
@@ -1006,6 +1209,26 @@ function tests(b:string):string[]{
    `${NOCZ} OR NOT EXISTS(SELECT 1 FROM ${P} p WHERE p.country='CZ' AND p.readiness LIKE 'ready%' AND (coalesce(p.status->>'reg','') NOT IN ('R','B') OR p.category='homeopathic'
       OR NOT EXISTS(SELECT 1 FROM ${I} i WHERE i.country='CZ' AND i.presentation_id=p.presentation_id) OR EXISTS(SELECT 1 FROM ${I} i WHERE i.country='CZ' AND i.presentation_id=p.presentation_id AND (i.amount IS NULL OR i.unit_source IS NULL))))`,
    `SELECT count(*) FILTER (WHERE readiness LIKE 'ready%')||' of '||count(*)||' ready' FROM ${P} WHERE country='CZ'`),
+  // Austrian tests apply only to a build that is pinned to an Austrian copy.
+  row('A1','Austria: one presentation per product of the pinned copy, and every product with a substance text has at least one ingredient line',
+   `${NOAT} OR ((SELECT count(*) FROM ${P} WHERE country='AT')=(SELECT count(*) FROM ${C}.product WHERE snapshot_id=${SNA})
+      AND NOT EXISTS(SELECT 1 FROM ${P} p WHERE p.country='AT' AND p.substance_text IS NOT NULL AND NOT EXISTS(SELECT 1 FROM ${I} i WHERE i.country='AT' AND i.presentation_id=p.presentation_id)))`,
+   `SELECT (SELECT count(*) FROM ${P} WHERE country='AT')||' presentations, '||(SELECT count(*) FROM ${I} WHERE country='AT')||' ingredient lines'`),
+  row('A2','Austria: the substance names of a product, joined with commas in their order, give back the register text exactly',
+   `${NOAT} OR NOT EXISTS(SELECT 1 FROM ${P} p WHERE p.country='AT' AND p.substance_text IS NOT NULL
+      AND (SELECT string_agg(i.substance_source,', ' ORDER BY i.ordinal) FROM ${I} i WHERE i.country='AT' AND i.presentation_id=p.presentation_id) IS DISTINCT FROM p.substance_text)`,
+   `SELECT count(*) FILTER (WHERE n>1)||' products with several substances; '||count(*)||' with ingredient lines' FROM (SELECT presentation_id, count(*) n FROM ${I} WHERE country='AT' GROUP BY 1) t`),
+  row('A3',"Austria: every amount is a figure of the register's strength field, and the product's own name states the same figure with a unit",
+   `${NOAT} OR NOT EXISTS(SELECT 1 FROM ${P} p CROSS JOIN LATERAL (SELECT (i.amount)::numeric AS amount FROM ${I} i WHERE i.country='AT' AND i.presentation_id=p.presentation_id AND i.amount IS NOT NULL
+         UNION ALL SELECT (a->>'amount')::numeric FROM jsonb_array_elements(coalesce(p.amount_set,'[]'::jsonb)) a) x
+      WHERE p.country='AT' AND (NOT EXISTS(SELECT 1 FROM regexp_matches(replace(p.status->>'staerke',chr(160),' '),'[0-9]+(?:[. ][0-9]{3})*(?:,[0-9]+)?|[0-9]+[.][0-9]+','g') g WHERE (${S}.at_num(g[1]))[1] IN (x.amount,x.amount/1000,x.amount/1000000))
+        OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(${S}.at_toks(p.name)) y WHERE (y->>0)::numeric IN (x.amount,x.amount*1000,x.amount/1000))))`,
+   `SELECT count(*) FILTER (WHERE amount IS NOT NULL)||' of '||count(*)||' lines have their own amount' FROM ${I} WHERE country='AT'`),
+  row('A4','Austria: no homeopathic product, no product without substance or strength and no product whose substance list could not be separated is marked ready',
+   `${NOAT} OR NOT EXISTS(SELECT 1 FROM ${P} p WHERE p.country='AT' AND p.readiness LIKE 'ready%' AND (p.category='homeopathic' OR p.substance_text IS NULL OR p.strength_text IS NULL
+      OR (p.readiness='ready' AND EXISTS(SELECT 1 FROM ${I} i WHERE i.country='AT' AND i.presentation_id=p.presentation_id AND (i.amount IS NULL OR i.unit_source IS NULL)))
+      OR (p.readiness LIKE 'ready (pairing%' AND jsonb_array_length(coalesce(p.amount_set,'[]'::jsonb))<>(SELECT count(*) FROM ${I} i WHERE i.country='AT' AND i.presentation_id=p.presentation_id))))`,
+   `SELECT count(*) FILTER (WHERE readiness='ready')||' ready, '||count(*) FILTER (WHERE readiness LIKE 'ready (pairing%')||' ready with pairing not stated, of '||count(*) FROM ${P} WHERE country='AT'`),
   row('9','No native identifier appears twice in a country',
    `(SELECT count(*) FROM ${P})=(SELECT count(DISTINCT (country,presentation_id)) FROM ${P})`,
    `SELECT count(*)||' rows' FROM ${P}`),
@@ -1073,7 +1296,8 @@ function variantSteps(b:string):Record<string,string[]>{
      ('CA','CA-DPD','Drug Product Database (DPD) data extract, Health Canada','Open Government Licence - Canada (stated for this dataset on the Government of Canada open-data portal)','Contains information licensed under the Open Government Licence - Canada. Source: Health Canada, Drug Product Database.',NULL,false,true,ARRAY['en','fr'],'general reference (official languages of the country); not taken from the medicines source','in preparation'),
      ('ES','ES-NOM','Nomenclátor de prescripción, Agencia Española de Medicamentos y Productos Sanitarios (AEMPS)','AEMPS legal notice for the Nomenclátor de prescripción: free access; every use must carry the stated source wording and the date the information was obtained; data that has been changed must not be attributed to AEMPS; the notice also speaks of private copies not passed on to third parties, on which confirmation has been requested from AEMPS','Fuente de la información: Agencia Española de Medicamentos y Productos Sanitarios www.aemps.gob.es','human medicine',false,true,ARRAY['es'],'general reference (official language of the country); not taken from the medicines source','in preparation'),
      ('BE','BE-SAM','SAM (Source Authentique des Médicaments / Authentieke Bron Geneesmiddelen), eHealth platform, with data of the FAMHP, the NIHDI and the BCFI','SAM is made available as open data through the eHealth platform (statement of the FAMHP on its page "Authentic Source of Medicines (SAM)"); the export is public, without access control; no further written terms of reuse were found on the FAMHP page or the SAM portal (seen by the owner, 8 Dec 2026)','Source: SAM, the authentic source of medicines in Belgium (FAMHP, NIHDI, BCFI; eHealth platform).','human medicine',true,true,ARRAY['nl','fr','de'],'general reference (official languages of the country); not taken from the medicines source','in preparation'),
-     ('CZ','CZ-SUKL','Databáze léčivých přípravků (DLP), Státní ústav pro kontrolu léčiv (SÚKL), open data','SÚKL open-data terms of use: sharing and use allowed, commercial use included; SÚKL must be named as the source without suggesting its support; the data may only be used in a way that does not change its meaning','Zdroj dat: SÚKL (Státní ústav pro kontrolu léčiv), otevřená data.','human medicine',true,true,ARRAY['cs'],'general reference (official language of the country); not taken from the medicines source','in preparation')
+     ('CZ','CZ-SUKL','Databáze léčivých přípravků (DLP), Státní ústav pro kontrolu léčiv (SÚKL), open data','SÚKL open-data terms of use: sharing and use allowed, commercial use included; SÚKL must be named as the source without suggesting its support; the data may only be used in a way that does not change its meaning','Zdroj dat: SÚKL (Státní ústav pro kontrolu léčiv), otevřená data.','human medicine',true,true,ARRAY['cs'],'general reference (official language of the country); not taken from the medicines source','in preparation'),
+     ('AT','AT-BASG','Medikamente Info Austria (Arzneispezialitätenregister), Bundesamt für Sicherheit im Gesundheitswesen (BASG) / AGES Medizinmarktaufsicht','BASG / AGES terms of use (Nutzungshinweise, last changed 14 Sep 2026): data that is downloaded and reused must not be changed in its content, and reuse is at the user''s own risk; parts of the data come from catalogues of the Apothekerverlag, the EMA (SPOR) and the EDQM, whose own terms apply; written confirmation for display on a public website is to be requested from BASG','Quelle: Medikamente Info Austria, Bundesamt für Sicherheit im Gesundheitswesen (BASG) / AGES Medizinmarktaufsicht.','human medicine',true,true,ARRAY['de'],'general reference (official language of the country); not taken from the medicines source','in preparation')
     ON CONFLICT (country) DO UPDATE SET source_system=EXCLUDED.source_system, source_name=EXCLUDED.source_name, source_licence=EXCLUDED.source_licence, attribution_text=EXCLUDED.attribution_text, default_category=EXCLUDED.default_category, marks_homeopathic=EXCLUDED.marks_homeopathic, variant_is_presentation=EXCLUDED.variant_is_presentation, pharmacist_languages=EXCLUDED.pharmacist_languages, pharmacist_languages_source=EXCLUDED.pharmacist_languages_source`,
    `CREATE TABLE IF NOT EXISTS ${S}.inn_alias(inn text PRIMARY KEY, answer_a text, answer_b text, canonical text, applied boolean NOT NULL DEFAULT false, updated_at timestamptz NOT NULL DEFAULT now())`,
    `CREATE TABLE IF NOT EXISTS ${S}.form_route(source_system text NOT NULL, form_term text NOT NULL, route_text text NOT NULL, answer_a text, answer_b text, form text, updated_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(source_system,form_term,route_text))`,
@@ -1083,6 +1307,7 @@ function variantSteps(b:string):Record<string,string[]>{
    `INSERT INTO ${S}.status_map VALUES ('ES-NOM','sw_comercializado=1','marketed'),('ES-NOM','sw_comercializado=0','not marketed') ON CONFLICT DO NOTHING`,
    `INSERT INTO ${S}.status_map VALUES ('BE-SAM','commercialised','marketed'),('BE-SAM','not commercialised','not marketed') ON CONFLICT DO NOTHING`,
    `INSERT INTO ${S}.status_map VALUES ('CZ-SUKL','DODAVKY=1','marketed'),('CZ-SUKL','DODAVKY=0','not marketed') ON CONFLICT DO NOTHING`,
+   `INSERT INTO ${S}.status_map VALUES ('AT-BASG','Einstellung des In-Verkehr-Bringens gemeldet: Ja','not marketed') ON CONFLICT DO NOTHING`,
    `CREATE TABLE IF NOT EXISTS ${S}.gpack_${b}(country text NOT NULL, presentation_id text NOT NULL, pack_id text NOT NULL, description text, status_source text, legal_std text NOT NULL, legal_source text NOT NULL, PRIMARY KEY(country,presentation_id,pack_id))`,
    `CREATE OR REPLACE FUNCTION ${S}.norm(t text) RETURNS text LANGUAGE sql IMMUTABLE AS $f$ SELECT trim(regexp_replace(lower(translate(coalesce(t,''),'ÀÁÂÃÄÅàáâãäåÈÉÊËèéêëÌÍÎÏìíîïÒÓÔÕÖòóôõöÙÚÛÜùúûüÇçÑñ','AAAAAAaaaaaaEEEEeeeeIIIIiiiiOOOOOoooooUUUUuuuuCcNn')),'[^a-z0-9]+',' ','g')) $f$`,
    `CREATE OR REPLACE FUNCTION ${S}.unit_kind(u text) RETURNS text LANGUAGE sql IMMUTABLE AS $f$ SELECT CASE WHEN u IS NULL THEN NULL WHEN (CASE lower(trim(u)) ${MASS} END) IS NOT NULL THEN 'mg' WHEN (CASE lower(trim(u)) ${VOL} END) IS NOT NULL THEN 'ml' WHEN lower(trim(u)) IN ('units','unit','iu','ui','u.i.') THEN 'unit' ELSE lower(trim(u)) END $f$`,
