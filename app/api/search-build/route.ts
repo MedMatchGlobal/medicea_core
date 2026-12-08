@@ -498,19 +498,20 @@ function steps(b:string):Record<string,string[]>{
   // read only when the product's own strength text (SILA) states the same number with the same unit: first the equivalent, then the
   // amount as supplied, each as listed or converted to the quantity the strength text refers to ("24MG/ML" from 2,4 G made up to 100 ML).
   // Where neither agrees with the strength text (a patch labelled by release rate, a range), the line is left unread.
+  // "Made up to" rows count only when they give a volume or a weight; a product with more than one such row is read only as a plain amount.
   cz_ingredients:[
    `DELETE FROM ${I} WHERE country='CZ'`,
    `CREATE OR REPLACE FUNCTION ${S}.cz_read(a text, u text, ranged boolean, an bigint, ada text, adu text, sila text, nums numeric[], nunits text[], sfx text[]) RETURNS jsonb LANGUAGE plpgsql IMMUTABLE AS $f$
     DECLARE v numeric; mass boolean; base numeric; d numeric; pa numeric; pu text; x numeric; i int; k numeric; tok text; outu text; pout text;
     BEGIN
-     IF coalesce(ranged,false) OR a IS NULL OR a !~ '^[0-9]*[.]?[0-9]+$' OR coalesce(u,'')='' OR coalesce(array_length(nums,1),0)=0 OR coalesce(an,0)>1 THEN RETURN NULL; END IF;
+     IF coalesce(ranged,false) OR a IS NULL OR a !~ '^[0-9]*[.]?[0-9]+$' OR coalesce(u,'')='' OR coalesce(array_length(nums,1),0)=0 THEN RETURN NULL; END IF;
      v := a::numeric;
      mass := u IN ('KG','G','MG','MCG','NG');
      IF mass THEN v := v * CASE u WHEN 'KG' THEN 1000000 WHEN 'G' THEN 1000 WHEN 'MG' THEN 1 WHEN 'MCG' THEN 0.001 ELSE 0.000001 END; END IF;
      IF an=1 AND ada ~ '^[0-9]*[.]?[0-9]+$' AND adu IN ('ML','L','G','KG') AND ada::numeric>0 THEN d := ada::numeric * CASE WHEN adu IN ('L','KG') THEN 1000 ELSE 1 END; END IF;
      IF sfx IS NOT NULL THEN
       pa := coalesce(sfx[1]::numeric,1); pu := sfx[2];
-      IF pa<=0 THEN RETURN NULL; END IF;
+      IF pa<=0 OR coalesce(an,0)>1 THEN RETURN NULL; END IF;
       base := v;
       IF d IS NOT NULL AND ((adu IN ('ML','L') AND pu IN ('ML','L')) OR (adu IN ('G','KG') AND pu IN ('G','KG'))) THEN base := v / d * pa * CASE WHEN pu IN ('L','KG') THEN 1000 ELSE 1 END; END IF;
       pout := CASE pu WHEN 'ML' THEN 'ml' WHEN 'L' THEN 'l' WHEN 'G' THEN 'g' WHEN 'KG' THEN 'kg' WHEN 'DÁV' THEN 'dose' WHEN 'H' THEN 'h' END;
@@ -548,7 +549,7 @@ function steps(b:string):Record<string,string[]>{
         FROM ${C}.composition c JOIN rep ON rep.pk=c.product_key WHERE c.snapshot_id=${SNZ} AND c.raw_fields->>'SQ' ~ '^[0-9]+$'),
     w AS (SELECT r.*, max(sq) FILTER (WHERE f='L') OVER (PARTITION BY pk ORDER BY sq) AS lsq FROM r),
     o AS (SELECT pk, lsq, count(*) AS n, min(nm) AS nm, min(a) AS a, min(u) AS u, bool_or(ranged) AS ranged FROM w WHERE f='O' AND lsq IS NOT NULL GROUP BY 1,2),
-    ad AS (SELECT pk, count(*) AS n, min(a) AS a, min(u) AS u FROM r WHERE f='A' GROUP BY 1),
+    ad AS (SELECT pk, count(*) AS n, min(a) AS a, min(u) AS u FROM r WHERE f='A' AND a ~ '^[0-9]*[.]?[0-9]+$' AND u IN ('ML','L','G','KG') GROUP BY 1),
     s AS (SELECT rep.pk, rep.sila,
         ARRAY(SELECT (m)[1]::numeric FROM regexp_matches(rep.sila,'([0-9]+(?:[.][0-9]+)?)([A-ZÁ%]*)','g') WITH ORDINALITY t(m,ord) ORDER BY ord) AS nums,
         ARRAY(SELECT (m)[2] FROM regexp_matches(rep.sila,'([0-9]+(?:[.][0-9]+)?)([A-ZÁ%]*)','g') WITH ORDINALITY t(m,ord) ORDER BY ord) AS nunits,
