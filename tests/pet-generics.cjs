@@ -16,6 +16,14 @@ function route(responses) {
       calls.push(JSON.parse(options.body));
       return Response.json({choices:[{message:{content:responses.shift()}}]});
     }};
+    // These tests cover the OpenAI veterinary path. The route later gained the Claude
+    // route, the AI-config refresh and the progress stream; each is stubbed so the test
+    // still exercises the path it was written for, and so that a new import in the route
+    // cannot stop the file from running at all.
+    if (name === '@/app/lib/claude-preview') return {claudePreviewEnabled:() => false};
+    if (name === '@/app/lib/ai-config') return {refreshAiConfig:async () => {}};
+    if (name === '@/app/lib/sonnet-research-matches') return {productionStrengthSearch:async () => {throw Error('Claude path not under test');}};
+    if (name === '@/app/lib/progress-stream') return {streamedSearch:(_req, run) => run(() => {})};
     throw Error(name);
   }});
   return {post:module.exports.POST,calls};

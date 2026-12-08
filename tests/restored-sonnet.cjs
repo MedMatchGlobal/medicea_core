@@ -9,7 +9,7 @@ const source='https://regulator.example/product';
 const product=(strength='30 mg',name='Example')=>({name,country:'Italy',form:'tablet',route:'oral',release:'immediate-release',species:[],complete:true,generic:false,ingredients:[{name:'Paracetamol',strength:'500 mg'},{name:'Codeine phosphate hemihydrate',strength}],sources:[source],lookup:'original'});
 test('historical research and matching instructions remain intact except owner-approved human leaflet formatting and compact pricing',()=>{
  for(const [file,names] of [['app/lib/claude-preview.ts',['researchInstruction','claudeResearch','claudeCompletion','readClaudeResearch']],['app/lib/sonnet-research-matches.ts',['shape','valid','sameProductComposition','comparisonProfile','formKey','releaseKey']]]){
-  const old=cp.execFileSync('git',['show','origin/experiment/claude-sonnet-preview:'+file.replace('sonnet-research-matches','production-strength-matches')],{encoding:'utf8'})
+  let old=cp.execFileSync('git',['show','origin/experiment/claude-sonnet-preview:'+file.replace('sonnet-research-matches','production-strength-matches')],{encoding:'utf8'})
    .replace('Label each price with its pack, currency, product variant and source URL; it is a listed quote, not a measured average or guaranteed checkout price.','For price requests, provide only a concise indicative selling price for the exact variant and pack, with currency. Never mix pack sizes, variants, reimbursement, wholesale or retail amounts. Do not enumerate retailers or price quotes. If reliable comparable retail evidence is unavailable, say unavailable.')
    .replace('Under Average Selling Price distinguish each listed quote and its price type; never combine reimbursement, wholesale and retail amounts into an average or range.','Under Average Selling Price return at most one short line giving an approximate typical retail price or narrow supported range, currency and exact pack size for the selected variant. Do not list stores, individual quotes or long URLs in this section. Do not infer a typical price from incompatible packs or price types; if not established, write Not available.');
   const current=fs.readFileSync(file,'utf8').replace(/\r\n/g,'\n');
@@ -17,6 +17,11 @@ test('historical research and matching instructions remain intact except owner-a
   for(const name of names){
    // Only the owner-approved diagnostic classification changes parser code;
    // prompt text, successful parsing and source acceptance remain protected.
+   // Prices were removed from every AI instruction with the owner's approval on 7 December 2026
+   // (commit 21fb6b7, which also updated tests/fixtures/protected-prompts.json). This comparison
+   // still held the earlier price wording, so it is brought in line with that approved change.
+   // Everything else in researchInstruction stays protected word for word.
+   if(name==='researchInstruction')old=old.replace('Support medicine identities, compositions and any prices with retrieved evidence. Never invent products, sources or prices. For price requests, provide only a concise indicative selling price for the exact variant and pack, with currency. Never mix pack sizes, variants, reimbursement, wholesale or retail amounts. Do not enumerate retailers or price quotes. If reliable comparable retail evidence is unavailable, say unavailable.','Support medicine identities and compositions with retrieved evidence. Never invent products or sources. Do not search for or report prices.');
    let expected=name==='readClaudeResearch'?extract(old,name).replace('const reply=JSON.parse(text);',"let reply:any;\n try{reply=JSON.parse(text);}catch{throw Error('CLAUDE_RESEARCH_JSON_INVALID');}\n if(!reply||typeof reply!=='object'||Array.isArray(reply))throw Error('CLAUDE_RESEARCH_SHAPE_INVALID');"):extract(old,name);
    if(name==='claudeResearch')expected=expected.replace('deadline:number){','deadline:number,options?:{standaloneInstruction?:boolean}){').replace('const payload=await claudeMessage(instruction+researchInstruction+','const instructionToSend=options?.standaloneInstruction?instruction:instruction+researchInstruction+').replace("No prices or treatment advice.',[{role:'user'", "No prices or treatment advice.';\n const payload=await claudeMessage(instructionToSend,[{role:'user'");
    if(name==='comparisonProfile')expected=expected.replace('function comparisonProfile(p:Product):Product {','function comparisonProfile(p:Product):Product {\n p=reviewedComparisonProfile(p);');
@@ -188,7 +193,9 @@ test('four sourced presentations survive the independent catalogue lookup while 
  const wrongOpioid={...zentiva,ingredients:[ingredients[0],{name:'Dihydrocodeine tartrate',strength:'30 mg per tablet'}]};
  const candidates=[group,zentiva,cipla,accord,solpadol];let calls=0;
  const read=loader(env,{'./openaiClient':{},'./claude-preview':{claudePreviewEnabled:()=>true,claudeResearch:async(instruction,data)=>{
-  calls++;assert.match(instruction,/Keep each supplier presentation separate/);assert.match(instruction,/Never invent products or facts/);
+  calls++;
+  const prompts=read('app/lib/equivalence-research-prompt.ts');
+  assert.equal(instruction,calls===1?prompts.equivalenceDiscoveryInstruction('Italy','United Kingdom',false,undefined):prompts.equivalenceCatalogueInstruction,'stage '+calls); // The catalogue stage may be asked in more than one batch.
   if(calls===1)return {candidates};
   assert.equal(data.country,'United Kingdom');assert.deepEqual(data.query_names,['Co-codamol','Co-codamol (Zentiva)','Co-codamol (Cipla EU Ltd)','Co-codamol (Accord-UK Ltd)','Solpadol (Phoenix Labs Ltd)']);
   assert.deepEqual(data.query_leads.map(p=>p.product_name),candidates.map(p=>p.name));
@@ -269,8 +276,10 @@ test('supplier-only generic discovery also researches the neutral generic family
 test('generic-to-brand expansion is absent from origin identification',async()=>{
  let calls=0;
  const read=loader(env,{'./openaiClient':{},'./claude-preview':{claudePreviewEnabled:()=>true,claudeResearch:async(instruction,data)=>{
-  calls++;assert.match(instruction,/Identify the distinct labelled HUMAN product presentations/);
-  assert.doesNotMatch(instruction,/For each generic-name query, explicitly search/);
+  calls++;
+  const prompts=read('app/lib/equivalence-research-prompt.ts');
+  assert.equal(instruction,prompts.originIdentificationInstruction);
+  assert.notEqual(instruction,prompts.equivalenceDiscoveryInstruction('Italy','United Kingdom',false,undefined));
   assert.equal(data.drugName,'Example');return {variants_complete:true,products:[product()]};
  }}});
  const response=await read('app/lib/sonnet-research-matches.ts').productionStrengthSearch({drugName:'Example',originCountry:'Italy',targetCountry:'United Kingdom'},true);
@@ -315,8 +324,12 @@ test('even one origin variant needs confirmation before the same selected-produc
   let requests=0,query;
   const read=loader(env,{'./openaiClient':{},'./claude-preview':{claudePreviewEnabled:()=>true,claudeResearch:async(instruction,data)=>{
    requests++;
-   if(instruction.startsWith('Identify the distinct labelled'))return {variants_complete:true,products:[origin]};
-   if(instruction.startsWith('Find licensed medicine presentations')){query=data;return {candidates:[candidate]};}
+   // Each stage is recognised by the instruction the module exports, not by a phrase that
+   // an approved rewording can remove.
+   const prompts=read('app/lib/equivalence-research-prompt.ts');
+   if(instruction===prompts.originIdentificationInstruction)return {variants_complete:true,products:[origin]};
+   if(instruction===prompts.equivalenceDiscoveryInstruction('Italy','United Kingdom',false,undefined)){query=data;return {candidates:[candidate]};}
+   assert.equal(instruction,prompts.equivalenceCatalogueInstruction);
    return {catalogues:[{query_name:'Destination',variants_complete:true,products:[candidate]}]};
   }}});
   const token=selected?read('app/lib/sonnet-research-support.ts').issueOriginSelection(origin,'Origin'):undefined;

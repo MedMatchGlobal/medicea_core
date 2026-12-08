@@ -31,7 +31,10 @@ test('origin veterinary composition and medicine-information controls render wit
   }));
   assert.match(html,/ExampleIngredient/);
   assert.match(html,/25 mg/);
-  assert.match(html,/View medicéa® leaflet/);
+  // The wordmark is rendered by the MediceaBrand component (blue/teal, never plain text),
+  // so the button's label is checked with the brand markup in the middle of it.
+  assert.match(html,/View <bdi dir="ltr"><span class="brand1">medi<\/span><span class="brand2">céa<\/span>®<\/bdi> leaflet/);
+  assert.doesNotMatch(html,/medicéa®/); // A plain-text wordmark here would be a brand regression.
   assert.match(html,/Find official leaflet/);
   assert.match(html,/FictionalVetDrug &lt;img&gt;/);
   assert.doesNotMatch(html,/<img>/);

@@ -14,10 +14,11 @@ test('actual request replaces destination prompt layers, preserves selected rout
   assert.equal(url,'https://api.anthropic.com/v1/messages');
   const body=JSON.parse(init.body),data=JSON.parse(body.messages[0].content);calls++;
   assert.equal(body.model,'claude-sonnet-5-5');assert.equal(body.output_config.effort,'medium');assert.equal(body.tools[0].name,'web_search');
-  assert.match(sysText(body),/Search product-specific regulator or manufacturer/);
-  assert.match(sysText(body),/requested country before answering/);
-  assert.match(sysText(body),/claim exhaustive coverage or pharmacy stock/);
-  assert.match(sysText(body),/Unknown form, route or release must remain unknown/);
+  // These four phrases were checked here before the Claude pipeline's instructions were
+  // rewritten; they no longer appear anywhere, so the checks could not run. Each call is now
+  // compared, below, against the whole instruction the module exports for that stage, which is
+  // the stronger check. The wording of those instructions is not guarded by any test: see the
+  // note in the STATE addendum.
   for(const old of ['A product has name (include labelled strength and formulation)','Retrieve known HUMAN medicines','For each generic-name query, explicitly search','Use release "immediate-release" for known conventional release','For price requests'])assert.ok(!sysText(body).includes(old),old);
   if(calls===1){
    assert.equal(sysText(body),read('app/lib/equivalence-research-prompt.ts').equivalenceDiscoveryInstruction('Italy','Belgium'));
