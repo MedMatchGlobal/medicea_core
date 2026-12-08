@@ -4,7 +4,7 @@
 // the medicéa leaflet. Escalation when the result is deficient (owner decision 2026-12-02):
 //   Haiku research  ->  Haiku research aimed at the gaps  ->  Sonnet research aimed at the gaps.
 // Nothing is inferred: every profile field must be stated in text that came from a retrieved source.
-import {claudeResearchText,claudeStructure,claudeWriteFromText,pdfToText} from './claude-preview';
+import {claudeResearchText,claudeStructure,claudeWriteFromText,claudeTranslate,pdfToText} from './claude-preview';
 import {sameVariant,ingredientKey,variantKey} from './variant-identity';
 import {nearMatchCopy} from '../i18n/near-match';
 import {aiConfig} from './ai-config';
@@ -320,10 +320,39 @@ export async function variantDocument(id:LeafletIdentity,deadline:number):Promis
  await writeMedicineResearch('document v3: '+key,id.country,[],record);
  return record;
 }
+// A summary asked for in another language sometimes comes back in English (seen in Dutch, 8 Dec 2026). It is then
+// translated with the leaflet route's approved translator wording (unchanged), headings kept in English for the page.
+const ENGLISH_WORDS=new Set(['the','and','of','to','your','you','with','for','are','or','if','not','do','this','that','take','should','may','doctor','pharmacist','before','after','tablet','tablets']);
+export function looksEnglish(text:string):boolean{const words=String(text||'').toLowerCase().match(/[a-z]+/g)||[];if(words.length<40)return false;return words.filter(w=>ENGLISH_WORDS.has(w)).length/words.length>0.06;}
+async function inRequestedLanguage(text:string,lang:string,deadline:number):Promise<string>{
+ if(lang.split('-')[0]==='en'||!looksEnglish(text))return text;
+ const translatorSystem=`You are a precise medical translator. Translate the leaflet content into the target language while preserving structure and bullet points.
+Do NOT change section headings — keep them in English so they remain detectable by the client formatter.
+Keep list bullets using "-" or numbered lists. Do not add extra commentary.
+Return JSON with exactly one top-level key: "leaflet_text".`;
+ const translatorUser=`Target language: ${lang}
+
+Translate ONLY the body prose of each section into the target language.
+Keep section headings in ENGLISH (e.g., "Active Ingredients", "Uses", "Dosage", "Contraindications", "Warnings", "Precautions", "Side Effects", "Storage", "Legal Classification", "Manufacturer", "Overview", "Description", "Interactions", "Mechanism of Action", "Note", "Disclaimer").
+
+Source leaflet_text:
+${text}`;
+ try{const out=parseLeaflet(await claudeTranslate(translatorSystem,translatorUser,deadline,8000));
+  const ok=!!out&&!looksEnglish(out);console.info('[Leaflet language]',{lang,translated:ok});return ok?out:text;}
+ catch(e:any){console.error('[Leaflet language]',{lang,error:String(e?.message||e).slice(0,80)});return text;}
+}
+export async function savedLeafletText(saved:any,lang:string,id:LeafletIdentity,deadline:number):Promise<string>{
+ if(lang.split('-')[0]==='en'||!looksEnglish(saved.text))return saved.text;
+ const fixed=await inRequestedLanguage(saved.text,lang,deadline);
+ if(fixed!==saved.text)await writeMedicineResearch('leaflet v3 '+lang+': '+leafletDocumentKey(id),id.country,[],{...saved,text:fixed,updated:new Date().toISOString()});
+ return fixed;
+}
 export async function leafletFromDocument(opts:{identity:LeafletIdentity;lang:string;deadline:number}):Promise<string|null>{
  const id=opts.identity,key=leafletDocumentKey(id),lang=String(opts.lang||'en').toLowerCase().slice(0,12);
  const saved=await readMedicineResearch('leaflet v3 '+lang+': '+key,id.country,KEEP_DAYS);
- if(saved?.text){console.info('[Leaflet document]',{cached:'leaflet',lang});return saved.text;}
+ if(saved?.text){console.info('[Leaflet document]',{cached:'leaflet',lang});
+  // A summary saved in English by mistake is translated once and saved again in the right language.
+  return savedLeafletText(saved,lang,id,opts.deadline);}
  const record=await variantDocument(id,opts.deadline);
  if(!record)return null;
  if(opts.deadline-Date.now()<15_000)return null;
@@ -332,7 +361,7 @@ export async function leafletFromDocument(opts:{identity:LeafletIdentity;lang:st
  ],opts.deadline,8000,'leaflet');
  const marked=parseLeaflet(raw);
  const gaps=leafletGaps(marked);
- const text=marked.split(NOT_STATED).join(nearMatchCopy(lang.split('-')[0]).notStated);
+ const text=await inRequestedLanguage(marked.split(NOT_STATED).join(nearMatchCopy(lang.split('-')[0]).notStated),lang,opts.deadline);
  console.info('[Leaflet document]',{written:true,lang,gaps,kind:(record as any).kind,lines:text.split('\n').length,jsonOk:(()=>{try{JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));return true;}catch{return false;}})()});
  if(!text||gaps.length>=3)return null;
  await writeMedicineResearch('leaflet v3 '+lang+': '+key,id.country,[],{text,retrieved:record.retrieved,opened:record.opened,structured:null,tier:'haiku',updated:new Date().toISOString()});

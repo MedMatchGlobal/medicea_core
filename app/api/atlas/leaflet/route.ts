@@ -2,7 +2,7 @@ import {NextResponse,after} from 'next/server';
 import {membershipPreviewEnabled} from '@/lib/membership/config';
 import {membershipUser} from '@/lib/membership/auth';
 import {leafletIdentity} from '@/app/lib/leaflet-identity';
-import {leafletDocumentKey,documentFreshness,recheckVariantDocument} from '@/app/lib/medicine-research';
+import {leafletDocumentKey,documentFreshness,recheckVariantDocument,savedLeafletText} from '@/app/lib/medicine-research';
 import {readMedicineResearch} from '@/app/lib/equivalent-cache';
 import {POST as writeLeaflet} from '@/app/api/openai/leaflet/route';
 export const dynamic='force-dynamic';export const maxDuration=150;
@@ -24,7 +24,8 @@ export async function POST(req:Request){
    const fresh=await documentFreshness(identity).catch(()=>({checked:null,due:false}));
    if(fresh.due)after(async()=>{try{await recheckVariantDocument(identity,Date.now()+60_000);}catch{/* retried at next use */}});
    console.info('[Atlas leaflet]',{saved:true,lang});
-   return NextResponse.json({leaflet_text:saved.text,saved:true,checkedAt:fresh.checked},{headers:{'Cache-Control':'no-store'}});
+   const text=await savedLeafletText(saved,lang,identity,Date.now()+45_000);
+   return NextResponse.json({leaflet_text:text,saved:true,checkedAt:fresh.checked},{headers:{'Cache-Control':'no-store'}});
   }
  }catch(e:any){console.warn('[Atlas leaflet] saved read failed',String(e?.message||'').slice(0,120));}
  if(body?.confirmed!==true)return NextResponse.json({saved:false,needsConfirmation:true},{headers:{'Cache-Control':'no-store'}});

@@ -40,6 +40,16 @@ function rankMatches(rows:Row[]){return rows.map((row,i)=>({row,i})).sort((a,b)=
  (a.row.marketing_status==='not marketed'?1:0)-(b.row.marketing_status==='not marketed'?1:0)||
  (LEGAL_RANK[String(a.row.legal_status)]??3)-(LEGAL_RANK[String(b.row.legal_status)]??3)||
  String(a.row.brand_name).localeCompare(String(b.row.brand_name))||a.i-b.i).map(x=>x.row);}
+// Country names in the reader's language (owner, 8 Dec 2026): "Italy" becomes "Italia", "Italië"… The page receives
+// English names; they are matched to their two-letter code, then named with the browser's own country names.
+let EN_CODES:Record<string,string>|null=null;
+function localCountry(name:string,lang:string):string{
+ try{
+  if(!EN_CODES){EN_CODES={};const en=new Intl.DisplayNames(['en'],{type:'region'});for(let a=65;a<91;a++)for(let b=65;b<91;b++){const code=String.fromCharCode(a,b);const n=en.of(code);if(n&&n!==code)EN_CODES[n.toLowerCase()]=code;}}
+  const t=String(name||'').trim();const code=/^[A-Za-z]{2}$/.test(t)?t.toUpperCase():EN_CODES[t.toLowerCase()];
+  return code?new Intl.DisplayNames([lang],{type:'region'}).of(code)||t:t;
+ }catch{return name;}
+}
 // The brand inside translated wording, shown as the coloured medicéa® mark (brand rule).
 function BrandedText({text}:{text:string}){return <>{text.split(/(medicéa®)/g).map((part,i)=>part==='medicéa®'?<bdi key={i} dir="ltr"><span className="brand1">medi</span><span className="brand2">céa</span>®</bdi>:part)}</>;}
 // medicéa leaflet summary for one Atlas product (owner decision, 6 Dec 2026). A saved summary is shown free; a new one is
@@ -156,7 +166,7 @@ export default function AtlasSearch({mode,origin,target,name,dosage,lang,attribu
   {error&&<p role="alert"><strong>{error}</strong></p>}
   {!variants&&!error&&<p role="status"><strong>{copy.loading}</strong></p>}
   {variants&&!chosen&&<>
-   {groups.length===0?<p>{copy.noVariants.replace('{country}',origin)}</p>:<><h3>{choice.title}</h3><p>{choice.body}</p></>}
+   {groups.length===0?<p>{copy.noVariants.replace('{country}',localCountry(origin,lang))}</p>:<><h3>{choice.title}</h3><p>{choice.body}</p></>}
    {truncated&&<p className="search-note">{copy.truncated}</p>}
    {groups.map(group=><article className="medicine-result-card" key={group.row.variant_id}>
     <Product row={group.row} companies={group.companies} copy={copy} lang={lang}/>
@@ -175,9 +185,9 @@ export default function AtlasSearch({mode,origin,target,name,dosage,lang,attribu
     <button className="clear-search" onClick={()=>{setChosen(null);setMatches(null);}}>{copy.change}</button>
    </section>
    {mode!=='leaflet'&&chosen.row.comparable===true&&<>
-    <h3 className="atlas-section-title">{(mode==='international'?copy.foundIn:copy.genericsIn).replace('{country}',destination)}</h3>
+    <h3 className="atlas-section-title">{(mode==='international'?copy.foundIn:copy.genericsIn).replace('{country}',localCountry(destination,lang))}</h3>
     {!matches&&!error&&<p role="status"><strong>{copy.loading}</strong></p>}
-    {matches&&matches.length===0&&<div className="atlas-notice" role="status"><p><strong>{copy.noEquivalents.replace('{country}',destination)}</strong></p>
+    {matches&&matches.length===0&&<div className="atlas-notice" role="status"><p><strong>{copy.noEquivalents.replace('{country}',localCountry(destination,lang))}</strong></p>
      {near.length>0&&<p>{nearCopy.noExactBody}</p>}
      {near.length===0&&<><div className="leaflet-actions"><button type="button" className="pill pill--blue" aria-expanded={open==='origin'} onClick={()=>setOpen(open==='origin'?null:'origin')}>{copy.ask} <span aria-hidden="true">{open==='origin'?'▴':'▾'}</span></button></div>
       {open==='origin'&&<MedicineNextSteps key="origin" medicine={`${chosen.row.brand_name} — ${(chosen.row.ingredients||[]).map((i:Row)=>ingredientLine(i,copy)).join(' + ')}`} lang={lang} country={destination} defaultLanguage={officialLanguage[atlasCode(destination)]} dosage="" onFind={service=>onFind(destination,String(chosen.row.brand_name),service)}/>}</>}
