@@ -464,6 +464,9 @@ function steps(b:string):Record<string,string[]>{
   // Czechia 2. SÚKL gives one code per variant and pack size. Codes that agree in every one of: name, strength text, form, route, holder,
   // registration state, parallel-import number and the whole composition are one presentation; each code stays a pack of it. The
   // presentation carries the lowest code. Every registration state is kept and shown as listed.
+  // Documents (9 Dec 2026): where the copy names a leaflet or summary file for the code, the link is SÚKL's public address for that code
+  // (prehledy.sukl.gov.cz/dlp/v1/dokumenty/<code>/pil or /spc, which returns the file); where the copy gives the European Medicines
+  // Agency's address (centrally authorised products), that address is used. No link where the copy names no file.
   cz_presentations:[
    `DELETE FROM ${P} WHERE country='CZ'`,
    `DROP TABLE IF EXISTS ${S}.cz_code_${b}`,
@@ -487,7 +490,10 @@ function steps(b:string):Record<string,string[]>{
      jsonb_build_object('status_raw',concat_ws(': ',p.authorisation_state_raw,p.raw_fields->'names'->>'registration_state'),'reg',p.authorisation_state_raw,'authorisation_state_raw',p.authorisation_state_raw,
        'marketing_state_raw',CASE WHEN g.marketed THEN 'DODAVKY=1' ELSE 'DODAVKY=0' END,'sila',p.raw_fields->'row'->>'SILA','type',p.raw_fields->'row'->>'TYP_LP','type_name',p.raw_fields->'names'->'type'->>'NAZEV_EN',
        'registration_number',p.authorisation_id,'parallel_import',p.raw_fields->'row'->>'SDOV','codes',g.codes,'dispensing',coalesce(g.dispensing,'[]'::jsonb),'atc',p.raw_fields->'row'->>'ATC_WHO'),
-     '[]'::jsonb,
+     coalesce((SELECT jsonb_agg(jsonb_build_object('type',d.t,'url',d.u,'language','cs','state','unverified pointer') ORDER BY d.n)
+        FROM (VALUES (1,'leaflet',p.raw_fields->'documents'->>'PIL','pil'),(2,'SmPC',p.raw_fields->'documents'->>'SPC','spc')) x(n,t,f,k)
+        CROSS JOIN LATERAL (SELECT x.n, x.t, CASE WHEN x.f ~ '^https://www[.]ema[.]europa[.]eu/[^ ]+$' THEN x.f
+            WHEN x.f ~ '^[A-Za-z0-9_.-]+[.](pdf|PDF|doc|DOC|docx|DOCX)$' THEN 'https://prehledy.sukl.gov.cz/dlp/v1/dokumenty/'||p.product_key||'/'||x.k END AS u) d WHERE d.u IS NOT NULL),'[]'::jsonb),
      p.snapshot_id, s.source_effective_date, s.retrieved_at::date, coalesce(p.provenance->>'archive_sha256','missing'),
      jsonb_build_object('table','${C}.product','snapshot_id',p.snapshot_id,'product_key',p.product_key,'member',p.provenance->'member','source_row',p.provenance->'source_row')
     FROM ${C}.product p JOIN ${C}.source_snapshot s USING(snapshot_id) JOIN g ON g.presentation_id=p.product_key WHERE p.snapshot_id=${SNZ}`,
