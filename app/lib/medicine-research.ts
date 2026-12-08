@@ -11,6 +11,7 @@ import {aiConfig} from './ai-config';
 import {readMedicineResearch,writeMedicineResearch,deleteMedicineResearch} from './equivalent-cache';
 import {standardFieldsInstruction} from './equivalence-research-prompt';
 import {humanLeafletFormat} from './human-leaflet-format';
+import {LEAFLET_HEADINGS} from './readable-leaflet';
 
 export const v3Enabled=()=>process.env.MEDICEA_PIPELINE==='v3';
 
@@ -323,7 +324,22 @@ export async function variantDocument(id:LeafletIdentity,deadline:number):Promis
 // A summary asked for in another language sometimes comes back in English (seen in Dutch, 8 Dec 2026). It is then
 // translated with the leaflet route's approved translator wording (unchanged), headings kept in English for the page.
 const ENGLISH_WORDS=new Set(['the','and','of','to','your','you','with','for','are','or','if','not','do','this','that','take','should','may','doctor','pharmacist','before','after','tablet','tablets']);
-export function looksEnglish(text:string):boolean{const words=String(text||'').toLowerCase().match(/[a-z]+/g)||[];if(words.length<40)return false;return words.filter(w=>ENGLISH_WORDS.has(w)).length/words.length>0.06;}
+// The translator is told to keep section headings in English so the page can still find them. Those headings must be
+// removed before the language test, or a correctly translated summary still looks English and is translated again on
+// every open (seen 8 Dec 2026: a Dutch summary re-translated on each reopen, one paid call each time).
+const HEADINGS_LONGEST_FIRST=[...LEAFLET_HEADINGS].sort((a,b)=>b.length-a.length);
+export function leafletBody(text:string):string{
+ return String(text||'').split('\n').map(line=>{
+  const trimmed=line.trim(),lower=trimmed.toLowerCase();
+  for(const heading of HEADINGS_LONGEST_FIRST){
+   const h=heading.toLowerCase();
+   if(lower===h||lower===h+':')return '';
+   if(lower.startsWith(h+':'))return trimmed.slice(heading.length+1);
+  }
+  return line;
+ }).join('\n');
+}
+export function looksEnglish(text:string):boolean{const words=leafletBody(text).toLowerCase().match(/[a-z]+/g)||[];if(words.length<40)return false;return words.filter(w=>ENGLISH_WORDS.has(w)).length/words.length>0.06;}
 async function inRequestedLanguage(text:string,lang:string,deadline:number):Promise<string>{
  if(lang.split('-')[0]==='en'||!looksEnglish(text))return text;
  const translatorSystem=`You are a precise medical translator. Translate the leaflet content into the target language while preserving structure and bullet points.
@@ -341,10 +357,19 @@ ${text}`;
   const ok=!!out&&!looksEnglish(out);console.info('[Leaflet language]',{lang,translated:ok});return ok?out:text;}
  catch(e:any){console.error('[Leaflet language]',{lang,error:String(e?.message||e).slice(0,80)});return text;}
 }
+// A saved summary records the language it is in (`textLang`), so the language test and any translation happen once,
+// not on every open. After two failed translation attempts the saved text is left as it is rather than paying again.
 export async function savedLeafletText(saved:any,lang:string,id:LeafletIdentity,deadline:number):Promise<string>{
- if(lang.split('-')[0]==='en'||!looksEnglish(saved.text))return saved.text;
+ if(lang.split('-')[0]==='en')return saved.text;
+ if(saved.textLang===lang)return saved.text;
+ const key='leaflet v3 '+lang+': '+leafletDocumentKey(id);
+ const remember=async(payload:any)=>{try{await writeMedicineResearch(key,id.country,[],payload);}catch{/* retried at next use */}};
+ if(!looksEnglish(saved.text)){await remember({...saved,textLang:lang});return saved.text;}
+ const tries=Number(saved.langTries||0);
+ if(tries>=2){console.info('[Leaflet language]',{lang,translated:false,givenUpAfter:tries});return saved.text;}
  const fixed=await inRequestedLanguage(saved.text,lang,deadline);
- if(fixed!==saved.text)await writeMedicineResearch('leaflet v3 '+lang+': '+leafletDocumentKey(id),id.country,[],{...saved,text:fixed,updated:new Date().toISOString()});
+ const ok=fixed!==saved.text;
+ await remember({...saved,text:fixed,textLang:ok?lang:undefined,langTries:ok?0:tries+1,updated:new Date().toISOString()});
  return fixed;
 }
 export async function leafletFromDocument(opts:{identity:LeafletIdentity;lang:string;deadline:number}):Promise<string|null>{

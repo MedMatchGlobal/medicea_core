@@ -99,4 +99,27 @@ t('translation routes use Claude, not OpenAI, and keep their wording',()=>{
  for(const f of ['app/api/translate/route.ts','app/api/translate-json/route.ts']){const src=fs.readFileSync(__dirname+'/../'+f,'utf8');
   assert.ok(src.includes('claudeTranslate')&&!/openai/i.test(src),f);}
  assert.ok(fs.readFileSync(__dirname+'/../app/api/translate/route.ts','utf8').includes('You are a precise technical translator. Preserve all HTML/Markdown, bullets, line breaks, punctuation, numbers, and units.'));});
+// A translated summary keeps its headings in English on purpose. The language test must ignore them, or the summary
+// is translated again on every open (bug found by the owner, 8 December 2026).
+const dutchBody=[
+ 'Summary','Dit geneesmiddel wordt gebruikt bij lichte tot matige pijn en bij koorts bij volwassenen en kinderen.',
+ 'Active Ingredients','Paracetamol 500 mg per tablet, zoals vermeld op de verpakking van de fabrikant.',
+ 'How to Use','Neem een of twee tabletten met water, niet vaker dan vier keer per etmaal, en houd minstens vier uur aan tussen twee giften.',
+ 'Warnings','Gebruik dit middel niet samen met andere middelen die paracetamol bevatten, want een te hoge dosis kan de lever ernstig beschadigen.',
+ 'Side Effects','Bijwerkingen komen zelden voor; stop met gebruik en raadpleeg meteen een arts bij huiduitslag of geelzucht.',
+ 'Storage','Bewaar de tabletten beneden 25 graden, droog, en buiten het bereik en het zicht van kinderen.'].join('\n');
+const englishBody=[
+ 'Summary','This medicine is used for mild to moderate pain and for fever in adults and children.',
+ 'Active Ingredients','Paracetamol 500 mg per tablet, as stated on the manufacturer pack.',
+ 'How to Use','Take one or two tablets with water, not more than four times a day, and leave at least four hours between doses.',
+ 'Warnings','Do not take this with other medicines that contain paracetamol, because too high a dose can seriously damage the liver.',
+ 'Side Effects','Side effects are rare; stop taking it and see a doctor at once if you get a rash or yellow skin.',
+ 'Storage','Store the tablets below 25 degrees, dry, and out of the sight and reach of children.'].join('\n');
+t('English headings are not counted as English body text',()=>{
+ assert.ok(!m.looksEnglish(dutchBody),'a Dutch summary with English headings must not look English');
+ assert.ok(m.looksEnglish(englishBody),'an English summary must still look English');});
+t('leafletBody strips heading lines and heading prefixes',()=>{
+ assert.ok(!/Active Ingredients/.test(m.leafletBody(dutchBody)));
+ assert.strictEqual(m.leafletBody('Warnings: do not take').trim(),'do not take');
+ assert.ok(/Paracetamol 500 mg/.test(m.leafletBody(dutchBody)));});
 console.log(`medicine-research: ${ok} passed, ${bad} failed`);process.exit(bad?1:0);
