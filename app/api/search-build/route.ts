@@ -506,7 +506,7 @@ function steps(b:string):Record<string,string[]>{
   //  1 the same after a unit prefix (KU, MU, MIU = thousand / million units) or with the one solvent supplied in the pack as the volume;
   //  2 the listed amount rounded to the decimals the strength text shows, and within 2% (24,3 MG listed, "24MG" stated);
   //  3 the content of the whole container: concentration times the one volume all pack descriptions give ("100MG", 10 MG in 1 ML, "1X10ML").
-  // An equivalent (O) is preferred to the substance as supplied, but only when exactly one equivalent fits. In a product with several
+  // An equivalent (O) is preferred to the substance as supplied, but only when exactly one of the listed equivalents fits any figure. In a product with several
   // substances each must claim its own figure of the strength text (so "49MG/51MG" cannot give both substances 51), and a trailing
   // "/0,5G" is the second substance, not "per 0,5 g", when the text has exactly one figure per substance. A product is read as a whole or not at all.
   // Where nothing agrees with the strength text (a patch labelled by release rate, a range), the product is left unread.
@@ -620,7 +620,7 @@ function steps(b:string):Record<string,string[]>{
       cs := '[]'::jsonb; seen := '{}';
       FOR lvl IN 0..3 LOOP
        SELECT count(*) INTO nm_o FROM jsonb_array_elements(oc) e WHERE EXISTS(SELECT 1 FROM jsonb_array_elements(e->'c') x WHERE (x->>'lvl')::int=lvl);
-       IF nm_o=1 THEN
+       IF nm_o=1 AND (SELECT count(*) FROM jsonb_array_elements(oc) e WHERE jsonb_array_length(e->'c')>0)=1 THEN
         FOR o IN SELECT * FROM jsonb_array_elements(oc) LOOP
          FOR c IN SELECT * FROM jsonb_array_elements(o->'c') LOOP
           IF (c->>'lvl')::int=lvl AND NOT (c->>'k' = ANY(seen)) THEN seen := seen || (c->>'k'); cs := cs || (c || jsonb_build_object('basis','base','onm',o->>'nm')); END IF;
