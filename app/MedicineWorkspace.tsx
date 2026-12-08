@@ -324,7 +324,7 @@ let pageLang='en';
 function renderLeafletPretty(leafletText: string, t: UIStrings, profile?:LeafletProfile, officialSearchUrl?:string) {
   if (!leafletText) return null;
 
-  return <HumanMedicineLeaflet text={leafletText} profile={profile} officialSearchUrl={officialSearchUrl} headings={t.leafletHeadings as Record<string,string>||{}} notConfirmedNote={nearMatchCopy(pageLang).routeNotConfirmed} />;
+  return <HumanMedicineLeaflet text={leafletText} profile={profile} officialSearchUrl={officialSearchUrl} headings={t.leafletHeadings as Record<string,string>||{}} notConfirmedNote={nearMatchCopy(pageLang).routeNotConfirmed} lang={pageLang} />;
 }
 
 const parseMatchesFromRawText = parseEquivalentCandidates;

@@ -26,6 +26,19 @@ function nearLine(d:Row,near:Record<string,string>,lang:string):string{
  if(d.type==='route')return `${atlasRoute(String(d.yours),lang)} (${near.yours}) → ${atlasRoute(String(d.thisOne),lang)} (${near.thisOne})`;
  return '';
 }
+// Equivalents shown (owner, 8 Dec 2026): at most 50, closest first. The Atlas gives no numeric score, so the order uses
+// only what it states: full equivalence before partial, then fewer listed differences, then products on the market,
+// then over-the-counter, pharmacy-only, prescription-only, then name. Counts above the list cover every product found.
+const SHOW_LIMIT=50;
+const LEGAL_RANK:Record<string,number>={'over-the-counter':0,'pharmacy-only':1,'prescription-only':2};
+function rankMatches(rows:Row[]){return rows.map((row,i)=>({row,i})).sort((a,b)=>
+ (a.row.match==='full'?0:1)-(b.row.match==='full'?0:1)||
+ (Array.isArray(a.row.differences)?a.row.differences.length:0)-(Array.isArray(b.row.differences)?b.row.differences.length:0)||
+ (a.row.marketing_status==='not marketed'?1:0)-(b.row.marketing_status==='not marketed'?1:0)||
+ (LEGAL_RANK[String(a.row.legal_status)]??3)-(LEGAL_RANK[String(b.row.legal_status)]??3)||
+ String(a.row.brand_name).localeCompare(String(b.row.brand_name))||a.i-b.i).map(x=>x.row);}
+// The brand inside translated wording, shown as the coloured medicéa® mark (brand rule).
+function BrandedText({text}:{text:string}){return <>{text.split(/(medicéa®)/g).map((part,i)=>part==='medicéa®'?<bdi key={i} dir="ltr"><span className="brand1">medi</span><span className="brand2">céa</span>®</bdi>:part)}</>;}
 // medicéa leaflet summary for one Atlas product (owner decision, 6 Dec 2026). A saved summary is shown free; a new one is
 // written only after the person confirms that it uses one search. The register's own document links go first.
 function AtlasLeaflet({row,countryName,lang,copy,unavailable}:{row:Row;countryName:string;lang:string;copy:ReturnType<typeof atlasCopy>;unavailable:string}){
@@ -47,14 +60,15 @@ function AtlasLeaflet({row,countryName,lang,copy,unavailable}:{row:Row;countryNa
   }catch{setState('error');}
  }
  return <div className="atlas-leaflet">
-  {state==='idle'&&<button type="button" className="pill pill--blue" onClick={()=>ask(false)}>{copy.leafletButton}</button>}
+  {state==='idle'&&<button type="button" className="pill pill--blue" onClick={()=>text?setState('done'):ask(false)}><BrandedText text={text?copy.leafletShow:copy.leafletButton}/></button>}
   {state==='checking'&&<p role="status">{copy.loading}</p>}
-  {state==='confirm'&&<div className="atlas-confirm" role="dialog" aria-labelledby={'lc-'+row.variant_id}><p id={'lc-'+row.variant_id}><strong>{copy.leafletConfirmTitle}</strong></p><p>{copy.leafletConfirmBody}</p>
+  {state==='confirm'&&<div className="atlas-confirm" role="dialog" aria-labelledby={'lc-'+row.variant_id}><p id={'lc-'+row.variant_id}><strong><BrandedText text={copy.leafletConfirmTitle}/></strong></p><p>{copy.leafletConfirmBody}</p>
    <div className="leaflet-actions"><button type="button" className="pill pill--blue" onClick={()=>ask(true)}>{copy.leafletConfirm}</button><button type="button" className="clear-search" onClick={()=>setState('idle')}>{copy.cancel}</button></div></div>}
   {state==='writing'&&<p role="status"><strong>{copy.leafletWriting}</strong></p>}
   {state==='limit'&&<p role="alert">{copy.leafletLimit}</p>}
   {state==='error'&&<p role="alert">{unavailable}</p>}
-  {state==='done'&&<>{saved&&<p className="search-note">{copy.leafletSavedNote}</p>}<HumanMedicineLeaflet text={text}/></>}
+  {state==='done'&&<>{saved&&<p className="search-note">{copy.leafletSavedNote}</p>}<HumanMedicineLeaflet text={text} lang={lang}/>
+   <div className="leaflet-actions"><button type="button" className="clear-search" onClick={()=>setState('idle')}><BrandedText text={copy.leafletClose}/></button></div></>}
  </div>;
 }
 // An amount the register gives without saying which substance it belongs to, e.g. {amount:'500',unit:'mg'} → "500 mg".
@@ -156,7 +170,7 @@ export default function AtlasSearch({mode,origin,target,name,dosage,lang,attribu
     <button className="clear-search" onClick={()=>{setChosen(null);setMatches(null);}}>{copy.change}</button>
    </section>
    {mode!=='leaflet'&&chosen.row.comparable===true&&<>
-    <h3 className="atlas-section-title">{(mode==='international'?copy.equivalentsIn:copy.genericsIn).replace('{country}',destination)}</h3>
+    <h3 className="atlas-section-title">{(mode==='international'?copy.foundIn:copy.genericsIn).replace('{country}',destination)}</h3>
     {!matches&&!error&&<p role="status"><strong>{copy.loading}</strong></p>}
     {matches&&matches.length===0&&<div className="atlas-notice" role="status"><p><strong>{copy.noEquivalents.replace('{country}',destination)}</strong></p>
      {near.length>0&&<p>{nearCopy.noExactBody}</p>}
@@ -180,8 +194,10 @@ export default function AtlasSearch({mode,origin,target,name,dosage,lang,attribu
      </article>;})}
      <Source row={near[0]} copy={copy}/>
     </>}
-    {matches&&matches.length>0&&<p className="search-note">{copy.count.replace('{count}',String(matches.length))}{moreMatches?' · '+copy.truncated:''}</p>}
-    {matches?.map(row=>{const label=`${row.brand_name} — ${(row.ingredients||[]).map((i:Row)=>ingredientLine(i,copy)).join(' + ')}`;return <article className="medicine-result-card atlas-equivalent" key={row.variant_id}>
+    {matches&&matches.length>0&&<p className="atlas-found-counts"><strong>{copy.foundCounts.replace('{full}',String(matches.filter(r=>r.match==='full').length)).replace('{partial}',String(matches.filter(r=>r.match!=='full').length))}</strong></p>}
+    {matches&&matches.length>SHOW_LIMIT&&<p className="search-note">{copy.showing.replace('{shown}',String(SHOW_LIMIT)).replace('{total}',String(matches.length))}</p>}
+    {moreMatches&&<p className="search-note">{copy.truncated}</p>}
+    {matches&&rankMatches(matches).slice(0,SHOW_LIMIT).map(row=>{const label=`${row.brand_name} — ${(row.ingredients||[]).map((i:Row)=>ingredientLine(i,copy)).join(' + ')}`;return <article className="medicine-result-card atlas-equivalent" key={row.variant_id}>
      <p className="atlas-badges"><span className={`atlas-badge ${row.match==='full'?'atlas-full':'atlas-partial'}`}>{row.match==='full'?copy.fullMatch:copy.partialMatch}</span></p>
      <Product row={row} copy={copy} lang={lang}/>
      {Array.isArray(row.differences)&&row.differences.length>0&&<details><summary>{copy.differences}</summary><ul>{row.differences.map((d:string,index:number)=><li key={index}>{atlasPhrase(String(d),lang)}</li>)}</ul></details>}

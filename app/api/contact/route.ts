@@ -21,7 +21,9 @@ export async function POST(req:Request){
  const email=clean(b?.email,254),message=clean(b?.message,CONTACT_LIMITS.message),name=clean(b?.name,CONTACT_LIMITS.name).replace(/[\n<>"]/g,' ').trim();
  const topic=Object.prototype.hasOwnProperty.call(contactCopyEn.topics,b?.topic)?b.topic as keyof typeof contactCopyEn.topics:'other';
  const lang=contactLanguages.includes(String(b?.lang))?String(b.lang):'en';
- if(!/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(email)||message.length<10)return Response.json({error:'INVALID'},{status:400});
+ if(!/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(email)||message.length<10||name.length<2)return Response.json({error:'INVALID'},{status:400});
+ // Name and email are required (owner, 8 Dec 2026); so is the medicine field for the search and medicine topics.
+ if((topic==='search'||topic==='info')&&clean(b?.medicine,CONTACT_LIMITS.medicine).length<2)return Response.json({error:'INVALID'},{status:400});
  const ip=(req.headers.get('x-forwarded-for')||'').split(',')[0].trim()||'unknown',now=Date.now();
  if(!within(recent,ip,5,now))return Response.json({error:'TOO_MANY'},{status:429});
  const supportUser=process.env.MEDICEA_SUPPORT_SMTP_USER,supportPass=process.env.MEDICEA_SUPPORT_SMTP_PASSWORD;
@@ -31,7 +33,7 @@ export async function POST(req:Request){
  if(!pass){console.warn('[Contact] mail not configured');return Response.json({error:'MAIL_NOT_CONFIGURED'},{status:503});}
  const to=process.env.MEDICEA_CONTACT_TO||CONTACT_TO_DEFAULT;
  const medicine=clean(b?.medicine,CONTACT_LIMITS.medicine),ref=newContactRef();
- const text=[`Reference: ${ref}`,`Topic: ${contactCopyEn.topics[topic]}`,`From: ${name||'(no name given)'} <${email}>`,`Language: ${lang}`,...(medicine?[`Medicine and countries: ${medicine}`]:[]),'',message].join('\n');
+ const text=[`Reference: ${ref}`,`Topic: ${contactCopyEn.topics[topic]}`,`From: ${name} <${email}>`,`Language: ${lang}`,...(medicine?[`Medicine and countries: ${medicine}`]:[]),'',message].join('\n');
  const t=nodemailer.createTransport({host:'mail.privateemail.com',port:465,secure:true,auth:{user,pass},tls:{rejectUnauthorized:true,minVersion:'TLSv1.2'},connectionTimeout:10000,greetingTimeout:10000,socketTimeout:20000,disableFileAccess:true,disableUrlAccess:true});
  try{
   await t.sendMail({from:{name:'medicéa contact form',address:fromAddress},to,replyTo:name?{name,address:email}:email,subject:`[medicéa contact] ${contactCopyEn.topics[topic]} [${ref}]`,text});

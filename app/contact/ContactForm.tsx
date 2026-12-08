@@ -21,10 +21,10 @@ export default function ContactForm(){
   <h1>{c.title}</h1><p>{c.intro}</p>
   {state==='sent'?<p className={styles.notice} role="status"><strong>{fillContact(c.sent,{email:form.email})}</strong>{ref&&<><br/>{fillContact(c.reference,{ref})}</>}</p>:
   <form onSubmit={submit} style={{display:'grid',gap:16,marginTop:20}}>
-   <label>{c.name}<input style={field} value={form.name} onChange={set('name')} maxLength={CONTACT_LIMITS.name} autoComplete="name"/></label>
+   <label>{c.name}<input style={field} required minLength={2} value={form.name} onChange={set('name')} maxLength={CONTACT_LIMITS.name} autoComplete="name"/></label>
    <label>{c.email}<input style={field} type="email" required value={form.email} onChange={set('email')} maxLength={254} autoComplete="email"/></label>
    <label>{c.topic}<select style={field} value={form.topic} onChange={set('topic')}>{Object.entries(c.topics).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
-   {(form.topic==='search'||form.topic==='info')&&<label>{c.medicine}<input style={field} value={form.medicine} onChange={set('medicine')} maxLength={CONTACT_LIMITS.medicine} placeholder={c.medicineHint}/></label>}
+   {(form.topic==='search'||form.topic==='info')&&<label>{c.medicine}<input style={field} required minLength={2} value={form.medicine} onChange={set('medicine')} maxLength={CONTACT_LIMITS.medicine} placeholder={c.medicineHint}/></label>}
    <label>{c.message}<textarea style={{...field,minHeight:160}} required minLength={10} maxLength={max} value={form.message} onChange={set('message')} aria-describedby="contact-counter"/>
     <span id="contact-counter" aria-live="polite" style={{display:'block',textAlign:'end',fontSize:13,marginTop:4,color:used>=max?'#b3261e':'#5b6b78'}}>{fillContact(c.counter,{n:used.toLocaleString(lang),max:max.toLocaleString(lang)})}</span></label>
    <input type="text" name="website" value={form.website} onChange={set('website')} tabIndex={-1} autoComplete="off" aria-hidden="true" style={{position:'absolute',left:'-9999px',width:1,height:1,opacity:0}}/>

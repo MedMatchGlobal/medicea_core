@@ -9,18 +9,13 @@ import terms4 from './atlas-terms-4.json';
 
 const en=labels.en;
 export type AtlasCopy=Record<keyof typeof en,string>;
-// Leaflet-summary wording, English only until the owner approves it (sent 6 December 2026); then all 25 languages.
-export const ATLAS_LEAFLET_PENDING={
- leafletButton:'medicéa leaflet summary in your language',
- leafletConfirmTitle:'medicéa leaflet summary',
- leafletConfirmBody:'We will read the official leaflet and write a summary in your language. This uses 1 of your 30 free searches this month.',
- leafletConfirm:'Write the summary (1 search)',
- cancel:'Cancel',
- leafletWriting:'Reading the official leaflet and writing the summary. This can take up to a minute…',
- leafletSavedNote:'No search used.',
- leafletLimit:'You have used your free searches for this month.',
-};
-export const atlasCopy=(lang:string):AtlasCopy&typeof ATLAS_LEAFLET_PENDING=>({...ATLAS_LEAFLET_PENDING,...en,...((labels as Record<string,Partial<AtlasCopy>>)[lang]||{})});
+// Leaflet-summary, equivalence and leaflet-heading wording. English approved by the owner (pop-up 6 Dec; equivalence
+// labels, counts and closing button 8 Dec 2026), in all 25 languages in atlas-leaflet-ui.json. The brand stays medicéa®.
+import leafletUi from './atlas-leaflet-ui.json';
+export type AtlasLeafletUi=typeof leafletUi.en;
+export const atlasLeafletUi=(lang:string):AtlasLeafletUi=>{const l=(leafletUi as Record<string,AtlasLeafletUi>)[lang];return l?{...leafletUi.en,...l,headings:{...leafletUi.en.headings,...l.headings}}:leafletUi.en;};
+const {headings:_h,...leafletEn}=leafletUi.en;
+export const atlasCopy=(lang:string):AtlasCopy&typeof leafletEn=>{const {headings:_x,...ui}=atlasLeafletUi(lang);return {...en,...((labels as Record<string,Partial<AtlasCopy>>)[lang]||{}),...ui};};
 
 // The Atlas sends its "cannot be compared" reasons and its "what differs" notes in fixed English wording
 // (medicea_search build, read 6 December 2026). Each known wording is shown in the reader's language.

@@ -180,6 +180,7 @@ body{background:var(--riviera-paper);color:var(--riviera-ink);font-family:Inter,
 .medicea-shell .leaflet-actions button.pill[aria-expanded="true"],.medicea-shell .pet-information-actions button.pill[aria-expanded="true"]{background:#574a62;color:#fff}
 .medicea-shell .leaflet-actions .pill--blue:hover,.medicea-shell .pet-information-actions button.pill:hover{filter:brightness(1.12)}
 .medicea-shell .leaflet-actions .pill .brand1{color:#8dbbff}.medicea-shell .leaflet-actions .pill .brand2{color:#8fd0d6}
+.atlas-leaflet .pill .brand1{color:#8dbbff}.atlas-leaflet .pill .brand2{color:#8fd0d6}
 
 /* "What you can do next" buttons: distinct, calm colours (same open/hide logic as the leaflet buttons) */
 .medicea-shell button.pill.next-step-card[aria-expanded="false"]{background:#1f5a63!important;border-color:#1f5a63!important;color:#fff!important}
@@ -269,6 +270,6 @@ body{background:var(--riviera-paper);color:var(--riviera-ink);font-family:Inter,
 .atlas-results .atlas-confirm{border:2px solid var(--riviera-ink);background:#fffdf9;border-radius:14px;padding:12px 16px}
 
 /* Owner feedback 7 Dec: the equivalents section must stand out from "Your product". */
+.atlas-results .atlas-found-counts{margin:0 0 12px;color:#1f4e6b}
 .atlas-results h3.atlas-section-title{background:#eaf2f7;color:#1f4e6b;border:0;border-left:6px solid #1f4e6b;border-radius:10px;padding:10px 14px;margin:28px 0 10px;font-size:1.15rem;font-weight:700}
-.atlas-results h3.atlas-section-title::before{content:"↓ ";opacity:.85}
 .atlas-results .atlas-match-list > article,.atlas-results .atlas-equivalent{border-left:5px solid #1f4e6b}

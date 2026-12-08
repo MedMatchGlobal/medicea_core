@@ -4,7 +4,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const labels=require('../app/i18n/atlas-labels.json'),reasons=require('../app/i18n/atlas-reasons.json');
 const terms={...require('../app/i18n/atlas-terms-1.json'),...require('../app/i18n/atlas-terms-2.json'),...require('../app/i18n/atlas-terms-3.json'),...require('../app/i18n/atlas-terms-4.json')};
 function load(){const module={exports:{}};const code=ts.transpileModule(fs.readFileSync('app/i18n/atlas.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
- vm.runInNewContext(code,{module,exports:module.exports,Intl,require:n=>n==='./atlas-labels.json'?labels:n==='./atlas-reasons.json'?reasons:n.startsWith('./atlas-terms-')?require('../app/i18n/'+n.slice(2)):require(n)});return module.exports;}
+ vm.runInNewContext(code,{module,exports:module.exports,Intl,require:n=>n==='./atlas-leaflet-ui.json'?require('../app/i18n/atlas-leaflet-ui.json'):n==='./atlas-labels.json'?labels:n==='./atlas-reasons.json'?reasons:n.startsWith('./atlas-terms-')?require('../app/i18n/'+n.slice(2)):require(n)});return module.exports;}
 const {atlasCopy,atlasPhrase,atlasForm,atlasRoute,atlasRelease,ATLAS_TERM_COUNT}=load();
 const LANGS=['af','ar','cs','da','de','el','en','es','fi','fr','he','hi','hu','it','ja','ko','nl','no','pl','pt','ro','ru','sv','tr','zh'];
 const holes=s=>[...s.matchAll(/\{\w+\}/g)].map(m=>m[0]).sort().join(',');
