@@ -88,7 +88,7 @@ export default function CountryPicker({ label, value, onChange, searchLabel, reg
     <button ref={trigger} type="button" className="country-trigger" aria-label={label} aria-expanded={open} aria-controls={id}
       onClick={() => { setOpen(!open); setQuery(''); setRegion(''); }}>{value || '—'}<span aria-hidden="true">⌄</span></button>
     {open && <div id={id} className="country-options" style={position}>
-      <input type="search" aria-label={searchLabel} placeholder={searchLabel} value={query} onChange={event => setQuery(event.target.value)} />
+      <input type="search" autoFocus aria-label={searchLabel} placeholder={searchLabel} value={query} onChange={event => setQuery(event.target.value)} />
       <select aria-label={regionLabel} value={region} onChange={event => setRegion(event.target.value)}><option value="">{regionLabel}</option>{Object.keys(countriesByRegion).map(name => <option key={name}>{name}</option>)}</select>
       <div className="country-list">{showPinned && <button className="country-preferred" type="button" aria-pressed={value === pinned} onClick={() => choose(pinned)}>{pinned}</button>}{groups.length ? groups.map(([name, countries]) => <div key={name}><h3>{name}</h3>{countries.filter(country => !showPinned || country !== pinned).map(country => <button key={country} type="button" aria-pressed={value === country} onClick={() => choose(country)}>{country}</button>)}</div>) : <p role="status">{emptyLabel}</p>}</div>
     </div>}

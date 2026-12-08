@@ -27,6 +27,7 @@ import type {OriginVariant} from './lib/origin-variants';
 import {originChoiceCopy} from './i18n/origin-choice';
 import {originVerifyCopy} from './i18n/origin-verify';
 import {nearMatchCopy} from './i18n/near-match';
+import {atlasLeafletUi} from './i18n/atlas';
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -1223,7 +1224,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
       setViewLeaflet((p) => ({ ...p, [medicineName]: true }));
     } catch (error) {
       if(error instanceof MembershipAccessError)return;
-      setLeaflets((p) => ({ ...p, [medicineName]: nearMatchCopy(lang).summaryUnavailable }));
+      setLeaflets((p) => ({ ...p, [medicineName]: nearMatchCopy(lang).summaryUnavailable + ' ' + atlasLeafletUi(lang).leafletSavedNote }));
       setViewLeaflet((p) => ({ ...p, [medicineName]: true }));
     } finally {
       setLeafletLoading((p) => ({ ...p, [medicineName]: false }));
@@ -1358,6 +1359,9 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
                   required aria-label={F(ui, 'phMed', 'Medicine name')} placeholder={F(ui, 'phMedPH', 'Please select/enter medicine name')}
                   value={selectedDrug}
                   onChange={(e) => setSelectedDrug(e.target.value)}
+                  // Enter starts the search, as if the search button were pressed (owner, 8 Dec 2026).
+                  onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); (document.getElementById('medicea-search-submit') as HTMLButtonElement | null)?.click(); } }}
+                  enterKeyHint="search"
                   style={input}
                 />
               </div>
@@ -1416,6 +1420,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
           {checkingAccess&&searchProgress&&<p role="status" aria-live="polite" style={{gridColumn:'1 / -1',width:'100%',boxSizing:'border-box',fontSize:'1rem',fontWeight:600,margin:'12px 0 0',padding:'14px 18px',borderRadius:14,background:'#e6f4ef',color:'#0f5f4a',border:'1px solid #b7e0d3',display:'block'}}>{searchProgress}</p>}
           {/* Submit */}
           <button
+            id="medicea-search-submit"
             onClick={()=>handleSearch()}
             disabled={
               loading || checkingAccess ||
