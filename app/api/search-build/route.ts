@@ -427,6 +427,25 @@ function steps(b:string):Record<string,string[]>{
   // legal status from its own delivery modus; the delivery specification is shown beside it in the source wording.
   be_packs:[
    `CREATE TABLE IF NOT EXISTS ${S}.gpack_${b}(country text NOT NULL, presentation_id text NOT NULL, pack_id text NOT NULL, description text, status_source text, legal_std text NOT NULL, legal_source text NOT NULL, PRIMARY KEY(country,presentation_id,pack_id))`,
+   // The source sometimes names as "equivalent" a substance that is a different substance (seen: clavulanic acid with amoxicillin trihydrate as
+   // its equivalent). Where the standard names of the two differ, the equivalent is not used: the line goes back to the amount of the
+   // ingredient as named, read from the same source text, or stays unread when that text has no plain amount.
+   `UPDATE ${I} i SET amount=CASE WHEN x.m IS NOT NULL AND NOT (x.m[3] IS NOT NULL AND position('/' in x.m[2])>0) THEN x.m[1]::numeric END,
+      unit_source=CASE WHEN x.m IS NOT NULL AND NOT (x.m[3] IS NOT NULL AND position('/' in x.m[2])>0) THEN ${S}.be_unit(split_part(x.m[2],'/',1)) END,
+      per_amount=CASE WHEN x.m IS NULL OR (x.m[3] IS NOT NULL AND position('/' in x.m[2])>0) THEN NULL WHEN x.m[3] IS NOT NULL THEN x.m[3]::numeric WHEN position('/' in x.m[2])>0 THEN 1 END,
+      per_unit_source=CASE WHEN x.m IS NULL OR (x.m[3] IS NOT NULL AND position('/' in x.m[2])>0) THEN NULL WHEN x.m[3] IS NOT NULL THEN ${S}.be_unit(x.m[4]) WHEN position('/' in x.m[2])>0 THEN ${S}.be_unit(substr(x.m[2],position('/' in x.m[2])+1)) END,
+      basis=CASE WHEN x.m IS NOT NULL THEN 'ingredient' ELSE 'not stated' END, basis_substance_source=NULL,
+      basis_source='SAM names '||x.bs||' as the equivalent of this line, which is a different substance; the equivalent amount is not used'
+    FROM (SELECT i2.presentation_id, i2.ordinal, i2.basis_substance_source AS bs,
+            regexp_match(split_part(i2.amount_text,' (= ',1),'^([0-9]+(?:[.][0-9]+)?) ([^ ]+)(?: / ([0-9]+(?:[.][0-9]+)?) ([^ ]+))?$') AS m
+          FROM ${I} i2
+          JOIN ${S}.vocabulary v ON v.kind='substance' AND v.source_system='BE-SAM' AND v.source_term=i2.substance_source AND v.state LIKE 'confirmed%' AND v.std->>'inn' IS NOT NULL
+          JOIN ${S}.vocabulary vb ON vb.kind='substance' AND vb.source_system='BE-SAM' AND vb.source_term=i2.basis_substance_source AND vb.state LIKE 'confirmed%' AND vb.std->>'inn' IS NOT NULL
+          LEFT JOIN ${S}.inn_alias al ON al.applied AND al.inn=v.std->>'inn' LEFT JOIN ${S}.inn_alias alb ON alb.applied AND alb.inn=vb.std->>'inn'
+          WHERE i2.country='BE' AND i2.basis='base' AND coalesce(al.canonical,v.std->>'inn')<>coalesce(alb.canonical,vb.std->>'inn')) x
+    WHERE i.country='BE' AND i.presentation_id=x.presentation_id AND i.ordinal=x.ordinal`,
+   `UPDATE ${P} p SET readiness='strength not readable: the amount is missing, a range, or not in a plain pattern'
+    WHERE p.country='BE' AND p.readiness LIKE 'ready%' AND EXISTS(SELECT 1 FROM ${I} i WHERE i.country='BE' AND i.presentation_id=p.presentation_id AND (i.amount IS NULL OR i.unit_source IS NULL))`,
    `DELETE FROM ${S}.gpack_${b} WHERE country='BE'`,
    `INSERT INTO ${S}.gpack_${b}(country,presentation_id,pack_id,description,status_source,legal_std,legal_source)
     SELECT 'BE', k.product_key, k.pack_key, k.label, concat_ws('; ',k.status_raw,k.marketing_state_raw),
