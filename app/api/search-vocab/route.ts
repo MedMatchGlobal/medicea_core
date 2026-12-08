@@ -130,6 +130,11 @@ export async function GET(req:Request){
     `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'form','BE-SAM',p.forms->0->>'text' FROM ${P} p WHERE p.country='BE' AND p.readiness LIKE 'ready%' AND coalesce(p.forms->0->>'text','')<>'' ON CONFLICT DO NOTHING`,
     `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'route','BE-SAM',r->>'text' FROM ${P} p, jsonb_array_elements(p.routes) r WHERE p.country='BE' AND p.readiness LIKE 'ready%' AND r->>'text' IS NOT NULL ON CONFLICT DO NOTHING`,
     `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'legal','BE-SAM',c FROM ${P} p, jsonb_array_elements_text(p.status->'delivery') c WHERE p.country='BE' AND p.status->>'status_raw'='AUTHORIZED' ON CONFLICT DO NOTHING`,
+    // Czechia: terms of products that can be compared (English names from SÚKL's own code lists where given, otherwise its Latin or Czech names).
+    `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'substance','CZ-SUKL',x.s FROM ${I} i JOIN ${P} p USING(country,presentation_id) CROSS JOIN LATERAL (VALUES (i.substance_source),(i.basis_substance_source)) x(s) WHERE i.country='CZ' AND p.readiness LIKE 'ready%' AND x.s IS NOT NULL ON CONFLICT DO NOTHING`,
+    `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'form','CZ-SUKL',p.forms->0->>'text' FROM ${P} p WHERE p.country='CZ' AND p.readiness LIKE 'ready%' AND coalesce(p.forms->0->>'text','')<>'' ON CONFLICT DO NOTHING`,
+    `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'route','CZ-SUKL',r->>'text' FROM ${P} p, jsonb_array_elements(p.routes) r WHERE p.country='CZ' AND p.readiness LIKE 'ready%' AND r->>'text' IS NOT NULL ON CONFLICT DO NOTHING`,
+    `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'legal','CZ-SUKL',c FROM ${P} p, jsonb_array_elements_text(p.status->'dispensing') c WHERE p.country='CZ' AND p.status->>'reg' IN ('R','B') ON CONFLICT DO NOTHING`,
    ];
    const out:number[]=[];for(const sql of sqls)out.push(await d.$executeRawUnsafe(sql));
    return json({step,ms:Date.now()-started,rows_affected:out});
