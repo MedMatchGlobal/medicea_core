@@ -61,6 +61,13 @@ function AtlasLeaflet({row,countryName,lang,copy,unavailable}:{row:Row;countryNa
  const selectedProduct={productName:String(row.brand_name),form:String(row.form||'not stated'),route:String(row.route||'not stated'),release:String(row.release||'not stated'),
   ingredients:(row.ingredients||[]).map((i:Row)=>({name:String(i.name&&i.name!=='not stated'?i.name:i.source_name||''),strength:strength(i)})),
   sources:[httpsUrl(row.leaflet_url),httpsUrl(row.smpc_url)].filter(Boolean)};
+ // The supply classification the register states, shown inside the summary's Legal Classification with the
+ // line naming where it came from (owner approved 8 December 2026). Nothing is shown when the register
+ // itself does not state one: the summary then says only what the document said.
+ const registerLegal=row.legal_status==='over-the-counter'?{status:copy.otc,source:copy.fromAtlas}
+  :row.legal_status==='pharmacy-only'?{status:copy.pharmacy,source:copy.fromAtlas}
+  :row.legal_status==='prescription-only'?{status:copy.prescription,source:copy.fromAtlas}
+  :row.legal_status==='varies by pack'?{status:copy.variesByPack,source:copy.fromAtlas}:undefined;
  async function ask(confirmed:boolean){
   setState(confirmed?'writing':'checking');
   try{const r=await fetch('/api/atlas/leaflet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({selectedProduct,drugName:String(row.brand_name),originCountry:countryName,lang,confirmed})});
@@ -82,7 +89,7 @@ function AtlasLeaflet({row,countryName,lang,copy,unavailable}:{row:Row;countryNa
   {state==='error'&&<p role="alert">{unavailable} {copy.leafletSavedNote}</p>}
   {state==='done'&&<>{/* Close button above and below the summary (owner, 8 Dec 2026). */}
    <div className="leaflet-actions"><button type="button" className="clear-search" onClick={()=>setState('idle')}><BrandedText text={copy.leafletClose}/></button></div>
-   {saved&&<p className="search-note">{copy.leafletSavedNote}</p>}<HumanMedicineLeaflet text={text} lang={lang}/>
+   {saved&&<p className="search-note">{copy.leafletSavedNote}</p>}<HumanMedicineLeaflet text={text} lang={lang} registerLegal={registerLegal}/>
    <div className="leaflet-actions"><button type="button" className="clear-search" onClick={()=>setState('idle')}><BrandedText text={copy.leafletClose}/></button></div></>}
  </div>;
 }

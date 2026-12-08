@@ -98,3 +98,28 @@ test('separated repeats of a heading are also folded together',()=>{
 test('both leaflet views use the same renderer, chosen origin button is removed, equivalent hint uses its own strengths',()=>{
  const code=fs.readFileSync('app/MedicineWorkspace.tsx','utf8');assert.match(code,/renderLeafletPretty\(extractLeafletText\(leafletRaw\), t, originProduct\|\|undefined,officialMedicineLeafletSearch/);assert.match(code,/renderLeafletPretty\(extractLeafletText\(leafletText\), t,m,officialMedicineLeafletSearch/);assert.doesNotMatch(code,/originChoiceHistory.current.length>1&&<button/);assert.match(code,/drugDosage: profile\?\.ingredients\?\.map/);
 });
+
+// The register's supply classification inside the summary (owner approved 8 December 2026). An Italian patient
+// leaflet rarely carries it, so a summary written only from that document said "not stated" while the product
+// card showed the register's answer. The register line is shown as its own line and never replaces the document.
+const registerLegal={status:'Prescription only',source:'From the medicéa® Atlas: official register data, not a web search.'};
+test("the register's supply classification is added to Legal Classification, never merged into it",()=>{
+ const withSection=renderToStaticMarkup(React.createElement(Panel,{text:'Summary:\nShort overview.\nLegal Classification:\nThe document does not state the supply classification.',registerLegal}));
+ assert.match(withSection,/Legal [Cc]lassification/);
+ assert.match(withSection,/The document does not state the supply classification\./,"the document's own words are kept");
+ assert.match(withSection,/<strong>Prescription only<\/strong>/);
+ assert.match(withSection,/official register data, not a web search/,'the source is always named');
+ assert.equal(withSection.match(/Prescription only/g).length,1,'the register answer is shown once');
+});
+test('a document with no Legal Classification at all still shows the register answer, under that heading',()=>{
+ const html=renderToStaticMarkup(React.createElement(Panel,{text:'Summary:\nShort overview.',registerLegal}));
+ assert.match(html,/Legal [Cc]lassification/);
+ assert.match(html,/<strong>Prescription only<\/strong>/);
+ assert.match(html,/official register data/);
+});
+test('nothing is added when the register does not state a classification either',()=>{
+ const html=renderToStaticMarkup(React.createElement(Panel,{text:'Summary:\nShort overview.\nLegal Classification:\nNot stated.'}));
+ assert.doesNotMatch(html,/Prescription only|official register data/);
+ assert.match(html,/Not stated\./);
+ assert.doesNotMatch(renderToStaticMarkup(React.createElement(Panel,{text:"Summary:\nShort overview.",registerLegal:{status:"",source:"x"}})),/Legal [Cc]lassification/);
+});
