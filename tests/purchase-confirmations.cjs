@@ -60,7 +60,9 @@ test('bundle purchase confirmation records the agreed terms, the database expiry
  assert.equal(snapshot.validUntil,'2027-06-08T14:05:00.000Z'); // Expiry comes from the billing database, not from this code.
  assert.equal(snapshot.consentText,'bundles-2026-12-07');assert.equal(snapshot.consentAt,'2026-12-08T14:04:10.000Z');
  assert.equal(inserts[0][0],'stripe:bundle:cs_test_bundle'); // One document per checkout session, whatever the replays.
- for(const expected of ['50 searches','£11.25','Valid until: 8 June 2027','lose your 14-day right to cancel','not a VAT invoice'])assert.ok(inserts[0][4].includes(expected),expected);
+ // The buyer read Dutch at checkout, so the document is Dutch, with the amount and dates written the Dutch way.
+ for(const expected of ['50 zoekopdrachten','£ 11,25','Geldig tot: 8 juni 2027','herroepingsrecht van 14 dagen verliest','geen btw-factuur'])assert.ok(inserts[0][4].includes(expected),expected);
+ assert.ok(!inserts[0][4].includes('Valid until'),'the Dutch document still carries an English line');
  // A bundle the database does not confirm, a size that disagrees with it, unreadable consent, or an unpaid session is refused.
  rows=[];await assert.rejects(()=>api.queueStripeConfirmation(event));
  rows=[{purchased_at:'2026-12-08T14:05:00Z',searches:10,valid_until:'2027-06-08T14:05:00Z'}];await assert.rejects(()=>api.queueStripeConfirmation(event));
@@ -76,4 +78,27 @@ test('bundle purchase confirmation records the agreed terms, the database expiry
  const odd=load('lib/membership/confirmations.ts',{'./store':{billingDb:()=>database},'./config':{...config,membershipPreviewEnabled:()=>true},'./stripe':{planPriceId:plan=>'price_'+plan,stripeRequest:async()=>({...session,metadata:{...session.metadata,lang:'klingon'}})},'./confirmation-text':text,'./confirmation-mail':{}},{MEDICEA_CONFIRMATIONS_PREVIEW:'true',MEDICEA_CONFIRMATIONS_FROM_EPOCH:'1795468000'});
  inserts=[];await odd.queueStripeConfirmation(event);assert.equal(JSON.parse(inserts[0][3]).lang,'en');
  assert.equal(inserts.length,1);
+});
+test('every confirmation language is complete, keeps the brand and the agreed terms, and never mixes languages',()=>{
+ const copy=load('lib/membership/confirmation-copy.ts');
+ const expected=['en','af','ar','cs','da','de','el','es','fi','fr','he','hi','hu','it','ja','ko','nl','no','pl','pt','ro','ru','sv','tr','zh'];
+ assert.deepEqual([...copy.CONFIRMATION_LANGUAGES].sort(),[...expected].sort()); // The site's 25 languages, no more and no fewer.
+ const english=copy.confirmationCopy('en'),keys=Object.keys(english);
+ const sample={version:'2026-12-08',kind:'bundle',reference:'cs_test_lang',bundle:'bundle100',currency:'EUR',amountMinor:2579,taxMinor:430,
+  boughtAt:'2026-12-08T14:05:00Z',validUntil:'2027-12-08T14:05:00Z',issuedAt:'2026-12-08T14:05:30Z',consentAt:'2026-12-08T14:04:10Z',consentText:'bundles-2026-12-07'};
+ for(const lang of expected){
+  const t=copy.confirmationCopy(lang);
+  assert.deepEqual(Object.keys(t).sort(),[...keys].sort(),lang+' is missing a line');
+  if(lang!=='en')assert.notEqual(t.title,english.title,lang+' was never translated'); // A fallback here would be silent.
+  for(const key of keys)assert.ok(String(t[key]).trim(),lang+'.'+key+' is empty');
+  for(const key of ['subject','title','medical'])assert.ok(t[key].includes('medicéa®'),lang+'.'+key+' lost the brand');
+  assert.ok(t.agreedBody.includes('14'),lang+' lost the 14-day point');
+  const body=text.bundleConfirmationText({...sample,lang});
+  assert.ok(!/\{\w+\}/.test(body),lang+' left a placeholder unfilled');
+  assert.ok(body.startsWith(t.title)&&body.includes(t.keep)&&body.includes('100'),lang+' did not render its own wording');
+  assert.ok(body.includes('Billing · Stripe')&&body.includes('G.E.S. Consultancy Limited'),lang+' lost the seller or the receipt location');
+  if(lang!=='en')assert.ok(!body.includes('Valid until')&&!body.includes('Keep this confirmation'),lang+' still carries English lines');
+ }
+ // A language that is not translated, and a missing or malformed one, read in English rather than failing.
+ for(const lang of ['kl','',undefined,42,'EN-GB'])assert.ok(text.bundleConfirmationText({...sample,lang}).includes('Keep this confirmation'),String(lang));
 });

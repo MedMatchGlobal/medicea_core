@@ -42,8 +42,10 @@ export function bundleConfirmationText(value:BundleConfirmation){
   ||typeof value.consentText!=='string'||!/^[a-z0-9-]{4,40}$/.test(value.consentText))throw Error('INVALID_BUNDLE_CONFIRMATION');
  const t=confirmationCopy(value.lang);
  const searches=SEARCH_BUNDLES[value.bundle].searches;
- const stamp=(date:string,withTime:boolean)=>new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',day:'numeric',month:'long',year:'numeric',...(withTime?{hour:'2-digit',minute:'2-digit',second:'2-digit',timeZoneName:'short'}:{})}).format(new Date(date))+(withTime?' '+t.londonTime:'');
- const money=(amount:number)=>new Intl.NumberFormat('en-GB',{style:'currency',currency:value.currency}).format(amount/100);
+ // Dates and amounts are written the way the reader's language writes them, but always in London time, because that
+ // is the clock the agreement was made on. The locale travels with the wording, so a fallback to English is complete.
+ const stamp=(date:string,withTime:boolean)=>new Intl.DateTimeFormat(t.locale,{timeZone:'Europe/London',day:'numeric',month:'long',year:'numeric',...(withTime?{hour:'2-digit',minute:'2-digit',second:'2-digit',timeZoneName:'short'}:{})}).format(new Date(date))+(withTime?' '+t.londonTime:'');
+ const money=(amount:number)=>new Intl.NumberFormat(t.locale,{style:'currency',currency:value.currency}).format(amount/100);
  const fill=(text:string,values:Record<string,string>)=>text.replace(/\{(\w+)\}/g,(whole,key)=>key in values?values[key]:whole);
  return [
  t.title,
