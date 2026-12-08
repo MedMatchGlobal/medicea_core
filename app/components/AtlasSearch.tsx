@@ -186,6 +186,7 @@ export default function AtlasSearch({mode,origin,target,name,dosage,lang,attribu
    </section>
    {mode!=='leaflet'&&chosen.row.comparable===true&&<>
     <h3 className="atlas-section-title">{(mode==='international'?copy.foundIn:copy.genericsIn).replace('{country}',localCountry(destination,lang))}</h3>
+    {matches&&(matches.length>0||near.length>0)&&<p className="interchangeable-note">{copy.interchangeable}</p>}
     {!matches&&!error&&<p role="status"><strong>{copy.loading}</strong></p>}
     {matches&&matches.length===0&&<div className="atlas-notice" role="status"><p><strong>{copy.noEquivalents.replace('{country}',localCountry(destination,lang))}</strong></p>
      {near.length>0&&<p>{nearCopy.noExactBody}</p>}

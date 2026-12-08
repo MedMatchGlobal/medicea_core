@@ -27,7 +27,7 @@ import type {OriginVariant} from './lib/origin-variants';
 import {originChoiceCopy} from './i18n/origin-choice';
 import {originVerifyCopy} from './i18n/origin-verify';
 import {nearMatchCopy} from './i18n/near-match';
-import {atlasLeafletUi} from './i18n/atlas';
+import {atlasLeafletUi,atlasCopy} from './i18n/atlas';
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -1653,6 +1653,7 @@ Tone: calm, supportive, non-alarming. Be country-aware about access rules and pa
                         targetCountry: bannerCountry,
                       })}
                     </div>}
+                    {matches.length > 0 && <p className="interchangeable-note" style={{marginTop:10}}>{atlasCopy(lang).interchangeable}</p>}
                   </>
                 );
               })()}

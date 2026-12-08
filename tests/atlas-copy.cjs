@@ -37,3 +37,20 @@ test('form, route and release words: every language has every word; unknown valu
  assert.equal(atlasForm('tablet','en'),'tablet');
  assert.equal(atlasPhrase('release wording differs: prolonged and modified','it'),'il rilascio è descritto in modo diverso: rilascio prolungato e rilascio modificato');
 });
+test('the interchangeability caution is the approved sentence, translated everywhere, and shown above every list of same-composition products',()=>{
+ const approved='Products with the same composition are not always interchangeable. Ask a pharmacist before you switch.';
+ assert.equal(labels.en.interchangeable,approved); // Owner decision, option B, 8 December 2026.
+ const seen=new Set();
+ for(const lang of LANGS){
+  const line=atlasCopy(lang).interchangeable;
+  assert.ok(line&&line.trim(),lang+' has no caution');
+  if(lang!=='en')assert.notEqual(line,approved,lang+' was never translated');
+  assert.ok(!seen.has(line),'two languages share the same caution: '+line);seen.add(line);
+  assert.equal(holes(line),'','the caution takes no placeholder in '+lang);
+ }
+ // Both result lists carry it: the Atlas list and the web-search list, each from this one translated line.
+ const atlas=fs.readFileSync('app/components/AtlasSearch.tsx','utf8'),web=fs.readFileSync('app/MedicineWorkspace.tsx','utf8');
+ assert.match(atlas,/className="interchangeable-note">\{copy\.interchangeable\}/);
+ assert.match(web,/className="interchangeable-note"[^>]*>\{atlasCopy\(lang\)\.interchangeable\}/);
+ assert.match(fs.readFileSync('app/riviera.css','utf8'),/\.interchangeable-note\{/);
+});
