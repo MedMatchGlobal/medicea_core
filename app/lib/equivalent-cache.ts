@@ -29,6 +29,14 @@ async function db():Promise<Db>{
   if(u.port==='6432'){u.searchParams.set('pgbouncer','true');}if(!u.searchParams.has('connection_limit'))u.searchParams.set('connection_limit','1');connection=u.toString();}catch{connection=url.trim().replace(/^['"]|['"]$/g,'');}
  return client=new PrismaClient({datasources:{db:{url:connection}},log:['error']}) as unknown as Db;
 }
+// Error text from the driver can quote the configured value. A URL-shaped value was already hidden, but a bare
+// credential is not URL-shaped and went through in clear text (seen in the Vercel logs, 8 December 2026), so any
+// token that looks like a credential is hidden too, and whatever is left is cut short.
+const safeError=(error:any)=>String(error?.message||'')
+ .replace(/\S*:\/\/\S+/g,'<url>')
+ .replace(/pscale_(?:pw|api|token)_\S+/gi,'<credential>')
+ .replace(/\b[A-Za-z0-9_-]{24,}\b/g,'<credential>')
+ .slice(0,120);
 const norm=(v:unknown)=>String(v??'').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim();
 
 export function resultCacheKey(origin:any,species?:string):string{
@@ -62,7 +70,7 @@ export async function readResultCache(key:string,country:string):Promise<any[]>{
    const rows=await d.$queryRawUnsafe(`SELECT product FROM medicea_cache.equivalent_product WHERE composition_key=$1 AND target_country=$2 AND last_verified>now()-($3||' days')::interval LIMIT 60`,key,norm(country),String(days()));
    return (Array.isArray(rows)?rows:[]).map((r:any)=>typeof r.product==='string'?JSON.parse(r.product):r.product).filter((p:any)=>p&&typeof p==='object'&&Array.isArray(p.sources)&&p.sources.length);
   })(),2500,[] as any[]);
- }catch(error:any){console.warn('[Result cache read failed]',String(error?.message||'').replace(/\S*:\/\/\S+/g,'<url>').slice(0,120));return [];}
+ }catch(error:any){console.warn('[Result cache read failed]',safeError(error));return [];}
 }
 export async function writeResultCache(key:string,country:string,products:any[]):Promise<void>{
  if(!resultCacheEnabled())return;
@@ -76,7 +84,7 @@ export async function writeResultCache(key:string,country:string,products:any[])
     ON CONFLICT(composition_key,target_country,product_key) DO UPDATE SET product=EXCLUDED.product,last_verified=now()`,key,norm(country),productCacheKey(p),JSON.stringify(p));
    return true;
   })(),8000,false).then(done=>console.info('[Result cache] write',{products:rows.length,saved:done}));
- }catch(error:any){console.warn('[Result cache write failed]',String(error?.message||'').replace(/\S*:\/\/\S+/g,'<url>').slice(0,120));}
+ }catch(error:any){console.warn('[Result cache write failed]',safeError(error));}
 }
 
 // v3 medicine research cache: the retrieved research text and its structured profiles, shared by every user
@@ -96,7 +104,7 @@ export async function readMedicineResearch(name:string,country:string,keepDays?:
    const payload=row?(typeof row.payload==='string'?JSON.parse(row.payload):row.payload):null;
    return payload&&typeof payload==='object'&&typeof payload.text==='string'&&payload.text.length?payload:null;
   })(),2500,null);
- }catch(error:any){console.warn('[Research cache read failed]',String(error?.message||'').replace(/\S*:\/\/\S+/g,'<url>').slice(0,120));return null;}
+ }catch(error:any){console.warn('[Research cache read failed]',safeError(error));return null;}
 }
 export async function writeMedicineResearch(name:string,country:string,aliases:string[],payload:any):Promise<void>{
  if(!resultCacheEnabled()||!payload||typeof payload.text!=='string'||!payload.text)return;
@@ -109,7 +117,7 @@ export async function writeMedicineResearch(name:string,country:string,aliases:s
     await d.$executeRawUnsafe(`INSERT INTO medicea_cache.medicine_research(research_key,alias_of,payload) VALUES($1,$2,NULL) ON CONFLICT(research_key) DO UPDATE SET alias_of=EXCLUDED.alias_of,updated=now() WHERE medicea_cache.medicine_research.payload IS NULL`,key,main);}
    return true;
   })(),8000,false).then(done=>console.info('[Research cache] write',{saved:done,aliases:aliases.length}));
- }catch(error:any){console.warn('[Research cache write failed]',String(error?.message||'').replace(/\S*:\/\/\S+/g,'<url>').slice(0,120));}
+ }catch(error:any){console.warn('[Research cache write failed]',safeError(error));}
 }
 
 export async function deleteMedicineResearch(name:string,country:string):Promise<void>{
@@ -117,5 +125,5 @@ export async function deleteMedicineResearch(name:string,country:string):Promise
  try{
   await withTimeout((async()=>{const d=await db();await ensureSchema(d);
    await d.$executeRawUnsafe(`DELETE FROM medicea_cache.medicine_research WHERE research_key=$1`,medicineResearchKey(name,country));})(),2500,undefined);
- }catch(error:any){console.warn('[Research cache delete failed]',String(error?.message||'').replace(/\S*:\/\/\S+/g,'<url>').slice(0,120));}
+ }catch(error:any){console.warn('[Research cache delete failed]',safeError(error));}
 }
