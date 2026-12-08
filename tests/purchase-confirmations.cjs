@@ -1,7 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),ts=require('typescript');
 const {PGlite}=require('@electric-sql/pglite');
 function load(file,imports={},env={}){const module={exports:{}};vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,{module,exports:module.exports,require:name=>imports[name],process:{env},Response,Request,URL,Date,Intl});return module.exports;}
-const business=load('lib/membership/business.ts'),config=load('lib/membership/config.ts'),text=load('lib/membership/confirmation-text.ts',{'./business':business,'./config':config});
+const business=load('lib/membership/business.ts'),config=load('lib/membership/config.ts'),copy=load('lib/membership/confirmation-copy.ts'),text=load('lib/membership/confirmation-text.ts',{'./business':business,'./config':config,'./confirmation-copy':copy});
 const A='11111111-1111-4111-8111-111111111111';
 const sample={version:'2026-11-23',kind:'scheduled_upgrade',reference:'cs_test_qa',plan:'monthly',currency:'GBP',amountMinor:299,renewalAmountMinor:299,taxMinor:null,startsAt:'2026-11-30T07:36:14Z',issuedAt:'2026-11-23T21:00:00Z'};
 test('retained confirmation captures seller, exact commercial terms, refund policy, support and future charge without claiming payment',()=>{
@@ -45,4 +45,35 @@ test('verified pass, renewal and scheduled-upgrade events capture actual amounts
  await api.queueStripeConfirmation({...event,type:'invoice.paid',data:{object:{id:'in_qa'}}});assert.equal(JSON.parse(inserts[1][3]).kind,'renewal');assert.equal(JSON.parse(inserts[1][3]).renewalAmountMinor,299);
  mode='setup';await api.queueStripeConfirmation({...event,data:{object:{id:'cs_test_setup'}}});assert.equal(JSON.parse(inserts[2][3]).kind,'scheduled_upgrade');assert.match(inserts[2][4],/Charge now: £0.00/);
  allowOwner=false;await assert.rejects(()=>api.queueStripeConfirmation(event));assert.equal(inserts.length,3);
+});
+test('bundle purchase confirmation records the agreed terms, the database expiry and the buyer language; unverified bundles are refused',async()=>{
+ let inserts=[],rows=[{purchased_at:'2026-12-08T14:05:00Z',searches:50,valid_until:'2027-06-08T14:05:00Z'}];
+ const session={id:'cs_test_bundle',livemode:false,status:'complete',mode:'payment',payment_status:'paid',client_reference_id:A,customer:'cus_qa',currency:'gbp',amount_total:1125,total_details:{amount_tax:188},
+  metadata:{member_id:A,plan:'bundle50',currency:'GBP',purchase_kind:'search-bundle-v1',consent_immediate_supply:'2026-12-08T14:04:10Z',consent_text:'bundles-2026-12-07',lang:'nl'}};
+ const database={$queryRaw:async parts=>parts.join('').includes('search_bundle')?rows:[{email:'qa@example.test'}],$executeRaw:async(parts,...values)=>{inserts.push(values);return 1;}};
+ const api=load('lib/membership/confirmations.ts',{'./store':{billingDb:()=>database},'./config':{...config,membershipPreviewEnabled:()=>true},'./stripe':{planPriceId:plan=>'price_'+plan,stripeRequest:async()=>session},'./confirmation-text':text,'./confirmation-mail':{}},{MEDICEA_CONFIRMATIONS_PREVIEW:'true',MEDICEA_CONFIRMATIONS_FROM_EPOCH:'1795468000'});
+ const event={livemode:false,created:1796825130,type:'checkout.session.completed',data:{object:{id:'cs_test_bundle'}}};
+ await api.queueStripeConfirmation(event);
+ const snapshot=JSON.parse(inserts[0][3]);
+ assert.equal(snapshot.kind,'bundle');assert.equal(snapshot.version,'2026-12-08');assert.equal(snapshot.bundle,'bundle50');
+ assert.equal(snapshot.amountMinor,1125);assert.equal(snapshot.taxMinor,188);assert.equal(snapshot.lang,'nl');
+ assert.equal(snapshot.validUntil,'2027-06-08T14:05:00.000Z'); // Expiry comes from the billing database, not from this code.
+ assert.equal(snapshot.consentText,'bundles-2026-12-07');assert.equal(snapshot.consentAt,'2026-12-08T14:04:10.000Z');
+ assert.equal(inserts[0][0],'stripe:bundle:cs_test_bundle'); // One document per checkout session, whatever the replays.
+ for(const expected of ['50 searches','£11.25','Valid until: 8 June 2027','lose your 14-day right to cancel','not a VAT invoice'])assert.ok(inserts[0][4].includes(expected),expected);
+ // A bundle the database does not confirm, a size that disagrees with it, unreadable consent, or an unpaid session is refused.
+ rows=[];await assert.rejects(()=>api.queueStripeConfirmation(event));
+ rows=[{purchased_at:'2026-12-08T14:05:00Z',searches:10,valid_until:'2027-06-08T14:05:00Z'}];await assert.rejects(()=>api.queueStripeConfirmation(event));
+ rows=[{purchased_at:'2026-12-08T14:05:00Z',searches:50,valid_until:'2027-06-08T14:05:00Z'}];
+ for(const changed of [{consent_text:''},{consent_text:'no spaces allowed here'},{consent_immediate_supply:'not a date'},{plan:'monthly'}]){
+  const broken={...session,metadata:{...session.metadata,...changed}};
+  const guard=load('lib/membership/confirmations.ts',{'./store':{billingDb:()=>database},'./config':{...config,membershipPreviewEnabled:()=>true},'./stripe':{planPriceId:plan=>'price_'+plan,stripeRequest:async()=>broken},'./confirmation-text':text,'./confirmation-mail':{}},{MEDICEA_CONFIRMATIONS_PREVIEW:'true',MEDICEA_CONFIRMATIONS_FROM_EPOCH:'1795468000'});
+  await assert.rejects(()=>guard.queueStripeConfirmation(event));
+ }
+ const unpaid=load('lib/membership/confirmations.ts',{'./store':{billingDb:()=>database},'./config':{...config,membershipPreviewEnabled:()=>true},'./stripe':{planPriceId:plan=>'price_'+plan,stripeRequest:async()=>({...session,payment_status:'unpaid'})},'./confirmation-text':text,'./confirmation-mail':{}},{MEDICEA_CONFIRMATIONS_PREVIEW:'true',MEDICEA_CONFIRMATIONS_FROM_EPOCH:'1795468000'});
+ await assert.rejects(()=>unpaid.queueStripeConfirmation(event));
+ // A language the checkout could not read falls back to English rather than failing the purchase.
+ const odd=load('lib/membership/confirmations.ts',{'./store':{billingDb:()=>database},'./config':{...config,membershipPreviewEnabled:()=>true},'./stripe':{planPriceId:plan=>'price_'+plan,stripeRequest:async()=>({...session,metadata:{...session.metadata,lang:'klingon'}})},'./confirmation-text':text,'./confirmation-mail':{}},{MEDICEA_CONFIRMATIONS_PREVIEW:'true',MEDICEA_CONFIRMATIONS_FROM_EPOCH:'1795468000'});
+ inserts=[];await odd.queueStripeConfirmation(event);assert.equal(JSON.parse(inserts[0][3]).lang,'en');
+ assert.equal(inserts.length,1);
 });

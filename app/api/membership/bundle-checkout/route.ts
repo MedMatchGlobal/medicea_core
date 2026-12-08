@@ -17,6 +17,9 @@ export async function POST(req:Request) {
   // right to cancel (Consumer Contracts Regulations 2013, reg. 37). Recorded on the Stripe session.
   if(body?.consent!==true)return Response.json({error:'CONSENT_REQUIRED'},{status:400});
   const consentAt=new Date().toISOString();
+  // The language the buyer was reading when they agreed, so the confirmation is written in it. Their choice is
+  // kept on their device, not in the account, so the checkout is the only place it can be captured.
+  const lang=typeof body?.lang==='string'&&/^[a-z]{2}$/.test(body.lang.toLowerCase().split('-')[0])?body.lang.toLowerCase().split('-')[0]:'en';
   if(body?.currency!==undefined&&!isBillingCurrency(body.currency))return Response.json({error:'INVALID_CURRENCY'},{status:400});
   const currency=homeCountryCurrency(user.homeCountry,req.headers.get('x-vercel-ip-country'));
   // Do not silently charge a different currency from the one the customer saw.
@@ -41,7 +44,7 @@ export async function POST(req:Request) {
    }
    const origin=membershipOrigin();
    const bucket=Math.floor(Date.now()/1800000);
-   const params=new URLSearchParams({mode:'payment',customer:customers[0].customer_id,'line_items[0][price]':price,'line_items[0][quantity]':'1',client_reference_id:user.id,'metadata[member_id]':user.id,'metadata[plan]':bundle,'metadata[currency]':currency,'metadata[tax_policy]':taxPolicy,'metadata[purchase_kind]':'search-bundle-v1','metadata[consent_immediate_supply]':consentAt,'metadata[consent_text]':'bundles-2026-12-07','allowed_payment_method_types[0]':'card','automatic_tax[enabled]':String(taxed),success_url:origin+'/membership?checkout=returned',cancel_url:origin+'/membership?checkout=cancelled',expires_at:String((bucket+2)*1800)});
+   const params=new URLSearchParams({mode:'payment',customer:customers[0].customer_id,'line_items[0][price]':price,'line_items[0][quantity]':'1',client_reference_id:user.id,'metadata[member_id]':user.id,'metadata[plan]':bundle,'metadata[currency]':currency,'metadata[tax_policy]':taxPolicy,'metadata[purchase_kind]':'search-bundle-v1','metadata[consent_immediate_supply]':consentAt,'metadata[consent_text]':'bundles-2026-12-07','metadata[lang]':lang,'allowed_payment_method_types[0]':'card','automatic_tax[enabled]':String(taxed),success_url:origin+'/membership?checkout=returned',cancel_url:origin+'/membership?checkout=cancelled',expires_at:String((bucket+2)*1800)});
    if(taxed){params.set('billing_address_collection','required');params.set('customer_update[address]','auto');}
    const session=await stripeRequest('/checkout/sessions',params,'bundle-checkout-v1-'+taxPolicy+'-'+user.id+'-'+bundle+'-'+currency+'-'+bucket+'-'+(active[0]?.session_id??'new'),15000,'2026-11-18.endive');
    const checkout=new URL(session.url);

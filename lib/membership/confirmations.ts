@@ -1,7 +1,7 @@
 import {billingDb} from './store';
-import {membershipPreviewEnabled,PERSONAL_PLANS,isPersonalPlan,isBillingCurrency,planAmount,type PersonalPlan} from './config';
+import {membershipPreviewEnabled,PERSONAL_PLANS,isPersonalPlan,isBillingCurrency,planAmount,isSearchBundle,SEARCH_BUNDLES,type PersonalPlan} from './config';
 import {stripeRequest,planPriceId} from './stripe';
-import {confirmationText,type Confirmation} from './confirmation-text';
+import {confirmationText,bundleConfirmationText,type Confirmation,type BundleConfirmation} from './confirmation-text';
 import {confirmationMailTransport} from './confirmation-mail';
 export function confirmationsEnabled(){return membershipPreviewEnabled()&&process.env.MEDICEA_CONFIRMATIONS_PREVIEW==='true';}
 export async function queueStripeConfirmation(event:any){
@@ -10,24 +10,41 @@ export async function queueStripeConfirmation(event:any){
  if(!Number.isSafeInteger(cutoff)||cutoff<1795392000)throw Error('CONFIRMATION_CUTOVER_REQUIRED');
  if(event.livemode!==false||!Number.isSafeInteger(event.created)||event.created<cutoff)return;
  const original=event.data?.object;if(!original||!['checkout.session.completed','invoice.paid'].includes(event.type)||original.metadata?.console_policy==='customer-approved-payment-request-v1')return;
- let source:any,member:string,customer:string,value:Confirmation;
+ let source:any,member:string,customer:string,value:Confirmation|BundleConfirmation;
  const base={version:'2026-11-23' as const,issuedAt:new Date(event.created*1000).toISOString()};
  if(event.type==='checkout.session.completed'){
   if(!/^cs_test_[A-Za-z0-9]+$/.test(original.id))throw Error('INVALID_CONFIRMATION_SOURCE');
   source=await stripeRequest('/checkout/sessions/'+original.id);member=source.metadata?.member_id;customer=source.customer;
   if(source.mode==='subscription')return; // Invoice paid creates one document, avoiding duplicate checkout/invoice emails.
-  if(source.livemode!==false||source.status!=='complete'||source.client_reference_id!==member||!isPersonalPlan(source.metadata?.plan))throw Error('INVALID_CONFIRMATION_SOURCE');
-  const plan=source.metadata.plan as PersonalPlan;
-  if(source.mode==='setup'){
-   if(source.metadata.reservation_policy!=='medicea-next-access-v1'||source.metadata.reservation_processed!=='true'||!isBillingCurrency(source.metadata.currency))throw Error('UNVERIFIED_UPGRADE_CONFIRMATION');
-   const start=Number(source.metadata.reservation_start);if(!Number.isSafeInteger(start))throw Error('INVALID_UPGRADE_START');
-   value={...base,kind:'scheduled_upgrade',reference:source.id,plan,currency:source.metadata.currency,amountMinor:planAmount(plan,source.metadata.currency),taxMinor:null,...(PERSONAL_PLANS[plan].kind==='subscription'?{renewalAmountMinor:planAmount(plan,source.metadata.currency)}:{}),startsAt:new Date(start*1000).toISOString()};
+  if(source.metadata?.purchase_kind==='search-bundle-v1'){
+   // Search bundles (owner decision, 8 December 2026). A bundle is digital content supplied at once, so the document
+   // records the customer's request for immediate supply, their loss of the 14-day right to cancel, and the words they
+   // agreed to, written in the language they were reading at checkout.
+   const currency=source.currency?.toUpperCase(),bundle=source.metadata.plan;
+   if(source.livemode!==false||source.status!=='complete'||source.client_reference_id!==member||source.mode!=='payment'||source.payment_status!=='paid'||!isSearchBundle(bundle)||!isBillingCurrency(currency))throw Error('INVALID_CONFIRMATION_SOURCE');
+   const consentAt=source.metadata.consent_immediate_supply,consentText=source.metadata.consent_text;
+   if(!Number.isFinite(Date.parse(consentAt))||typeof consentText!=='string'||!/^[a-z0-9-]{4,40}$/.test(consentText))throw Error('UNVERIFIED_BUNDLE_CONSENT');
+   // The expiry is read from the billing database, which owns the validity rule, rather than recomputed here.
+   const bundles=await billingDb().$queryRaw<Array<{purchased_at:Date;searches:number;valid_until:Date}>>`SELECT purchased_at,searches,purchased_at+make_interval(months=>medicea_billing.bundle_valid_months(searches)) AS valid_until FROM medicea_billing.search_bundle WHERE provider='stripe' AND external_id=${source.id} AND member_id=${member}::uuid AND customer_id=${customer}`;
+   if(bundles.length!==1||Number(bundles[0].searches)!==SEARCH_BUNDLES[bundle].searches)throw Error('UNVERIFIED_BUNDLE_CONFIRMATION');
+   const lang=typeof source.metadata.lang==='string'&&/^[a-z]{2}$/.test(source.metadata.lang)?source.metadata.lang:'en';
+   value={version:'2026-12-08',kind:'bundle',reference:source.id,bundle,currency,amountMinor:source.amount_total,taxMinor:source.total_details?.amount_tax??null,
+    boughtAt:new Date(bundles[0].purchased_at).toISOString(),validUntil:new Date(bundles[0].valid_until).toISOString(),issuedAt:base.issuedAt,
+    consentAt:new Date(consentAt).toISOString(),consentText,lang};
   }else{
-   const currency=source.currency?.toUpperCase();if(source.mode!=='payment'||source.payment_status!=='paid'||!isBillingCurrency(currency))throw Error('UNPAID_CONFIRMATION');
-   const rows=await billingDb().$queryRaw<Array<{valid_until:Date}>>`SELECT valid_until FROM medicea_billing.entitlement WHERE provider='stripe' AND external_id=${source.id} AND member_id=${member}::uuid AND customer_id=${customer}`;
-   if(rows.length!==1||PERSONAL_PLANS[plan].kind!=='pass')throw Error('UNVERIFIED_PASS_CONFIRMATION');
-   const end=new Date(rows[0].valid_until),start=new Date(end.getTime()-Number(PERSONAL_PLANS[plan].days)*86400000);
-   value={...base,kind:'purchase',reference:source.id,plan,currency,amountMinor:source.amount_total,taxMinor:source.total_details?.amount_tax??null,startsAt:start.toISOString(),endsAt:end.toISOString()};
+   if(source.livemode!==false||source.status!=='complete'||source.client_reference_id!==member||!isPersonalPlan(source.metadata?.plan))throw Error('INVALID_CONFIRMATION_SOURCE');
+   const plan=source.metadata.plan as PersonalPlan;
+   if(source.mode==='setup'){
+    if(source.metadata.reservation_policy!=='medicea-next-access-v1'||source.metadata.reservation_processed!=='true'||!isBillingCurrency(source.metadata.currency))throw Error('UNVERIFIED_UPGRADE_CONFIRMATION');
+    const start=Number(source.metadata.reservation_start);if(!Number.isSafeInteger(start))throw Error('INVALID_UPGRADE_START');
+    value={...base,kind:'scheduled_upgrade',reference:source.id,plan,currency:source.metadata.currency,amountMinor:planAmount(plan,source.metadata.currency),taxMinor:null,...(PERSONAL_PLANS[plan].kind==='subscription'?{renewalAmountMinor:planAmount(plan,source.metadata.currency)}:{}),startsAt:new Date(start*1000).toISOString()};
+   }else{
+    const currency=source.currency?.toUpperCase();if(source.mode!=='payment'||source.payment_status!=='paid'||!isBillingCurrency(currency))throw Error('UNPAID_CONFIRMATION');
+    const rows=await billingDb().$queryRaw<Array<{valid_until:Date}>>`SELECT valid_until FROM medicea_billing.entitlement WHERE provider='stripe' AND external_id=${source.id} AND member_id=${member}::uuid AND customer_id=${customer}`;
+    if(rows.length!==1||PERSONAL_PLANS[plan].kind!=='pass')throw Error('UNVERIFIED_PASS_CONFIRMATION');
+    const end=new Date(rows[0].valid_until),start=new Date(end.getTime()-Number(PERSONAL_PLANS[plan].days)*86400000);
+    value={...base,kind:'purchase',reference:source.id,plan,currency,amountMinor:source.amount_total,taxMinor:source.total_details?.amount_tax??null,startsAt:start.toISOString(),endsAt:end.toISOString()};
+   }
   }
  }else{
   if(!/^in_[A-Za-z0-9]+$/.test(original.id))throw Error('INVALID_CONFIRMATION_SOURCE');
@@ -54,7 +71,7 @@ export async function queueStripeConfirmation(event:any){
  if(typeof member!=='string'||!/^[0-9a-f-]{36}$/i.test(member)||typeof customer!=='string'||!/^cus_[A-Za-z0-9]+$/.test(customer))throw Error('INVALID_CONFIRMATION_BINDING');
  const owners=await billingDb().$queryRaw<Array<{email:string}>>`SELECT u.email FROM medicea_billing.stripe_customer c JOIN auth.users u ON u.id=c.member_id WHERE c.member_id=${member}::uuid AND c.customer_id=${customer} AND u.email_confirmed_at IS NOT NULL`;
  if(owners.length!==1||!owners[0].email||/[\r\n]/.test(owners[0].email))throw Error('VERIFIED_CONFIRMATION_RECIPIENT_REQUIRED');
- const body=confirmationText(value),key='stripe:'+value.kind+':'+value.reference;
+ const body=value.kind==='bundle'?bundleConfirmationText(value):confirmationText(value),key='stripe:'+value.kind+':'+value.reference;
  await billingDb().$executeRaw`INSERT INTO medicea_billing.purchase_confirmation(provider_key,member_id,recipient,snapshot,body) VALUES(${key},${member}::uuid,${owners[0].email},${JSON.stringify(value)}::jsonb,${body}) ON CONFLICT(provider_key) DO NOTHING`;
 }
 export async function deliverConfirmations(){
