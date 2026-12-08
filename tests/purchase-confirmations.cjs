@@ -26,7 +26,9 @@ test('unknown SMTP outcome is held for review; connection failures leave queue u
  const database={$executeRaw:async(parts,...values)=>{updates.push({sql:parts.join('?'),values});return 1;},$queryRaw:async()=>{claimed++;return queue.splice(0,1);}};
  const module=load('lib/membership/confirmations.ts',{'./store':{billingDb:()=>database},'./config':{membershipPreviewEnabled:()=>true},'./stripe':{},'./confirmation-text':text,'./confirmation-mail':{confirmationMailTransport:()=>transport}},{MEDICEA_CONFIRMATIONS_PREVIEW:'true'});
  verified=false;await assert.rejects(()=>module.deliverConfirmations());assert.equal(claimed,0);verified=true;await module.deliverConfirmations();assert.ok(updates.some(u=>u.sql.includes('SMTP_OUTCOME_REQUIRES_REVIEW')));assert.equal(sends.length,1);assert.equal(sends[0].messageId,`<medicea-confirmation-${A}@medicea.global>`);assert.equal(sends[0].attachments[0].content,'Retain these terms');
- queue=[{id:A,recipient:'qa@example.test',body:'Retain these terms'}];fail=false;await module.deliverConfirmations();assert.ok(updates.some(u=>u.sql.includes("state='sent'")));
+ queue=[{id:A,recipient:'qa@example.test',body:'Retain these terms',snapshot:{kind:'bundle',bundle:'bundle50',lang:'nl'}}];fail=false;await module.deliverConfirmations();assert.ok(updates.some(u=>u.sql.includes("state='sent'")));
+ assert.equal(sends[1].subject,'medicéa® — uw 50 zoekopdrachten'); // The stored record, not the request, decides the subject.
+ assert.equal(sends[0].subject,'Your medicéa® confirmation'); // A record without a language keeps the English subject.
 });
 test('confirmation download requires authentication and binds its SQL query to the signed-in account',async()=>{
  let user=null,queries=[];const route=load('app/api/membership/confirmations/route.ts',{'@/lib/membership/config':{membershipPreviewEnabled:()=>true},'@/lib/membership/auth':{membershipUser:async()=>user},'@/lib/membership/store':{billingDb:()=>({$queryRaw:async(parts,...values)=>{queries.push({sql:parts.join('?'),values});return [];}})}});
@@ -101,4 +103,17 @@ test('every confirmation language is complete, keeps the brand and the agreed te
  }
  // A language that is not translated, and a missing or malformed one, read in English rather than failing.
  for(const lang of ['kl','',undefined,42,'EN-GB'])assert.ok(text.bundleConfirmationText({...sample,lang}).includes('Keep this confirmation'),String(lang));
+});
+test('the email subject is written in the buyer language for a bundle and stays English for everything else',()=>{
+ assert.equal(text.confirmationSubject({kind:'bundle',bundle:'bundle50',lang:'nl'}),'medicéa® — uw 50 zoekopdrachten');
+ assert.equal(text.confirmationSubject(JSON.stringify({kind:'bundle',bundle:'bundle100',lang:'fr'})),'medicéa® — vos 100 recherches'); // jsonb may arrive as text.
+ assert.equal(text.confirmationSubject({kind:'bundle',bundle:'bundle10',lang:'en'}),'medicéa® — your 10 searches');
+ for(const bad of [{kind:'purchase',plan:'pass7'},{kind:'bundle',bundle:'bundle999',lang:'nl'},{kind:'bundle',lang:'nl'},'not json',null,undefined,42])
+  assert.equal(text.confirmationSubject(bad),text.CONFIRMATION_SUBJECT,JSON.stringify(bad)); // Never guess a subject from an unknown record.
+ for(const lang of ['en','af','ar','cs','da','de','el','es','fi','fr','he','hi','hu','it','ja','ko','nl','no','pl','pt','ro','ru','sv','tr','zh']){
+  const subject=text.confirmationSubject({kind:'bundle',bundle:'bundle50',lang});
+  assert.ok(!/[\r\n]/.test(subject),lang+' subject could inject a header'); // A line break in a subject is an injection.
+  assert.ok(subject.includes('medicéa®')&&subject.includes('50'),lang+' subject lost the brand or the count);');
+  if(lang!=='en')assert.notEqual(subject,text.confirmationSubject({kind:'bundle',bundle:'bundle50',lang:'en'}),lang+' subject was never translated');
+ }
 });

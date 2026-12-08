@@ -69,6 +69,19 @@ export function bundleConfirmationText(value:BundleConfirmation){
  t.keep,
  ].join('\n');
 }
+// The subject line of the email. A bundle confirmation is written in the language the buyer was reading at checkout,
+// so its subject is too; everything else keeps the English line it has always had. Read from the stored snapshot, so
+// the subject can never describe a different purchase from the document attached to it. A line break in a subject
+// would let a header be injected, so anything unexpected falls back to English rather than being sent.
+export const CONFIRMATION_SUBJECT='Your medicéa® confirmation';
+export function confirmationSubject(snapshot:unknown){
+ try{
+  const value=typeof snapshot==='string'?JSON.parse(snapshot):snapshot as any;
+  if(value?.kind!=='bundle'||!isSearchBundle(value.bundle))return CONFIRMATION_SUBJECT;
+  const line=confirmationCopy(value.lang).subject.replace('{n}',String(SEARCH_BUNDLES[value.bundle as SearchBundle].searches));
+  return line&&!/[\r\n]/.test(line)?line:CONFIRMATION_SUBJECT;
+ }catch{return CONFIRMATION_SUBJECT;}
+}
 // The exact wording the buyer accepted, kept with the record so a later change of the checkout text cannot rewrite
 // what an earlier buyer agreed to.
 export const bundleConsentVersion=(value:BundleConfirmation)=>value.consentText;
