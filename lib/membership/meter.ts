@@ -4,7 +4,7 @@ import {membershipPreviewEnabled, sameOrigin} from './config';
 import {membershipUser} from './auth';
 import {reserve,finish} from './store';
 import {AsyncLocalStorage} from 'node:async_hooks';
-import {successfulSearch,type SearchKind} from './search-result';
+import {successfulSearch,countingSearchSpend,costNothing,type SearchKind} from './search-result';
 import {allowsSearchFollowup,issueSearchGrant,searchGrantConfigured} from './search-grant';
 // Only server code can share an authorised reservation across a compound search.
 // Request headers and client-supplied flags never bypass access checks.
@@ -40,13 +40,18 @@ export async function meteredSearch(req: Request, run: (req:Request)=>Promise<Re
   userId=user.id; id=randomUUID();
   const reservation=await reserve(userId,id,user.email,await operationModule(req,grantMode));
   if(!reservation.allowed)return Response.json({error:reservation.reason,membershipAccess:true},{status:429});
-  const result=await authorisedSearch.run(true,()=>run(req));
+  const {value:result,spend}=await countingSearchSpend(()=>authorisedSearch.run(true,()=>run(req)));
   // 2xx responses with no actual result also release the reservation.
   const text=await result.clone().text();
   let body;try{body=JSON.parse(text);}catch{body=text;}
-  const successful=result.ok&&successfulSearch(kind,body);
-  await finish(userId,id,Boolean(successful)); id=undefined;
-  if(successful&&kind==='matches'&&input) {
+  const produced=result.ok&&successfulSearch(kind,body);
+  // Answered entirely from saved results, so nothing was spent and it does not count (Terms, section 9). The person
+  // still receives the result and, for a match search, the grant that opens its leaflet. Anything less certain than
+  // "no model call AND the saved store supplied something" is charged, so the default can never become free.
+  const charged=produced&&!costNothing(spend);
+  if(produced&&!charged)console.info('[Search meter]',{kind,charged:false,reason:'saved'});
+  await finish(userId,id,Boolean(charged)); id=undefined;
+  if(produced&&kind==='matches'&&input) {
    return Response.json({...body,searchAccess:issueSearchGrant(userId,input,body)},{status:result.status});
   }
   return result;

@@ -37,6 +37,8 @@ const safeError=(error:any)=>String(error?.message||'')
  .replace(/pscale_(?:pw|api|token)_\S+/gi,'<credential>')
  .replace(/\b[A-Za-z0-9_-]{24,}\b/g,'<credential>')
  .slice(0,120);
+// Request-scoped search accounting (lib/membership/search-result.ts owns it); absent outside a metered search.
+const noteSpend=(what:'model'|'saved')=>{try{const s:any=(globalThis as any).__mediceaSearchSpend?.getStore?.();if(s){if(what==='model')s.modelCalls++;else s.savedUsed=true;}}catch{/* accounting never breaks a search */}};
 const norm=(v:unknown)=>String(v??'').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim();
 
 export function resultCacheKey(origin:any,species?:string):string{
@@ -68,7 +70,9 @@ export async function readResultCache(key:string,country:string):Promise<any[]>{
   return await withTimeout((async()=>{
    const d=await db();await ensureSchema(d);
    const rows=await d.$queryRawUnsafe(`SELECT product FROM medicea_cache.equivalent_product WHERE composition_key=$1 AND target_country=$2 AND last_verified>now()-($3||' days')::interval LIMIT 60`,key,norm(country),String(days()));
-   return (Array.isArray(rows)?rows:[]).map((r:any)=>typeof r.product==='string'?JSON.parse(r.product):r.product).filter((p:any)=>p&&typeof p==='object'&&Array.isArray(p.sources)&&p.sources.length);
+   const found=(Array.isArray(rows)?rows:[]).map((r:any)=>typeof r.product==='string'?JSON.parse(r.product):r.product).filter((p:any)=>p&&typeof p==='object'&&Array.isArray(p.sources)&&p.sources.length);
+   if(found.length)noteSpend('saved');
+   return found;
   })(),2500,[] as any[]);
  }catch(error:any){console.warn('[Result cache read failed]',safeError(error));return [];}
 }
@@ -102,7 +106,9 @@ export async function readMedicineResearch(name:string,country:string,keepDays?:
    let row=await fetchRow(medicineResearchKey(name,country));
    if(row?.alias_of)row=await fetchRow(row.alias_of);
    const payload=row?(typeof row.payload==='string'?JSON.parse(row.payload):row.payload):null;
-   return payload&&typeof payload==='object'&&typeof payload.text==='string'&&payload.text.length?payload:null;
+   const found=payload&&typeof payload==='object'&&typeof payload.text==='string'&&payload.text.length?payload:null;
+   if(found)noteSpend('saved');
+   return found;
   })(),2500,null);
  }catch(error:any){console.warn('[Research cache read failed]',safeError(error));return null;}
 }

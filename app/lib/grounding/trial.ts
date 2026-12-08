@@ -20,6 +20,7 @@ export async function groundingTrial(req:Request):Promise<Response>{
   const controller=new AbortController(),cancel=()=>controller.abort(),timer=setTimeout(cancel,Math.max(1,deadline-Date.now()));
   req.signal.addEventListener('abort',cancel,{once:true});if(req.signal.aborted)cancel();
   try{
+   try{(globalThis as any).__mediceaSearchSpend?.getStore?.()&&((globalThis as any).__mediceaSearchSpend.getStore().modelCalls++);}catch{/* accounting never breaks a search */}
    const response=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key,'anthropic-version':'2023-06-01'},cache:'no-store',signal:controller.signal,body:JSON.stringify({model:claudeModel(),output_config:{effort:'medium'},...body})});
    const payload=await response.json();if(!response.ok)throw Error('PROVIDER_HTTP_'+response.status);
    usage.push(payload.usage);return payload;

@@ -2,6 +2,8 @@ import {humanLeafletFormat} from './human-leaflet-format';
 import {aiProvider,claudeModel,previewToolsEnabled,type AiStep} from './ai-config';
 import {estimateCostUsd,promptTokens,LONG_PROMPT_TOKENS} from './ai-cost';
 import {AsyncLocalStorage} from 'node:async_hooks';
+// Request-scoped search accounting (lib/membership/search-result.ts owns it); absent outside a metered search.
+const noteSpend=(what:'model'|'saved')=>{try{const s:any=(globalThis as any).__mediceaSearchSpend?.getStore?.();if(s){if(what==='model')s.modelCalls++;else s.savedUsed=true;}}catch{/* accounting never breaks a search */}};
 type EvaluationCall={model:string;ms:number;usage:unknown;text:string};
 const evaluation=new AsyncLocalStorage<EvaluationCall[]>();
 // Used only by the gated, fixed-public-fixture diagnostic route. Never enable
@@ -106,6 +108,7 @@ export async function claudeMessage(system:string,messages:any[],research:boolea
  const controller=new AbortController(),cancel=()=>controller.abort(),timer=setTimeout(cancel,remaining);
  parentSignal?.addEventListener('abort',cancel,{once:true});if(parentSignal?.aborted)cancel();
  const started=Date.now();try{
+  noteSpend('model');
   const response=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key,'anthropic-version':'2023-06-01'},cache:'no-store',signal:controller.signal,body:JSON.stringify({model:modelOverride||claudeModel(step),max_tokens:Math.max(2048,maxTokens),output_config:{effort},
    ...(system?{system:[{type:'text',text:system,cache_control:{type:'ephemeral'}}]}:{}),messages,...(research?{tools:[{type:'web_search_20250305',name:'web_search',...(documentBudget?.maxSearches?{max_uses:documentBudget.maxSearches}:{})},...(fullDocuments?[{type:'web_fetch_20250910',name:'web_fetch',max_uses:documentBudget?.maxFetches??4,max_content_tokens:documentBudget?.maxContentTokens??docTokenCap()}]:[])]}:{})})}).catch(()=>{throw Error(controller.signal.aborted?'CLAUDE_TIMEOUT':'CLAUDE_NETWORK_ERROR');});
   const payload=await response.json().catch(()=>{throw Error(controller.signal.aborted?'CLAUDE_TIMEOUT':'CLAUDE_PROVIDER_JSON_INVALID');});
