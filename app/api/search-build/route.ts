@@ -360,6 +360,9 @@ function steps(b:string):Record<string,string[]>{
   be_presentations:[
    `DELETE FROM ${P} WHERE country='BE'`,
    `INSERT INTO ${P}(country,presentation_id,group_id,name,company,company_role,forms,routes,category,status,documents,source_snapshot,source_date,source_retrieved,source_hash,catalogue_ref)
+    WITH k AS MATERIALIZED (SELECT product_key, pack_key, status_raw, raw_fields->'DeliveryModus'->>'@code' AS code, raw_fields->'DeliveryModus'->>'Description' AS descr, raw_fields->'LeafletLink' AS l, raw_fields->'SpcLink' AS s FROM ${C}.pack WHERE snapshot_id=${SNB}),
+    dl AS (SELECT product_key, status_raw, jsonb_agg(DISTINCT code||': '||descr) AS delivery FROM k WHERE code IS NOT NULL AND descr IS NOT NULL GROUP BY 1,2),
+    dc AS (SELECT DISTINCT ON (product_key, status_raw) product_key, status_raw, l, s FROM k ORDER BY product_key, status_raw, (l IS NOT NULL) DESC, pack_key)
     SELECT 'BE', p.product_key, NULL, coalesce(nullif(trim(p.name),''),'not stated'), nullif(trim(p.holder),''), 'authorisation holder',
      coalesce((SELECT jsonb_agg(jsonb_build_object('code',x.code,'text',x.text) ORDER BY x.ord) FROM (SELECT DISTINCT ON (f->>'code') f->>'code' AS code, trim(coalesce(f->'name'->>'En',f->'name'->>'Fr',f->'name'->>'Nl')) AS text, ord
         FROM jsonb_array_elements(CASE WHEN jsonb_typeof(p.raw_fields->'forms')='array' THEN p.raw_fields->'forms' ELSE '[]'::jsonb END) WITH ORDINALITY t(f,ord) ORDER BY f->>'code', ord) x WHERE coalesce(x.text,'')<>''),'[]'::jsonb),
@@ -369,15 +372,15 @@ function steps(b:string):Record<string,string[]>{
      jsonb_build_object('status_raw',p.authorisation_state_raw,'authorisation_state_raw',p.authorisation_state_raw,
        'marketing_state_raw',CASE WHEN p.marketing_state='marketed' THEN 'commercialised' ELSE 'not commercialised' END,'marketing_detail',p.marketing_state_raw,
        'medicine_type',p.raw_fields->>'MedicineType','black_triangle',p.raw_fields->>'BlackTriangle','vmp',p.raw_fields->>'vmpCode',
-       'delivery',coalesce((SELECT jsonb_agg(DISTINCT (k.raw_fields->'DeliveryModus'->>'@code')||': '||(k.raw_fields->'DeliveryModus'->>'Description')) FROM ${C}.pack k
-          WHERE k.snapshot_id=p.snapshot_id AND k.product_key=p.product_key AND k.status_raw IS NOT DISTINCT FROM p.authorisation_state_raw AND k.raw_fields->'DeliveryModus'->>'@code' IS NOT NULL),'[]'::jsonb)),
-     coalesce((SELECT jsonb_agg(jsonb_build_object('type',d.t,'url',d.u,'language',d.l,'state','unverified pointer') ORDER BY d.n) FROM (SELECT k.raw_fields AS r FROM ${C}.pack k
-          WHERE k.snapshot_id=p.snapshot_id AND k.product_key=p.product_key AND k.status_raw IS NOT DISTINCT FROM p.authorisation_state_raw ORDER BY (k.raw_fields ? 'LeafletLink') DESC, k.pack_key LIMIT 1) k
-        CROSS JOIN LATERAL (VALUES (1,'leaflet','nl',k.r->'LeafletLink'->>'Nl'),(2,'leaflet','fr',k.r->'LeafletLink'->>'Fr'),(3,'leaflet','de',k.r->'LeafletLink'->>'De'),
-          (4,'SmPC','nl',k.r->'SpcLink'->>'Nl'),(5,'SmPC','fr',k.r->'SpcLink'->>'Fr'),(6,'SmPC','de',k.r->'SpcLink'->>'De')) d(n,t,l,u) WHERE coalesce(d.u,'')<>''),'[]'::jsonb),
+       'delivery',coalesce(dl.delivery,'[]'::jsonb)),
+     coalesce((SELECT jsonb_agg(jsonb_build_object('type',d.t,'url',d.u,'language',d.l,'state','unverified pointer') ORDER BY d.n)
+        FROM (VALUES (1,'leaflet','nl',dc.l->>'Nl'),(2,'leaflet','fr',dc.l->>'Fr'),(3,'leaflet','de',dc.l->>'De'),(4,'SmPC','nl',dc.s->>'Nl'),(5,'SmPC','fr',dc.s->>'Fr'),(6,'SmPC','de',dc.s->>'De')) d(n,t,l,u) WHERE coalesce(d.u,'')<>''),'[]'::jsonb),
      p.snapshot_id, s.source_effective_date, s.retrieved_at::date, coalesce(p.provenance->>'archive_sha256','missing'),
      jsonb_build_object('table','${C}.product','snapshot_id',p.snapshot_id,'product_key',p.product_key,'member',p.provenance->'member','source_record',p.provenance->'source_record')
-    FROM ${C}.product p JOIN ${C}.source_snapshot s USING(snapshot_id) WHERE p.snapshot_id=${SNB}`,
+    FROM ${C}.product p JOIN ${C}.source_snapshot s USING(snapshot_id)
+    LEFT JOIN dl ON dl.product_key=p.product_key AND dl.status_raw IS NOT DISTINCT FROM p.authorisation_state_raw
+    LEFT JOIN dc ON dc.product_key=p.product_key AND dc.status_raw IS NOT DISTINCT FROM p.authorisation_state_raw
+    WHERE p.snapshot_id=${SNB}`,
   ],
   // Belgium 3. Ingredient lines: the rows the source marks ACTIVE_SUBSTANCE (excipients are not lines here). SAM states the amount of the
   // substance as supplied ("Amlodipine Besilate 6.94 mg") and, for many lines, the equivalent amount of another substance ("Amlodipine 5 mg").
