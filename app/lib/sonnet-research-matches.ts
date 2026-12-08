@@ -592,7 +592,10 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
   // One row per brand (owner-approved 2026-12-04): packs of the same brand that passed the same composition
   // check are listed inside one row. Names are shown as found; no pack size is derived or inferred.
   const brandRows=new Map<string,Product[]>();
-  for(const p of unique){const k=identityName(p.name)||norm(p.name);brandRows.set(k,[...(brandRows.get(k)||[]),p]);}
+  // One row per supplier's presentation (owner-approved 2026-12-08). Packs of the same brand from the
+  // same supplier are still listed inside one row, but two manufacturers of the same generic name are
+  // two different products on a pharmacy's shelf and a traveller needs to see which one is stocked.
+  for(const p of unique){const k=(identityName(p.name)||norm(p.name))+'|'+norm(supplierOf(p)||'');brandRows.set(k,[...(brandRows.get(k)||[]),p]);}
   const matches=[...brandRows.values()].map(group=>{
    const lead=group.find(p=>productIdentifierOf(p)&&supplierOf(p))||group.find(p=>supplierOf(p))||group[0];
    // A second record of the same pack (same identifier or same name as the row itself) is not listed again.

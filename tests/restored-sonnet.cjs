@@ -40,6 +40,9 @@ test('historical research and matching instructions remain intact except owner-a
    // (claude/medicea-release-handling-findings-2026-12-08.md), so they are compared against that
    // approved snapshot instead. Any further change to a gate fails this test and needs the owner.
    if(approvedGates.gates[name]){assert.equal(extract(current,name),approvedGates.gates[name],name+' changed since the owner approved it. '+approvedGates.approval);continue;}
+   // The three research-call transport functions were reviewed one by one with the owner on
+   // 8 December 2026 and approved, so they are compared against that approved snapshot too.
+   if(approvedGates.transport[name]){assert.equal(extract(current,name),approvedGates.transport[name],name+' changed since the owner approved it. '+approvedGates.transportApproval);continue;}
    assert.equal(extract(current,name),expected,name);
   }
  }
