@@ -378,8 +378,8 @@ function steps(b:string):Record<string,string[]>{
      p.snapshot_id, s.source_effective_date, s.retrieved_at::date, coalesce(p.provenance->>'archive_sha256','missing'),
      jsonb_build_object('table','${C}.product','snapshot_id',p.snapshot_id,'product_key',p.product_key,'member',p.provenance->'member','source_record',p.provenance->'source_record')
     FROM ${C}.product p JOIN ${C}.source_snapshot s USING(snapshot_id)
-    LEFT JOIN dl ON dl.product_key=p.product_key AND dl.status_raw IS NOT DISTINCT FROM p.authorisation_state_raw
-    LEFT JOIN dc ON dc.product_key=p.product_key AND dc.status_raw IS NOT DISTINCT FROM p.authorisation_state_raw
+    LEFT JOIN dl ON dl.product_key=p.product_key AND coalesce(dl.status_raw,'')=coalesce(p.authorisation_state_raw,'')
+    LEFT JOIN dc ON dc.product_key=p.product_key AND coalesce(dc.status_raw,'')=coalesce(p.authorisation_state_raw,'')
     WHERE p.snapshot_id=${SNB}`,
   ],
   // Belgium 3. Ingredient lines: the rows the source marks ACTIVE_SUBSTANCE (excipients are not lines here). SAM states the amount of the
@@ -432,7 +432,7 @@ function steps(b:string):Record<string,string[]>{
     SELECT 'BE', k.product_key, k.pack_key, k.label, concat_ws('; ',k.status_raw,k.marketing_state_raw),
      coalesce(v.std->>'legal','not stated'),
      coalesce(concat_ws('; ',(k.raw_fields->'DeliveryModus'->>'@code')||': '||(k.raw_fields->'DeliveryModus'->>'Description'),k.raw_fields->'DeliveryModusSpecification'->>'Description'),'not stated')
-    FROM ${C}.pack k JOIN ${P} p ON p.country='BE' AND p.presentation_id=k.product_key AND k.status_raw IS NOT DISTINCT FROM p.status->>'status_raw'
+    FROM ${C}.pack k JOIN ${P} p ON p.country='BE' AND p.presentation_id=k.product_key AND coalesce(k.status_raw,'')=coalesce(p.status->>'status_raw','')
     LEFT JOIN ${S}.vocabulary v ON v.kind='legal' AND v.source_system='BE-SAM' AND v.source_term=(k.raw_fields->'DeliveryModus'->>'@code')||': '||(k.raw_fields->'DeliveryModus'->>'Description') AND (v.state LIKE 'confirmed%' OR v.state='reviewed')
     WHERE k.snapshot_id=${SNB}`,
   ],
