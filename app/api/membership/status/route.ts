@@ -18,7 +18,7 @@ export async function GET(req:Request) {
 
 // Bundle prices in the member's currency, for the account page. Optional: the page works without it.
 async function bundleOffer(homeCountry:unknown,req?:Request){
- try{const {homeCountryCurrency}=await import('@/lib/membership/home-country');const {BUNDLE_AMOUNTS}=await import('@/lib/membership/config');
-  const currency=homeCountryCurrency(homeCountry,req?.headers.get('x-vercel-ip-country'));return {currency,amounts:BUNDLE_AMOUNTS[currency]};}
+ try{const {homeCountryCurrency}=await import('@/lib/membership/home-country');const {bundleAmounts}=await import('@/lib/membership/bundle-prices');
+  const currency=homeCountryCurrency(homeCountry,req?.headers.get('x-vercel-ip-country'));return {currency,amounts:(await bundleAmounts())[currency]};}
  catch{return null;}
 }

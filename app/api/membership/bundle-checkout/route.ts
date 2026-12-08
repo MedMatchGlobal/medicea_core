@@ -1,7 +1,8 @@
 // Search bundle checkout (owner decision, 6 December 2026). Test mode only; one-off payment, no subscription.
 // Same safeguards as the pass checkout: signed-in member, same origin, one open checkout per member,
 // the currency the member was shown, and a price checked against the agreed amount before Stripe is called.
-import {membershipPreviewEnabled,stripeTaxPreviewEnabled,membershipOrigin,sameOrigin,isSearchBundle,isBillingCurrency,bundleAmount} from '@/lib/membership/config';
+import {membershipPreviewEnabled,stripeTaxPreviewEnabled,membershipOrigin,sameOrigin,isSearchBundle,isBillingCurrency} from '@/lib/membership/config';
+import {currentBundleAmount} from '@/lib/membership/bundle-prices';
 import {membershipUser} from '@/lib/membership/auth';
 import {billingDb} from '@/lib/membership/store';
 import {stripeRequest,validateBundlePrice} from '@/lib/membership/stripe';
@@ -26,12 +27,15 @@ export async function POST(req:Request) {
   if(body?.currency!==undefined&&body.currency!==currency)return Response.json({error:'CURRENCY_CHANGED'},{status:409});
   const taxed=stripeTaxPreviewEnabled(),taxPolicy=taxed?'inclusive-v1':'legacy';
   const price=await validateBundlePrice(bundle,currency,taxed);
+  // The price the customer is being charged, as the billing database holds it: an open checkout is
+  // only reused when it still carries that amount, so a price change starts a fresh checkout.
+  const expectedAmount=await currentBundleAmount(bundle,currency);
   const url=await billingDb().$transaction(async tx=>{
    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${user.id}::text,0))::text AS result`;
    const active=await tx.$queryRaw<Array<{url:string;plan:string;session_id:string}>>`SELECT url,plan,session_id FROM medicea_billing.checkout WHERE member_id=${user.id}::uuid AND expires_at>now()`;
    if(active.length){
     const previous=await stripeRequest('/checkout/sessions/'+encodeURIComponent(active[0].session_id));
-    if(previous.status==='open'&&active[0].plan===bundle&&previous.currency===currency.toLowerCase()&&previous.amount_total===bundleAmount(bundle,currency)&&(previous.metadata?.tax_policy??'legacy')===taxPolicy&&previous.automatic_tax?.enabled===taxed)return active[0].url;
+    if(previous.status==='open'&&active[0].plan===bundle&&previous.currency===currency.toLowerCase()&&previous.amount_total===expectedAmount&&(previous.metadata?.tax_policy??'legacy')===taxPolicy&&previous.automatic_tax?.enabled===taxed)return active[0].url;
     if(previous.status==='open')await stripeRequest('/checkout/sessions/'+encodeURIComponent(active[0].session_id)+'/expire',new URLSearchParams());
    }
    let customers=await tx.$queryRaw<Array<{customer_id:string}>>`SELECT customer_id FROM medicea_billing.stripe_customer WHERE member_id=${user.id}::uuid`;

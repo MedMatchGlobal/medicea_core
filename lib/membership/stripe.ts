@@ -83,12 +83,16 @@ export async function bundlePrice(bundle:SearchBundle,currency:BillingCurrency='
  if(!Array.isArray(list.data)||list.data.length!==1)throw new Error('Test bundle price missing');
  return list.data[0];
 }
-export function bundlePriceMatches(bundle:SearchBundle,price:any,currency:BillingCurrency='GBP') {
- return price.livemode===false&&price.active===true&&price.currency===currency.toLowerCase()&&price.unit_amount===bundleAmount(bundle,currency)&&price.recurring==null&&price.lookup_key===bundleLookupKey(bundle,currency);
+// expected: the price this bundle should carry. Callers pass the amount held in the billing database
+// (owner approved, 8 December 2026); when none is given the amount in the code is used, as before.
+export function bundlePriceMatches(bundle:SearchBundle,price:any,currency:BillingCurrency='GBP',expected?:number) {
+ const amount=typeof expected==='number'?expected:bundleAmount(bundle,currency);
+ return price.livemode===false&&price.active===true&&price.currency===currency.toLowerCase()&&price.unit_amount===amount&&price.recurring==null&&price.lookup_key===bundleLookupKey(bundle,currency);
 }
 export async function validateBundlePrice(bundle:SearchBundle,currency:BillingCurrency='GBP',requireTax=stripeTaxPreviewEnabled()) {
  const price=await bundlePrice(bundle,currency,true);
- if(!bundlePriceMatches(bundle,price,currency))throw new Error('Test price does not match the search bundle');
+ const {currentBundleAmount}=await import('./bundle-prices');
+ if(!bundlePriceMatches(bundle,price,currency,await currentBundleAmount(bundle,currency)))throw new Error('Test price does not match the search bundle');
  if(price.product?.metadata?.medicea_bundle!==bundle||price.product?.livemode!==false||price.product?.active!==true)throw new Error('Test bundle product mismatch');
  if(requireTax){
   const code=price.product?.tax_code;
