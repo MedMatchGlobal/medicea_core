@@ -17,7 +17,9 @@ public class PreviewAccessPlugin extends Plugin {
     private boolean attempted;
 
     @Override public Boolean shouldOverrideLoad(Uri uri) {
-        if (!PreviewAccessLink.ORIGIN.equals(bridge.getConfig().getServerUrl())) return null;
+        // The gate engages only when this build was configured for a protected preview.
+        // A normal build opens the public site and never reaches this dialog.
+        if (!PreviewAccessLink.isPreview(bridge.getConfig().getServerUrl())) return null;
         String path = uri.getPath();
         if (!"https".equals(uri.getScheme()) || !"vercel.com".equals(uri.getHost()) ||
             !("/login".equals(path) || "/sso-api".equals(path))) return null;
@@ -49,7 +51,7 @@ public class PreviewAccessPlugin extends Plugin {
             .create();
         dialog.setOnDismissListener(d -> { input.setText(""); showing = false; });
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            String url = PreviewAccessLink.validated(input.getText().toString());
+            String url = PreviewAccessLink.validated(input.getText().toString(), bridge.getConfig().getServerUrl());
             if (url == null) { input.setError("Use the private sharing link for this Medicea test preview."); return; }
             attempted = true;
             dialog.dismiss();

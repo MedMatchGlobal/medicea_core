@@ -10,13 +10,27 @@ test('Android defaults to the public site; private device testing requires expli
  const normal=load('capacitor.config.ts').default;
  assert.equal(normal.server.url,'https://medicea.global');
  assert.equal(normal.server.cleartext,false);
- const preview=load('capacitor.config.ts',{}, {env:{MEDICEA_ANDROID_TEST_PREVIEW:'true'}}).default;
- assert.equal(preview.appId,'global.medicea.app');
- assert.equal(preview.server.url,'https://medicea-core-git-design-riviera-601943-medmatchglobals-projects.vercel.app');
- const nativeLink=fs.readFileSync('android/app/src/main/java/com/medicea/app/PreviewAccessLink.java','utf8');
- assert.ok(nativeLink.includes('ORIGIN = \"'+preview.server.url+'\"'));
- assert.equal(new URL(preview.server.url).search,'');
+ assert.equal(normal.appId,'global.medicea.app');
  assert.equal(load('capacitor.config.ts',{}, {env:{MEDICEA_ANDROID_TEST_PREVIEW:'false'}}).default.server.url,normal.server.url);
+ // Opting in needs the preview named explicitly: no preview address lives in the repository, so a
+ // retired preview cannot be packaged by accident the way build 20 was.
+ const fixture='https://medicea-core-git-fixture-medmatchglobals-projects.vercel.app';
+ const preview=load('capacitor.config.ts',{}, {env:{MEDICEA_ANDROID_TEST_PREVIEW:'true',MEDICEA_ANDROID_TEST_PREVIEW_URL:fixture}}).default;
+ assert.equal(preview.appId,'global.medicea.app');
+ assert.equal(preview.server.url,fixture);
+ assert.equal(new URL(preview.server.url).search,'');
+ for(const bad of [undefined,'','not a url','http://insecure.example','https://medicea.global',fixture+'/?_vercel_share=token',fixture+'/path','https://user:pw@host.example'])
+  assert.throws(()=>load('capacitor.config.ts',{}, {env:{MEDICEA_ANDROID_TEST_PREVIEW:'true',MEDICEA_ANDROID_TEST_PREVIEW_URL:bad}}),'accepted '+bad);
+ // The native gate decides from the packaged configuration, never from an address compiled in.
+ const nativeLink=fs.readFileSync('android/app/src/main/java/com/medicea/app/PreviewAccessLink.java','utf8');
+ const nativePlugin=fs.readFileSync('android/app/src/main/java/com/medicea/app/PreviewAccessPlugin.java','utf8');
+ assert.ok(!/vercel\.app/.test(nativeLink+nativePlugin),'no preview address may be hardcoded in the app');
+ assert.ok(nativeLink.includes('PRODUCTION = "https://medicea.global"'));
+ assert.ok(nativePlugin.includes('PreviewAccessLink.isPreview(bridge.getConfig().getServerUrl())'));
+ // A release build is stopped unless the packaged configuration opens the public site.
+ const gradle=fs.readFileSync('android/app/build.gradle','utf8');
+ assert.ok(/packagedUrl != 'https:\/\/medicea\.global'/.test(gradle),'release guard missing');
+ assert.ok(/capacitor\.config\.json/.test(gradle));
 });
 test('pass expiry uses Google time; rejects wrong identity, real purchases, quantity and invalid time',()=>{
  const p=pass(),first=policy.playAccess('pass7',p,policy.playAccount(A)),again=policy.playAccess('pass7',p,policy.playAccount(A),Date.now()+86400000);

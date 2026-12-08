@@ -41,8 +41,22 @@ android {
         }
     }
     gradle.taskGraph.whenReady { graph ->
-        if (graph.allTasks.any { it.name.toLowerCase().contains('release') } && !signingReady) {
-            throw new GradleException('Release signing environment is not configured')
+        if (graph.allTasks.any { it.name.toLowerCase().contains('release') }) {
+            if (!signingReady) {
+                throw new GradleException('Release signing environment is not configured')
+            }
+            // A build prepared for a protected preview must never reach Google Play. Build 20
+            // (uploaded 9 November 2026) was such a build and opened a preview that had since been
+            // retired, so the app asked testers for a sharing link and was unusable. Release
+            // builds are now checked against the packaged configuration and stop here instead.
+            def packaged = file('src/main/assets/capacitor.config.json')
+            if (!packaged.exists()) {
+                throw new GradleException('android/app/src/main/assets/capacitor.config.json is missing. Run: npx cap sync android')
+            }
+            def packagedUrl = new groovy.json.JsonSlurper().parse(packaged)?.server?.url
+            if (packagedUrl != 'https://medicea.global') {
+                throw new GradleException("Release builds must open https://medicea.global, but this one is packaged for ${packagedUrl}. Clear MEDICEA_ANDROID_TEST_PREVIEW, run 'npx cap sync android' again, and rebuild. Device-test builds of a preview are debug builds and are never uploaded to Google Play.")
+            }
         }
     }
 
