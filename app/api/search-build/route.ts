@@ -284,6 +284,7 @@ function steps(b:string):Record<string,string[]>{
   // of the form), and is otherwise left unread. Salt or base is not stated by this source.
   es_ingredients:[
    `DELETE FROM ${I} WHERE country='ES'`,
+   `CREATE TABLE IF NOT EXISTS ${S}.es_thousands(descr text PRIMARY KEY, product_name text, substance text, answer_a text, answer_b text, agreed text)`,
    `CREATE OR REPLACE FUNCTION ${S}.es_num(x text) RETURNS numeric LANGUAGE sql IMMUTABLE AS $f$ SELECT CASE
       WHEN x ~ '^[0-9]+$' THEN x::numeric
       WHEN x ~ '^[0-9]+,[0-9]+$' THEN replace(x,',','.')::numeric
@@ -292,18 +293,21 @@ function steps(b:string):Record<string,string[]>{
       WHEN x ~ '^[0-9]+[.][0-9]+$' THEN x::numeric
       WHEN x ~ '^[0-9]+([.][0-9]+)?e[+][0-9]{1,2}$' THEN x::numeric END $f$`,
    `INSERT INTO ${I}(country,presentation_id,ordinal,substance_source,substance_code,amount,unit_source,per_amount,per_unit_source,amount_text,basis,basis_source,pairing)
-    WITH c AS (SELECT c.product_key AS pk, c.source_line AS ln, trim(c.substance_name) AS nm, c.substance_code AS code, trim(coalesce(c.strength_raw,'')) AS s, trim(coalesce(c.strength_reference_raw,'')) AS u,
+    WITH c AS (SELECT c.product_key AS pk, p.name AS pname, c.source_line AS ln, trim(c.substance_name) AS nm, c.substance_code AS code, trim(coalesce(c.strength_raw,'')) AS s, trim(coalesce(c.strength_reference_raw,'')) AS u,
         trim(coalesce(c.raw_fields->>'dosis_composicion','')) AS dc, trim(coalesce(c.raw_fields->>'unidad_composicion','')) AS uc,
         trim(coalesce(c.raw_fields->>'dosis_administracion','')) AS da, trim(coalesce(c.raw_fields->>'unidad_administracion','')) AS ua,
         trim(coalesce(c.raw_fields->>'dosis_prescripcion','')) AS dp, trim(coalesce(c.raw_fields->>'unidad_prescripcion','')) AS up
         FROM ${C}.composition c JOIN ${P} p ON p.country='ES' AND p.presentation_id=c.product_key AND p.status->>'first_pack'=c.raw_fields->>'cod_nacion' WHERE c.snapshot_id=${SNE}),
     r AS (SELECT c.*, lower(uc) IN ('ml','g','l','mg','kg','cm2') AS measure,
-        CASE WHEN s ~ '^[1-9][0-9]{0,2}[.][0-9]{3}$' AND dc='1' AND da='1' AND uc=ua AND lower(uc) NOT IN ('ml','g','l','mg','kg','cm2','unidad de volumen')
+        coalesce(CASE WHEN s ~ '^[1-9][0-9]{0,2}[.][0-9]{3}$' AND dc='1' AND da='1' AND uc=ua AND lower(uc) NOT IN ('ml','g','l','mg','kg','cm2','unidad de volumen')
                AND NOT EXISTS(SELECT 1 FROM unnest(string_to_array(up,'/')) t(x) WHERE trim(x)<>u)
           THEN (SELECT CASE WHEN bool_or(v=replace(s,'.','')::numeric) AND NOT bool_or(v=s::numeric) THEN replace(s,'.','')::numeric
                             WHEN bool_or(v=s::numeric) AND NOT bool_or(v=replace(s,'.','')::numeric) THEN s::numeric END
                 FROM (SELECT ${S}.es_num(trim(x)) AS v FROM unnest(string_to_array(dp,'/')) t(x)) y WHERE v IS NOT NULL)
-          ELSE ${S}.es_num(s) END AS amt, ${S}.es_num(dc) AS den FROM c),
+          ELSE ${S}.es_num(s) END,
+          CASE th.agreed WHEN 'thousands' THEN replace(s,'.','')::numeric WHEN 'decimal' THEN s::numeric END) AS amt, ${S}.es_num(dc) AS den
+        FROM c LEFT JOIN ${S}.es_thousands th ON c.s ~ '^[1-9][0-9]{0,2}[.][0-9]{3}$' AND th.agreed IN ('thousands','decimal')
+          AND th.descr=c.pname||' :: '||c.nm||' :: '||concat_ws(' ',nullif(c.s,''),nullif(c.u,''),CASE WHEN c.dc<>'' OR c.uc<>'' THEN '/ '||concat_ws(' ',nullif(c.dc,''),nullif(c.uc,'')) END)),
     x AS (SELECT r.*, (amt IS NOT NULL AND u<>'' AND u NOT LIKE 'N/A%' AND u !~ '[+]' AND den IS NOT NULL AND den>0 AND uc<>'' AND uc NOT LIKE 'N/A%') AS ok FROM r)
     SELECT 'ES', pk, row_number() OVER (PARTITION BY pk ORDER BY ln), nm, code,
      CASE WHEN ok THEN amt END,
@@ -321,9 +325,11 @@ function steps(b:string):Record<string,string[]>{
       WHEN a.unread>0 THEN 'strength not readable: the amount or unit is not in a plain pattern'
       WHEN jsonb_array_length(q.forms)=0 THEN 'no form in the source'
       WHEN jsonb_array_length(q.forms)>1 THEN 'more than one form listed for the product; not yet compared'
+      WHEN m.pk IS NOT NULL THEN 'ready (figure with a full stop read by two models)'
       ELSE 'ready' END
     FROM ${P} q
     LEFT JOIN (SELECT presentation_id AS pk, count(*) FILTER (WHERE amount IS NULL) AS unread, count(*) FILTER (WHERE amount IS NULL AND split_part(amount_text,' ',1) ~ '^[1-9][0-9]{0,2}[.][0-9]{3}$') AS twoways FROM ${I} WHERE country='ES' GROUP BY 1) a ON a.pk=q.presentation_id
+    LEFT JOIN (SELECT DISTINCT i.presentation_id AS pk FROM ${I} i JOIN ${P} pp ON pp.country='ES' AND pp.presentation_id=i.presentation_id JOIN ${S}.es_thousands th ON th.agreed IN ('thousands','decimal') AND th.descr=pp.name||' :: '||i.substance_source||' :: '||i.amount_text WHERE i.country='ES' AND i.amount IS NOT NULL AND split_part(i.amount_text,' ',1) ~ '^[1-9][0-9]{0,2}[.][0-9]{3}$') m ON m.pk=q.presentation_id
     LEFT JOIN (SELECT product_key AS pk FROM (SELECT c.product_key, c.raw_fields->>'cod_nacion' AS pack,
           string_agg(concat_ws('|',coalesce(c.substance_code,''),replace(coalesce(c.strength_raw,''),',','.'),coalesce(c.strength_reference_raw,''),replace(coalesce(c.raw_fields->>'dosis_composicion',''),',','.'),coalesce(c.raw_fields->>'unidad_composicion','')),';' ORDER BY coalesce(c.substance_code,''), c.source_line) AS sig
           FROM ${C}.composition c WHERE c.snapshot_id=${SNE} GROUP BY 1,2) z GROUP BY 1 HAVING count(DISTINCT sig)>1) d ON d.pk=q.presentation_id
@@ -663,7 +669,7 @@ function variantSteps(b:string):Record<string,string[]>{
      ('FR','FR-BDPM','Base de données publique des médicaments (BDPM; ANSM, HAS, UNCAM), with the ANSM Répertoire des spécialités pharmaceutiques for authorised products the BDPM does not list','Licence terms on the BDPM download page: free to reproduce, redistribute and exploit the data; do not alter it or distort its meaning; cite the source and its update date; no official endorsement implied; keep the copy up to date','Source : base de données publique des médicaments (https://base-donnees-publique.medicaments.gouv.fr), ANSM, HAS, UNCAM. Cette mention ne confère aucun caractère officiel à la réutilisation de ces données.','human medicine',true,true,ARRAY['fr'],'general reference (official language of the country); not taken from the medicines source','in preparation'),
      ('US','US-NDC','FDA National Drug Code (NDC) Directory, finished drug products, U.S. Food and Drug Administration','Public domain: FDA states that information on its website is in the public domain and may be used freely without permission; credit to FDA as the source is appreciated (FDA website policies, checked 7 Dec 2026)','Source: U.S. Food and Drug Administration, National Drug Code Directory. FDA has not reviewed or endorsed this use of its data.','human medicine',true,true,ARRAY['en'],'general reference (official language of the country); not taken from the medicines source','in preparation'),
      ('CA','CA-DPD','Drug Product Database (DPD) data extract, Health Canada','Open Government Licence - Canada (stated for this dataset on the Government of Canada open-data portal)','Contains information licensed under the Open Government Licence - Canada. Source: Health Canada, Drug Product Database.',NULL,false,true,ARRAY['en','fr'],'general reference (official languages of the country); not taken from the medicines source','in preparation'),
-     ('ES','ES-NOM','Nomenclátor de prescripción, Agencia Española de Medicamentos y Productos Sanitarios (AEMPS)','Not yet confirmed: the legal notice AEMPS publishes for the Nomenclátor has not been read','Fuente: Agencia Española de Medicamentos y Productos Sanitarios (AEMPS), Nomenclátor de prescripción.','human medicine',false,true,ARRAY['es'],'general reference (official language of the country); not taken from the medicines source','in preparation')
+     ('ES','ES-NOM','Nomenclátor de prescripción, Agencia Española de Medicamentos y Productos Sanitarios (AEMPS)','AEMPS legal notice for the Nomenclátor de prescripción: free access; every use must carry the stated source wording and the date the information was obtained; data that has been changed must not be attributed to AEMPS; the notice also speaks of private copies not passed on to third parties, on which confirmation has been requested from AEMPS','Fuente de la información: Agencia Española de Medicamentos y Productos Sanitarios www.aemps.gob.es','human medicine',false,true,ARRAY['es'],'general reference (official language of the country); not taken from the medicines source','in preparation')
     ON CONFLICT (country) DO UPDATE SET source_system=EXCLUDED.source_system, source_name=EXCLUDED.source_name, source_licence=EXCLUDED.source_licence, attribution_text=EXCLUDED.attribution_text, default_category=EXCLUDED.default_category, marks_homeopathic=EXCLUDED.marks_homeopathic, variant_is_presentation=EXCLUDED.variant_is_presentation, pharmacist_languages=EXCLUDED.pharmacist_languages, pharmacist_languages_source=EXCLUDED.pharmacist_languages_source`,
    `CREATE TABLE IF NOT EXISTS ${S}.inn_alias(inn text PRIMARY KEY, answer_a text, answer_b text, canonical text, applied boolean NOT NULL DEFAULT false, updated_at timestamptz NOT NULL DEFAULT now())`,
    `CREATE TABLE IF NOT EXISTS ${S}.form_route(source_system text NOT NULL, form_term text NOT NULL, route_text text NOT NULL, answer_a text, answer_b text, form text, updated_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(source_system,form_term,route_text))`,
@@ -778,7 +784,7 @@ function variantSteps(b:string):Record<string,string[]>{
      CASE WHEN ln.pairing_stated THEN ln.n_skey=1 ELSE (SELECT count(DISTINCT ${S}.skey((a->>'amount')::numeric,a->>'unit',(a->>'per_amount')::numeric,a->>'per_unit'))=1 FROM jsonb_array_elements(rep.amount_set) a) END AS amounts_all_equal,
      ln.named_key, ln.entity_key,
      ln.unit_words, CASE WHEN ln.n_ing=1 AND ln.all_pct THEN 'mg/mg:'||${S}.numtxt(ln.pct_amount/100) END AS alt_key_w, CASE WHEN ln.n_ing=1 AND ln.all_pct THEN 'mg/ml:'||${S}.numtxt(ln.pct_amount*10) END AS alt_key_v,
-     CASE WHEN jsonb_array_length(rep.forms)=1 AND fv.state LIKE 'confirmed%' THEN fv.made_up_as END AS made_up_as, sx.pattern AS strength_pattern,
+     CASE WHEN jsonb_array_length(rep.forms)=1 AND fv.state LIKE 'confirmed%' THEN fv.made_up_as END AS made_up_as, coalesce(sx.pattern, CASE WHEN rep.readiness LIKE '%figure with a full stop read by two models%' THEN 'figure with a full stop read by two models' END) AS strength_pattern,
      NULL::boolean AS comparable, NULL::text AS not_comparable_reason, rep.readiness,
      NULL::text AS category_source,
      (coalesce(ln.all_mapped,false) AND coalesce(ln.n_ing,0)>0) AS substances_known,
