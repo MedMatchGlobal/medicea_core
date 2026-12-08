@@ -485,6 +485,12 @@ export async function GET(req:Request){
    const n0=await d.$executeRawUnsafe(`UPDATE ${V} SET std=jsonb_build_object('legal','pharmacy-only'), state='reviewed', reviewed_by='owner, 8 Dec 2026', updated_at=now() WHERE kind='legal' AND source_system='ES-NOM' AND source_term='sw_receta=0'`);
    return json({step,rows_updated:[n1,n0]});
   }
+  if(step==='owner_legal_cz'){
+   // Owner's decisions of 8 Dec 2026 for the Czech dispensing classes: F (volně prodejné léčivé přípravky: no prescription, sold in pharmacies) is pharmacy-only; V (vyhrazená léčiva: may be sold outside pharmacies) is over-the-counter.
+   const nf=await d.$executeRawUnsafe(`UPDATE ${V} SET std=jsonb_build_object('legal','pharmacy-only'), state='reviewed', reviewed_by='owner, 8 Dec 2026', updated_at=now() WHERE kind='legal' AND source_system='CZ-SUKL' AND source_term LIKE 'F: %'`);
+   const nv=await d.$executeRawUnsafe(`UPDATE ${V} SET std=jsonb_build_object('legal','over-the-counter'), state='reviewed', reviewed_by='owner, 8 Dec 2026', updated_at=now() WHERE kind='legal' AND source_system='CZ-SUKL' AND source_term LIKE 'V: %'`);
+   return json({step,rows_updated:[nf,nv]});
+  }
   if(step==='fix_legal'){
    // Two French administration conditions were mapped as prescription conditions while their near-identical siblings were not; set by review (6 Dec 2026).
    const nrows=await d.$executeRawUnsafe(`UPDATE ${V} SET std=jsonb_build_object('legal','not stated'), state='reviewed', updated_at=now() WHERE kind='legal' AND source_system='FR-BDPM' AND source_term IN ('L''administration doit être effectuée dans un établissement de santé','deux premières administrations en milieu hospitalier')`);
