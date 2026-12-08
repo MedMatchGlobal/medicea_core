@@ -14,16 +14,35 @@ test('strength narrows choices without losing forms; unknown strength never sile
  const read=loader({'./openaiClient':{},'./claude-preview':{claudePreviewEnabled:()=>true,claudeResearch:async()=>({variants_complete:true,products:[product(),product('25 mg','capsule'),product('125 mg')]})}});
  const search=read('app/lib/sonnet-research-matches.ts').productionStrengthSearch;
  const input={drugName:'Fictional origin',originCountry:'Italy',targetCountry:'Japan',drugDosage:'25 mg'};
- const choice=await (await search(input,true)).json();assert.equal(choice.variants.length,2);assert.deepEqual([...choice.variants.map(p=>p.form)],['tablet','capsule']);
- const mismatch=await search({...input,drugDosage:'2 mg'},true);assert.equal(mismatch.status,422);assert.equal((await mismatch.json()).error,'ORIGIN_STRENGTH_MISMATCH');
+ // A typed strength no longer filters the chooser (owner-approved 8 Dec 2026): every presentation the
+ // register lists is offered and the reader picks one explicitly, so nothing is ever substituted for
+ // what they asked for. "25 mg" therefore still offers the 125 mg product, as its own option.
+ const choice=await (await search(input,true)).json();assert.equal(choice.variants.length,3);
+ assert.deepEqual([...choice.variants.map(p=>p.form)],['tablet','capsule','tablet']);
+ assert.deepEqual([...choice.variants.map(p=>p.ingredients[0].strength)],['25 mg','25 mg','125 mg']);
+ assert.ok(choice.variants.every(p=>p.token),'each option must be selectable in its own right');
+ // A strength the register does not list at all cannot invent one either.
+ const other=await (await search({...input,drugDosage:'2 mg'},true)).json();
+ assert.deepEqual([...other.variants.map(p=>p.ingredients[0].strength)],['25 mg','25 mg','125 mg']);
+ assert.ok(!other.variants.some(p=>p.ingredients[0].strength==='2 mg'),'no option may claim the strength that was typed');
 });
-test('unconfirmed release never becomes selectable and does not hide another fully supported presentation',async()=>{
+test('an unstated release is offered as its own option and never hides a fully supported presentation',async()=>{
+ // Owner-approved 8 December 2026 (claude/medicea-release-handling-findings-2026-12-08.md). The
+ // instruction no longer tells the model to call a conventional release "immediate-release", so an
+ // ordinary tablet often carries no release statement. Refusing those would reject most ordinary
+ // medicines, so they stay selectable. What protects the reader is downstream: an unstated release
+ // can match a conventional product but never a modified-release one, and the difference is named.
+ // That rule is covered by tests/release-handling.cjs.
  let products=[{...product(),release:'unknown'}];
  const read=loader({'./openaiClient':{},'./claude-preview':{claudePreviewEnabled:()=>true,claudeResearch:async()=>({variants_complete:false,products})}});
  const search=read('app/lib/sonnet-research-matches.ts').productionStrengthSearch,input={drugName:'Fictional origin',originCountry:'Italy',targetCountry:'Japan'};
- const stopped=await search(input,true);assert.equal(stopped.status,422);assert.equal((await stopped.json()).error,'ORIGIN_DETAILS_UNCONFIRMED');
+ const alone=await (await search(input,true)).json();
+ assert.equal(alone.variants.length,1);assert.equal(alone.requiresChoice,true);assert.equal(alone.variants[0].release,'unknown');
  products=[product(),{...product('125 mg'),release:'unknown'}];
- const choice=await (await search(input,true)).json();assert.equal(choice.variants.length,1);assert.equal(choice.requiresChoice,true);assert.equal(choice.unconfirmedVariants.length,1);assert.equal(choice.variants[0].release,'immediate-release');
+ const choice=await (await search(input,true)).json();
+ assert.equal(choice.variants.length,2);assert.equal(choice.requiresChoice,true);
+ assert.deepEqual([...choice.variants.map(p=>p.release)],['immediate-release','unknown']);
+ assert.ok(choice.variants.every(p=>p.token),'the confirmed presentation is never hidden by the other');
 });
 function deferred(){let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve};}
 function streamRuntime(allowed=true){const log=[];let read;

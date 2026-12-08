@@ -47,11 +47,17 @@ test('matching retains candidates irrespective of excipients and does not add re
  const response=await runtime('app/lib/sonnet-research-matches.ts').productionStrengthSearch({drugName:'Origin',originCountry:'Italy',targetCountry:'Italy',originSelection:token});
  const body=await response.json();assert.equal(response.status,200);assert.equal(calls,2);assert.equal(body.matches.length,3);assert.deepEqual(body.matches.map(p=>p.excipientComparison.status),['incomplete','different','listed_match']);assert.equal(body.matches[0].excipientComparison.origin.productName,'Origin');
 });
-test('origin chooser retains suppliers with the same APIs but different excipient lists',async()=>{
+test('the origin chooser offers one option per composition, form and route, whatever the excipients',async()=>{
+ // Owner-approved 8 December 2026. Two suppliers of the same composition, form and route are one
+ // option: the reader is choosing which medicine they take, not which factory made it. Excipients
+ // are still compared and reported for the destination products, which is where they matter to
+ // someone with an intolerance (see the destination checks in this file).
  const a={...product('Origin',['Starch']),supplier:'A'},b={...product('Origin',['Lactose']),supplier:'B'};
  const runtime=loader({'./openaiClient':{},'./claude-preview':{claudePreviewEnabled:()=>true,claudeResearch:async()=>({variants_complete:true,products:[a,b]})}});
  const response=await runtime('app/lib/sonnet-research-matches.ts').productionStrengthSearch({drugName:'Origin',originCountry:'Italy',targetCountry:'Italy'},true);
- const body=await response.json();assert.equal(body.requiresChoice,true);assert.equal(body.variants.length,2);assert.ok(body.variants.every(p=>p.token));
+ const body=await response.json();assert.equal(body.requiresChoice,true);assert.equal(body.variants.length,1);assert.ok(body.variants.every(p=>p.token));
+ // Both suppliers' sources are kept on the single option, so nothing that was found is thrown away.
+ assert.equal([...body.variants[0].sources].length,[...new Set([...a.sources,...b.sources])].length);
 });
 test('saved search retains bounded evidence and recomputes forged comparison flags',()=>{
  const {normalizeSavedSearch}=read('app/lib/saved-searches.ts');

@@ -137,13 +137,38 @@ function normaliseOptionalDetails(reply:any){
  }
  return reply;
 }
+// Release handling (owner-approved 8 December 2026; see claude/medicea-release-handling-findings-2026-12-08.md).
+// An ordinary tablet usually carries no release statement, so an unstated release still matches an
+// immediate-release product and coverage of everyday medicines is unaffected. A medicine engineered to
+// release its active slowly or later is never matched on silence: offering a prolonged-release tablet in
+// place of one whose release nobody confirmed is the swap this guards against.
+const MODIFIED_RELEASE=/(?:modified|prolonged|extended|sustained|delayed|slow|controlled|retard|gastro.?resist|enteric)/;
+function releaseFamily(value:unknown):'unstated'|'conventional'|'modified'|'other'{
+ const key=knownDetail(value);
+ if(!key)return 'unstated';
+ if(MODIFIED_RELEASE.test(key))return 'modified';
+ return /^(?:immediate|conventional)(?: release)?$/.test(key)?'conventional':'other';
+}
+// 'match', 'mismatch' (both stated and different) or 'unstated' (one side silent, the other not conventional).
+// An unrecognised release word counts as not conventional, so silence is never read as agreement with it.
+function releaseStance(a:unknown,b:unknown):'match'|'mismatch'|'unstated'{
+ const left=releaseFamily(a),right=releaseFamily(b);
+ if(left!=='unstated'&&right!=='unstated')return knownDetail(a)===knownDetail(b)?'match':'mismatch';
+ if(left==='unstated'&&right==='unstated')return 'match';
+ return (left==='unstated'?right:left)==='conventional'?'match':'unstated';
+}
+// The release the pipeline actually knows. The standardised field is where the model reports it; the
+// labelled field is display copy and is deliberately left 'unknown' on a grouped origin.
+const statedRelease=(p:any)=>knownDetail(p?.std?.release)?String(p.std.release):knownDetail(p?.release)?String(p.release):'unknown';
+// Shown to the reader, so silence is said out loud rather than left blank.
+const releaseLabel=(p:any)=>knownDetail(statedRelease(p))?statedRelease(p):'not stated';
 function optionalDetailNotes(source:Product,candidate:Product){
- return [!knownDetail(source.route)&&'Source route not confirmed.',!knownDetail(candidate.route)&&'Destination route not confirmed.',!knownDetail(source.release)&&'Source release information not confirmed.',!knownDetail(candidate.release)&&'Destination release information not confirmed.'].filter(Boolean) as string[];
+ return [!knownDetail(source.route)&&'Source route not confirmed.',!knownDetail(candidate.route)&&'Destination route not confirmed.',!knownDetail(statedRelease(source))&&'Source release information not confirmed.',!knownDetail(statedRelease(candidate))&&'Destination release information not confirmed.'].filter(Boolean) as string[];
 }
 function sameProductComposition(a:Product,b:Product){
  const [left,right]=profilePair(a,b);
  if(knownDetail(left.route)&&knownDetail(right.route)&&left.route!==right.route)return false;
- if(knownDetail(left.release)&&knownDetail(right.release)&&left.release!==right.release)return false;
+ if(releaseStance(left.release,right.release)!=='match')return false;
  return exactMedicineCore(left,right);
 }
 // Veterinary comparison: identical ingredients, strengths and form, and the patient's chosen species stated on BOTH labels.
@@ -214,7 +239,9 @@ export function explainCandidateFor(origin:Product,p:any,country:string,query?:s
  const [left,right]=profilePair(origin,p);
  if(left.form!==right.form)reasons.push('FORM_MISMATCH');
  if(knownDetail(left.route)&&knownDetail(right.route)&&left.route!==right.route)reasons.push('ROUTE_MISMATCH');
- if(knownDetail(left.release)&&knownDetail(right.release)&&left.release!==right.release)reasons.push('RELEASE_MISMATCH');
+ const release=releaseStance(left.release,right.release);
+ if(release==='mismatch')reasons.push('RELEASE_MISMATCH');
+ if(release==='unstated')reasons.push('RELEASE_NOT_STATED');
  const names=(profile:Product)=>profile.ingredients.map(i=>norm(i.name)).sort();
  const saltDiffs=saltDifferencesFor(origin,p);
  if(JSON.stringify(names(left))!==JSON.stringify(names(right)))reasons.push(saltDiffs.length?'SALT_DIFFERS':'INGREDIENT_NAMES_MISMATCH');
@@ -298,7 +325,10 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
    // Catalogue exhaustiveness and a complete individual product are different.
    // A source-confirmed variant remains selectable when more variants may exist.
    if((claude?typeof reply.variants_complete!=='boolean':reply.variants_complete!==true)||!Array.isArray(reply.products))throw Error('UNRESOLVED_VARIANTS');
-   const all:Product[]=reply.products.filter((p:any)=>originOk(p)).map((p:Product)=>({...p,sources:claude?p.sources:[],release:'unknown',lookup:'original'}));
+   // The labelled release the source stated is kept. normaliseOptionalDetails has already reduced
+   // anything unusable to 'unknown', so what remains is worth carrying: blanking it here used to
+   // leave every chooser-originated search unable to compare release at all.
+   const all:Product[]=reply.products.filter((p:any)=>originOk(p)).map((p:Product)=>({...p,sources:claude?p.sources:[],release:knownDetail(p.release)?p.release:'unknown',lookup:'original'}));
    const unconfirmed=reply.products.filter((p:any)=>!originOk(p)).filter((p:any)=>Array.isArray(p?.sources)&&p.sources.some((url:any)=>typeof url==='string'&&/^https:\/\//i.test(url))).map((p:any)=>({
     name:brandQuery&&plain(p?.name)?p.name:Array.isArray(p?.ingredients)&&p.ingredients.length?p.ingredients.filter((i:any)=>plain(i?.name)).map((i:any)=>i.name).join(' + '):'Unconfirmed medicine profile',
     form:plain(p?.form,100)?p.form:'Not confirmed',
@@ -309,13 +339,18 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
    }));
    if(unconfirmed.length)console.info('[Medicine origin rejected]',{count:unconfirmed.length,reasons:['INCOMPLETE_SELECTION_PROFILE'],profiles:unconfirmed.map((u:any)=>({name:String(u.name).slice(0,80),form:u.form,route:u.route,ingredients:Array.isArray(u.ingredients)?u.ingredients.length:0,missing:u.missingFields,sources:Array.isArray(u.sources)?u.sources.length:0}))});
    // One selectable option represents each distinct API, strength, form and route profile.
-   const originFormKey=(value:string)=>identityFormKey(value);
    const profileKey=(p:Product)=>variantKey(p);
    const grouped=new Map<string,Product>();
    for(const product of all){
     const key=(brandQuery?norm(product.name)+'|':'')+profileKey(product),prior=grouped.get(key);
-    if(!prior)grouped.set(key,{...product,name:brandQuery?product.name:product.ingredients.map(i=>i.name).join(' + '),form:originFormKey(product.form),generic:!brandQuery,supplier:undefined,product_identifier:undefined,release:'unknown'});
-    else prior.sources=Array.from(new Set([...(prior.sources||[]),...(product.sources||[])]));
+    if(!prior)grouped.set(key,{...product,name:brandQuery?product.name:product.ingredients.map(i=>i.name).join(' + '),generic:!brandQuery,supplier:undefined,product_identifier:undefined});
+    else {
+     prior.sources=Array.from(new Set([...(prior.sources||[]),...(product.sources||[])]));
+     // One option can stand for several products, which may not share a release. The option keeps a
+     // release only while the whole group agrees; once they disagree it is unstated, and
+     // releaseStance decides what that may be matched against.
+     if(norm(String(prior.release))!==norm(String(product.release)))prior.release='unknown';
+    }
    }
    const unique=Array.from(grouped.values());
    const products=unique;
@@ -333,7 +368,9 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
    if(claude&&reply.variants_complete===false&&!products.length&&!pending.length)throw Error('UNRESOLVED_VARIANTS');
    if(!products.length&&!pending.length)return Response.json({error:unique.length?'ORIGIN_STRENGTH_MISMATCH':'NOT_FOUND_ORIGIN'},{status:422});
    if(!products.length&&!identifyOnly)return Response.json({error:'ORIGIN_DETAILS_UNCONFIRMED',unconfirmedVariants:unconfirmed},{status:422});
-   if(identifyOnly)return Response.json({variants:[...products.map(p=>({name:brandQuery?p.name:p.ingredients.map(i=>i.name).join(' + '),country:p.country,form:p.form,route:p.route,release:'unknown',ingredients:p.ingredients,sources:p.sources,token:issueOriginSelection(p,drugName)})),...pending],requiresChoice:true,coverageComplete:reply.variants_complete===true,unchecked:Array.isArray(reply.unchecked)?reply.unchecked.filter((item:any)=>typeof item==='string').slice(0,100):[],...(remainingUnconfirmed.length?{unconfirmedVariants:remainingUnconfirmed}:{})},{headers:{'Cache-Control':'no-store'}});
+   // The option reports the release the register stated, not a placeholder: the reader chooses between
+   // presentations, and an immediate-release tablet shown as "unknown" tells them nothing.
+   if(identifyOnly)return Response.json({variants:[...products.map(p=>({name:brandQuery?p.name:p.ingredients.map(i=>i.name).join(' + '),country:p.country,form:p.form,route:p.route,release:statedRelease(p),ingredients:p.ingredients,sources:p.sources,token:issueOriginSelection(p,drugName)})),...pending],requiresChoice:true,coverageComplete:reply.variants_complete===true,unchecked:Array.isArray(reply.unchecked)?reply.unchecked.filter((item:any)=>typeof item==='string').slice(0,100):[],...(remainingUnconfirmed.length?{unconfirmedVariants:remainingUnconfirmed}:{})},{headers:{'Cache-Control':'no-store'}});
    return Response.json({error:'CHOOSE_ORIGIN_VARIANT',variants:products.map(p=>({name:brandQuery?p.name:p.ingredients.map(i=>i.name).join(' + '),form:p.form,route:p.route,ingredients:p.ingredients,sources:p.sources,token:issueOriginSelection(p,drugName)}))},{status:409,headers:{'Cache-Control':'no-store'}});
    // Every supported presentation requires explicit selection, including a single result.
   }
@@ -343,7 +380,7 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
   if(debug){debug.origin=debugProfile(origin);debug.stage='destination_discovery';}
   const discoveryInput={
    source_country:originCountry,target_country:targetCountry,
-   source_product:{name:origin.name,country:origin.country,actives_and_strengths:origin.ingredients,form:origin.form,route:origin.route,release:origin.release,sources:origin.sources},
+   source_product:{name:origin.name,country:origin.country,actives_and_strengths:origin.ingredients,form:origin.form,route:origin.route,release:statedRelease(origin),sources:origin.sources},
   };
   // v3 pipeline (owner-approved design 2026-12-02): one research call + one structuring call replace
   // discovery, sweep and catalogue. Off unless MEDICEA_PIPELINE=v3. Every product still passes valid(),
@@ -358,7 +395,7 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
   }else if(v3){
    if(debug)debug.stage='v3_research';
    onProgress?.('discovering');
-   const research=await claudeResearchText(v3EquivalenceResearchInstruction(targetCountry as string,genericsOnly,vetSpecies),{source_country:originCountry,target_country:targetCountry,source_product:{name:origin.name,country:origin.country,actives_and_strengths:origin.ingredients,form:origin.form,route:origin.route,release:origin.release}},deadline,{maxFetches:4,maxContentTokens:12000,maxSearches:4});
+   const research=await claudeResearchText(v3EquivalenceResearchInstruction(targetCountry as string,genericsOnly,vetSpecies),{source_country:originCountry,target_country:targetCountry,source_product:{name:origin.name,country:origin.country,actives_and_strengths:origin.ingredients,form:origin.form,route:origin.route,release:statedRelease(origin)}},deadline,{maxFetches:4,maxContentTokens:12000,maxSearches:4});
    onProgress?.('verifying');
    const structured:any=normaliseOptionalDetails({products:(await claudeStructure(v3StructureInstruction,research.text,deadline) as any)?.products});
    const rows:any[]=Array.isArray(structured.products)?structured.products.slice(0,24):[];
@@ -511,7 +548,7 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
   const similarSeen=new Set<string>();
   const similar=genericsOnly?[]:catalogueProducts.filter(p=>!sameProductComposition(origin,p)).flatMap(p=>{
    const reasons=explainCandidate(origin,p,targetCountry).reasons;
-   const allowed=['FORM_MISMATCH','STRENGTH_OR_UNIT_TEXT_DIFFERS','ROUTE_MISMATCH','RELEASE_MISMATCH','SALT_DIFFERS'];
+   const allowed=['FORM_MISMATCH','STRENGTH_OR_UNIT_TEXT_DIFFERS','ROUTE_MISMATCH','RELEASE_MISMATCH','RELEASE_NOT_STATED','SALT_DIFFERS'];
    if(!reasons.length||reasons.some(r=>!allowed.includes(r)))return [];
    const detail:any[]=[];
    if(reasons.includes('STRENGTH_OR_UNIT_TEXT_DIFFERS'))for(const ing of p.ingredients){
@@ -522,7 +559,7 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
    if(reasons.includes('SALT_DIFFERS'))for(const d of saltDifferencesFor(origin,p))detail.push({kind:'salt',label:'Salt',yours:d.yours,theirs:d.theirs});
    if(reasons.includes('FORM_MISMATCH')&&formCore(origin.form)!==formCore(p.form))detail.push({kind:'form',label:'Form',yours:String(origin.form),theirs:String(p.form)});
    if(reasons.includes('ROUTE_MISMATCH'))detail.push({kind:'route',label:'Route',yours:String(origin.route),theirs:String(p.route)});
-   if(reasons.includes('RELEASE_MISMATCH'))detail.push({kind:'release',label:'Release',yours:String(origin.release),theirs:String(p.release)});
+   if(reasons.includes('RELEASE_MISMATCH')||reasons.includes('RELEASE_NOT_STATED'))detail.push({kind:'release',label:'Release',yours:releaseLabel(origin),theirs:releaseLabel(p)});
    if(!detail.length)return [];
    const controlled=origin.ingredients.some(i=>controlledIngredient.test(norm(i.name)));
    const key=displayName(p)+'|'+p.ingredients.map(i=>i.name+i.strength).join(',');
@@ -535,14 +572,14 @@ export async function productionStrengthSearch(input:{drugName:unknown;originCou
   const partialSeen=new Set<string>(similar.map((x:any)=>x.medicine_name));
   const partial=genericsOnly?[]:catalogueProducts.filter(p=>!sameProductComposition(origin,p)).flatMap(p=>{
    const ex=explainCandidate(origin,p,targetCountry);
-   const allowed=['INGREDIENT_NAMES_MISMATCH','FORM_MISMATCH','ROUTE_MISMATCH','RELEASE_MISMATCH'];
+   const allowed=['INGREDIENT_NAMES_MISMATCH','FORM_MISMATCH','ROUTE_MISMATCH','RELEASE_MISMATCH','RELEASE_NOT_STATED'];
    if(!ex.ingredientDelta||!ex.reasons.includes('INGREDIENT_NAMES_MISMATCH')||ex.reasons.some((r:string)=>!allowed.includes(r)))return [];
    const detail:any[]=[];
    if(ex.ingredientDelta.missing.length)detail.push({kind:'missing',label:'Not in this product',yours:ex.ingredientDelta.missing.join(', '),theirs:'—'});
    if(ex.ingredientDelta.extra.length)detail.push({kind:'extra',label:'Extra in this product',yours:'—',theirs:ex.ingredientDelta.extra.join(', ')});
    if(ex.reasons.includes('FORM_MISMATCH')&&formCore(origin.form)!==formCore(p.form))detail.push({kind:'form',label:'Form',yours:String(origin.form),theirs:String(p.form)});
    if(ex.reasons.includes('ROUTE_MISMATCH'))detail.push({kind:'route',label:'Route',yours:String(origin.route),theirs:String(p.route)});
-   if(ex.reasons.includes('RELEASE_MISMATCH'))detail.push({kind:'release',label:'Release',yours:String(origin.release),theirs:String(p.release)});
+   if(ex.reasons.includes('RELEASE_MISMATCH')||ex.reasons.includes('RELEASE_NOT_STATED'))detail.push({kind:'release',label:'Release',yours:releaseLabel(origin),theirs:releaseLabel(p)});
    const key=displayName(p)+'|'+p.ingredients.map(i=>i.name+i.strength).join(',');
    if(partialSeen.has(key)||partialSeen.has(displayName(p)))return [];
    partialSeen.add(key);

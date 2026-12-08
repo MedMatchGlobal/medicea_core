@@ -1,4 +1,5 @@
 const sysText=r=>typeof r.system==='string'?r.system:[].concat(r.system).map(b=>b.text).join('');
+const approvedGates=require('./fixtures/approved-matching-gates.json');
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),ts=require('typescript'),cp=require('node:child_process');
 function loader(env={},overrides={},fetch=()=>{throw Error('Unexpected network');}){
  const cache={};return function read(file){if(cache[file])return cache[file];const module={exports:{}};const code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
@@ -34,6 +35,11 @@ test('historical research and matching instructions remain intact except owner-a
    if(name==='readClaudeResearch')expected=expected.replace(/ const retrieved=new Set<string>\(\);let searched=false;let lastResult=-1;[\s\S]*? if\(!searched\|\|!retrieved.size\)throw Error\('CLAUDE_NO_RESEARCH'\);/," const {retrieved,lastResult}=researchEvidence(payload);\n if(!retrieved.size)throw Error('CLAUDE_NO_RESEARCH');").replace('// URLs have search provenance;','// URLs have retrieval provenance;');
    if(name==='claudeResearch')expected=expected.replace('],true,deadline);','],true,deadline,8000,undefined,!!options?.standaloneInstruction);');
    if(name==='claudeCompletion')expected=expected.replace('8000,init.signal);','8000,init.signal,!!leafletFormat);').replace(/const sources=payload.content.filter[^\n]+/,"const sources=Array.from(researchEvidence(payload).retrieved,url=>({url}));");
+   // The four matching gates were rewritten rather than edited, so they cannot be expressed here as
+   // transforms of the Sonnet source. The owner reviewed each one on 8 December 2026 and approved it
+   // (claude/medicea-release-handling-findings-2026-12-08.md), so they are compared against that
+   // approved snapshot instead. Any further change to a gate fails this test and needs the owner.
+   if(approvedGates.gates[name]){assert.equal(extract(current,name),approvedGates.gates[name],name+' changed since the owner approved it. '+approvedGates.approval);continue;}
    assert.equal(extract(current,name),expected,name);
   }
  }
@@ -191,13 +197,15 @@ test('four sourced presentations survive the independent catalogue lookup while 
  const wrongStrength={...zentiva,name:'Co-codamol 8/500 Effervescent Tablets',ingredients:[ingredients[0],{...ingredients[1],strength:'8 mg per tablet'}]};
  const wrongForm={...zentiva,name:'Co-codamol 30/500 Tablets',form:'tablet'};
  const wrongOpioid={...zentiva,ingredients:[ingredients[0],{name:'Dihydrocodeine tartrate',strength:'30 mg per tablet'}]};
- const candidates=[group,zentiva,cipla,accord,solpadol];let calls=0;
+ const candidates=[group,zentiva,cipla,accord,solpadol];let calls=0;const asked=[];
  const read=loader(env,{'./openaiClient':{},'./claude-preview':{claudePreviewEnabled:()=>true,claudeResearch:async(instruction,data)=>{
   calls++;
   const prompts=read('app/lib/equivalence-research-prompt.ts');
   assert.equal(instruction,calls===1?prompts.equivalenceDiscoveryInstruction('Italy','United Kingdom',false,undefined):prompts.equivalenceCatalogueInstruction,'stage '+calls); // The catalogue stage may be asked in more than one batch.
   if(calls===1)return {candidates};
-  assert.equal(data.country,'United Kingdom');assert.deepEqual(data.query_names,['Co-codamol','Co-codamol (Zentiva)','Co-codamol (Cipla EU Ltd)','Co-codamol (Accord-UK Ltd)','Solpadol (Phoenix Labs Ltd)']);
+  // The catalogue lookup is now asked in batches (approved 8 Dec 2026), so the names are collected
+  // across the calls and checked as a set once the search has finished.
+  assert.equal(data.country,'United Kingdom');asked.push(...data.query_names);
   assert.deepEqual(data.query_leads.map(p=>p.product_name),candidates.map(p=>p.name));
   // Generic catalogue deliberately returns the independently researched branded
   // alternative too. Supplier-specific rows must still match that supplier.
@@ -205,7 +213,9 @@ test('four sourced presentations survive the independent catalogue lookup while 
  }}});
  const token=read('app/lib/sonnet-research-support.ts').issueOriginSelection(origin,'Co Efferalgan');
  const response=await read('app/lib/sonnet-research-matches.ts').productionStrengthSearch({drugName:'Co Efferalgan',originCountry:'Italy',targetCountry:'United Kingdom',originSelection:token},false,true);
- const body=await response.json();assert.equal(response.status,200);assert.equal(calls,2);assert.equal(body.matches.length,4);
+ const body=await response.json();assert.equal(response.status,200);assert.ok(calls>=2,'discovery and at least one catalogue batch');
+ assert.deepEqual([...new Set(asked)].sort(),['Co-codamol','Co-codamol (Accord-UK Ltd)','Co-codamol (Cipla EU Ltd)','Co-codamol (Zentiva)','Solpadol (Phoenix Labs Ltd)']);
+ assert.equal(body.matches.length,4);
  assert.deepEqual(body.matches.map(p=>p.supplier).sort(),['Accord-UK Ltd','Cipla EU Ltd','Phoenix Labs Ltd','Zentiva']);
  const z=body.matches.find(p=>p.supplier==='Zentiva');assert.equal(z.product_identifier.value,'17780/0046');assert.equal(z.sources.length,2);assert.match(z.medicine_name,/Zentiva/);
  assert.equal(z.medicineIdentity.productName,z.name||'Co-codamol 30/500 Effervescent Tablets');assert.equal(z.medicineIdentity.productIdentifier.value,'17780/0046');assert.equal(z.medicineIdentity.country,'United Kingdom');assert.equal(z.medicineIdentity.ingredients.length,2);assert.equal(z.medicineIdentity.sources.length,2);
@@ -338,7 +348,17 @@ test('even one origin variant needs confirmation before the same selected-produc
   const body=await response.json();assert.equal(response.status,200);assert.equal(body.matches.length,1);
   assert.equal(requests,selected?2:3);return query;
  }
- assert.equal(JSON.stringify(await run(false)),JSON.stringify(await run(true)));
+ // A pre-selected origin keeps its labelled name. One picked from the chooser is represented by its
+ // composition, because a non-brand query offers one option per composition, form and route profile.
+ // Everything else about the search must be identical, including the labelled form and the release
+ // (owner-approved 8 Dec 2026, claude/medicea-release-handling-findings-2026-12-08.md).
+ const chosen=await run(false),preselected=await run(true);
+ const withoutName=(q)=>JSON.stringify({...q,source_product:{...q.source_product,name:null}});
+ assert.equal(withoutName(chosen),withoutName(preselected));
+ assert.equal(preselected.source_product.name,'Origin 500 mg + 30 mg film-coated tablets');
+ assert.equal(chosen.source_product.name,'Paracetamol + Codeine phosphate hemihydrate');
+ assert.equal(chosen.source_product.form,'film-coated tablet');
+ assert.equal(chosen.source_product.release,'immediate-release');
 });
 
 
