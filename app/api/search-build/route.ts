@@ -493,76 +493,191 @@ function steps(b:string):Record<string,string[]>{
     FROM ${C}.product p JOIN ${C}.source_snapshot s USING(snapshot_id) JOIN g ON g.presentation_id=p.product_key WHERE p.snapshot_id=${SNZ}`,
   ],
   // Czechia 3. Ingredient lines: the rows SÚKL flags L (active substance). The composition table gives the amount of the substance as
-  // supplied, often followed by "CORRESPONDING TO:" and the equivalent amount of another substance (flag O), and by a row "made up to"
-  // (flag A) that gives the quantity the amounts refer to. The table does not itself say what the labelled strength is, so an amount is
-  // read only when the product's own strength text (SILA) states the same number with the same unit: first the equivalent, then the
-  // amount as supplied, each as listed or converted to the quantity the strength text refers to ("24MG/ML" from 2,4 G made up to 100 ML).
-  // Where neither agrees with the strength text (a patch labelled by release rate, a range), the line is left unread.
-  // "Made up to" rows count only when they give a volume or a weight; a product with more than one such row is read only as a plain amount.
+  // supplied, often followed by "CORRESPONDING TO:" and the equivalent amount of one or more other substances (flag O), and by a row
+  // "made up to" (flag A) that gives the quantity the amounts refer to. The table does not itself say what the labelled strength is, so an
+  // amount is read only when the product's own strength text (SILA) states it. Rules, in order of preference (9 Dec 2026):
+  //  0 the figure as listed, or converted to the quantity the strength text refers to ("24MG/ML" from 2,4 G made up to 100 ML);
+  //  1 the same after a unit prefix (KU, MU, MIU = thousand / million units) or with the one solvent supplied in the pack as the volume;
+  //  2 the listed amount rounded to the decimals the strength text shows, and within 2% (24,3 MG listed, "24MG" stated);
+  //  3 the content of the whole container: concentration times the one volume all pack descriptions give ("100MG", 10 MG in 1 ML, "1X10ML").
+  // An equivalent (O) is preferred to the substance as supplied, but only when exactly one equivalent fits. In a product with several
+  // substances each must claim its own figure of the strength text (so "49MG/51MG" cannot give both substances 51), and a trailing
+  // "/0,5G" is the second substance, not "per 0,5 g", when the text has exactly one figure per substance. A product is read as a whole or not at all.
+  // Where nothing agrees with the strength text (a patch labelled by release rate, a range), the product is left unread.
   cz_ingredients:[
    `DELETE FROM ${I} WHERE country='CZ'`,
-   `CREATE OR REPLACE FUNCTION ${S}.cz_read(a text, u text, ranged boolean, an bigint, ada text, adu text, sila text, nums numeric[], nunits text[], sfx text[]) RETURNS jsonb LANGUAGE plpgsql IMMUTABLE AS $f$
-    DECLARE v numeric; mass boolean; base numeric; d numeric; pa numeric; pu text; x numeric; i int; k numeric; tok text; outu text; pout text;
+   `CREATE OR REPLACE FUNCTION ${S}.cz_cands(a text, u text, ranged boolean, d numeric, adu text, dr numeric, tn numeric[], ts text[], tu text[], skiplast boolean, pa numeric, pu text, pct boolean, vol numeric) RETURNS jsonb LANGUAGE plpgsql IMMUTABLE AS $f$
+    DECLARE v numeric; mass boolean; uf boolean; out jsonb := '[]'::jsonb; base numeric; pout text; nt int := coalesce(array_length(tn,1),0); i int; x numeric; b numeric; lvl int; pass int; rounded boolean; pam numeric; pun text; fu numeric; ok boolean; dv numeric; k numeric; tok text; ou text; j int; z numeric;
     BEGIN
-     IF coalesce(ranged,false) OR a IS NULL OR a !~ '^[0-9]*[.]?[0-9]+$' OR coalesce(u,'')='' OR coalesce(array_length(nums,1),0)=0 THEN RETURN NULL; END IF;
-     v := a::numeric;
-     mass := u IN ('KG','G','MG','MCG','NG');
+     IF coalesce(ranged,false) OR a IS NULL OR a !~ '^[0-9]*[.]?[0-9]+$' OR coalesce(u,'')='' OR nt=0 THEN RETURN out; END IF;
+     v := a::numeric; mass := u IN ('KG','G','MG','MCG','NG'); uf := u IN ('U','IU','KU','KIU','MU','MIU');
      IF mass THEN v := v * CASE u WHEN 'KG' THEN 1000000 WHEN 'G' THEN 1000 WHEN 'MG' THEN 1 WHEN 'MCG' THEN 0.001 ELSE 0.000001 END; END IF;
-     IF an=1 AND ada ~ '^[0-9]*[.]?[0-9]+$' AND adu IN ('ML','L','G','KG') AND ada::numeric>0 THEN d := ada::numeric * CASE WHEN adu IN ('L','KG') THEN 1000 ELSE 1 END; END IF;
-     IF sfx IS NOT NULL THEN
-      pa := coalesce(sfx[1]::numeric,1); pu := sfx[2];
-      IF pa<=0 OR coalesce(an,0)>1 THEN RETURN NULL; END IF;
-      base := v;
-      IF d IS NOT NULL AND ((adu IN ('ML','L') AND pu IN ('ML','L')) OR (adu IN ('G','KG') AND pu IN ('G','KG'))) THEN base := v / d * pa * CASE WHEN pu IN ('L','KG') THEN 1000 ELSE 1 END; END IF;
-      pout := CASE pu WHEN 'ML' THEN 'ml' WHEN 'L' THEN 'l' WHEN 'G' THEN 'g' WHEN 'KG' THEN 'kg' WHEN 'DÁV' THEN 'dose' WHEN 'H' THEN 'h' END;
-     ELSIF sila LIKE '%!%%' ESCAPE '!' THEN
-      IF NOT mass OR d IS NULL THEN RETURN NULL; END IF;
-      x := v / 1000 / d * 100;
-      FOR i IN 1..array_length(nums,1) LOOP
-       IF nunits[i]='%' AND nums[i]>0 AND abs(x-nums[i])<=0.005*nums[i] THEN RETURN jsonb_build_object('amount',nums[i],'unit','%'); END IF;
+     IF uf THEN v := v * CASE WHEN u IN ('KU','KIU') THEN 1000 WHEN u IN ('MU','MIU') THEN 1000000 ELSE 1 END; END IF;
+     IF pct THEN
+      x := CASE WHEN u='PC' THEN v WHEN mass AND d IS NOT NULL THEN v/1000/d*100 END;
+      IF x IS NULL THEN RETURN out; END IF;
+      FOR i IN 1..nt LOOP
+       IF tu[i]='%' AND tn[i]>0 AND abs(x-tn[i])<=0.005*tn[i] THEN out := out || jsonb_build_object('k',tn[i]::float8::text||'|%','amount',tn[i],'unit','%','lvl',0); END IF;
       END LOOP;
-      RETURN NULL;
-     ELSE
-      base := v;
+      RETURN out;
      END IF;
-     IF mass THEN
-      FOR j IN 1..3 LOOP
-       k := (ARRAY[1,1000,0.001])[j]; tok := (ARRAY['MG','MCG','G'])[j]; outu := (ARRAY['mg','mcg','g'])[j];
-       FOR i IN 1..array_length(nums,1) LOOP
-        IF nums[i]>0 AND nunits[i] IN (tok,'') AND abs(base*k-nums[i])<=0.005*nums[i] THEN RETURN jsonb_build_object('amount',nums[i],'unit',outu,'per_amount',CASE WHEN pout IS NOT NULL THEN pa END,'per_unit',pout); END IF;
-       END LOOP;
+     pout := CASE pu WHEN 'ML' THEN 'ml' WHEN 'L' THEN 'l' WHEN 'G' THEN 'g' WHEN 'KG' THEN 'kg' WHEN 'DÁV' THEN 'dose' WHEN 'H' THEN 'h' END;
+     base := v;
+     IF pu IS NOT NULL AND d IS NOT NULL AND ((adu IN ('ML','L') AND pu IN ('ML','L')) OR (adu IN ('G','KG') AND pu IN ('G','KG'))) THEN base := v / d * pa * CASE WHEN pu IN ('L','KG') THEN 1000 ELSE 1 END; END IF;
+     dv := CASE WHEN d IS NOT NULL AND adu IN ('ML','L') THEN d WHEN d IS NULL THEN dr END;
+     -- pass 1: as listed (level 0); 2: with the supplied solvent (level 1); 3: rounded as the strength text shows (level 2); 4: content of the whole container (level 3)
+     FOR pass IN 1..4 LOOP
+      rounded := (pass=3); lvl := pass-1; b := base; pam := CASE WHEN pu IS NOT NULL THEN pa END; pun := pout;
+      IF pass=2 THEN
+       IF pu IS NULL OR d IS NOT NULL OR dr IS NULL OR pu NOT IN ('ML','L') THEN CONTINUE; END IF;
+       b := v / dr * pa * CASE WHEN pu='L' THEN 1000 ELSE 1 END;
+      ELSIF pass=4 THEN
+       IF vol IS NULL OR pu IS NOT NULL OR dv IS NULL OR NOT (mass OR uf) THEN CONTINUE; END IF;
+       b := v / dv * vol; pam := vol; pun := 'ml';
+      END IF;
+      FOR i IN 1..nt LOOP
+       IF tn[i]<=0 OR (skiplast AND i=nt) THEN CONTINUE; END IF;
+       IF mass THEN
+        FOR j IN 1..3 LOOP
+         k := (ARRAY[1,1000,0.001])[j]; tok := (ARRAY['MG','MCG','G'])[j]; ou := (ARRAY['mg','mcg','g'])[j];
+         IF tu[i] IN (tok,'') THEN
+          z := b*k;
+          ok := CASE WHEN rounded THEN abs(z-tn[i])<=0.02*tn[i] AND round(z,scale(ts[i]::numeric))=tn[i] ELSE abs(z-tn[i])<=0.005*tn[i] END;
+          IF ok THEN out := out || jsonb_build_object('k',tn[i]::float8::text||'|'||tu[i],'amount',tn[i],'unit',ou,'pa',pam,'pu',pun,'lvl',lvl); EXIT; END IF;
+         END IF;
+        END LOOP;
+       ELSIF uf THEN
+        IF tu[i] IN ('',u) THEN
+         fu := CASE WHEN u IN ('KU','KIU') THEN 1000 WHEN u IN ('MU','MIU') THEN 1000000 ELSE 1 END; z := b/fu;
+         ok := CASE WHEN rounded THEN abs(z-tn[i])<=0.02*tn[i] AND round(z,scale(ts[i]::numeric))=tn[i] ELSE abs(z-tn[i])<=0.005*tn[i] END;
+         IF ok THEN out := out || jsonb_build_object('k',tn[i]::float8::text||'|'||tu[i],'amount',tn[i]*fu,'unit',CASE WHEN u LIKE '%IU' THEN 'IU' ELSE 'unit' END,'pa',pam,'pu',pun,'lvl',lvl); END IF;
+        ELSIF tu[i] IN ('U','IU','KU','KIU','MU','MIU') AND ((tu[i] LIKE '%IU')=(u LIKE '%IU') OR u IN ('KU','MU')) THEN
+         fu := CASE WHEN tu[i] IN ('KU','KIU') THEN 1000 WHEN tu[i] IN ('MU','MIU') THEN 1000000 ELSE 1 END; z := b/fu;
+         ok := CASE WHEN rounded THEN abs(z-tn[i])<=0.02*tn[i] AND round(z,scale(ts[i]::numeric))=tn[i] ELSE abs(z-tn[i])<=0.005*tn[i] END;
+         IF ok THEN out := out || jsonb_build_object('k',tn[i]::float8::text||'|'||tu[i],'amount',tn[i]*fu,'unit',CASE WHEN tu[i] LIKE '%IU' THEN 'IU' ELSE 'unit' END,'pa',pam,'pu',pun,'lvl',greatest(lvl,1)); END IF;
+        END IF;
+       ELSE
+        IF tu[i] IN (u,'') THEN
+         z := b;
+         ok := CASE WHEN rounded THEN abs(z-tn[i])<=0.02*tn[i] AND round(z,scale(ts[i]::numeric))=tn[i] ELSE abs(z-tn[i])<=0.005*tn[i] END;
+         IF ok THEN out := out || jsonb_build_object('k',tn[i]::float8::text||'|'||tu[i],'amount',tn[i],'unit',lower(u),'pa',pam,'pu',pun,'lvl',lvl); END IF;
+        END IF;
+       END IF;
       END LOOP;
-      RETURN NULL;
-     END IF;
-     FOR i IN 1..array_length(nums,1) LOOP
-      IF nums[i]>0 AND nunits[i] IN (u,'') AND abs(base-nums[i])<=0.005*nums[i] THEN
-       RETURN jsonb_build_object('amount',nums[i],'unit',CASE u WHEN 'IU' THEN 'IU' WHEN 'U' THEN 'unit' ELSE lower(u) END,'per_amount',CASE WHEN pout IS NOT NULL THEN pa END,'per_unit',pout);
+     END LOOP;
+     RETURN out;
+    END $f$`,
+   `CREATE OR REPLACE FUNCTION ${S}.cz_read2(comp jsonb, sila_in text, vol numeric) RETURNS jsonb LANGUAGE plpgsql IMMUTABLE AS $f$
+    DECLARE sila text := replace(coalesce(sila_in,''),',','.'); tn numeric[] := '{}'; ts text[] := '{}'; tu text[] := '{}'; m text[]; sfx text[]; pa numeric; pu text; pct boolean; skiplast boolean := false;
+     r jsonb; n int := 0; nt int; d numeric; adu text; dr numeric; na int := 0; nr int := 0; nrq int := 0; ra text; ru text;
+     lsq int[] := '{}'; lrow jsonb[] := '{}'; orows jsonb[] := '{}'; cur int := 0; hasl boolean := false;
+     lines jsonb[] := '{}'; cs jsonb; oc jsonb; lc jsonb; c jsonb; o jsonb; lvl int; nm_o int; pick jsonb; seen text[]; i int; j int;
+     avail jsonb := '{}'::jsonb; res jsonb[]; lft int[]; prog boolean; opts jsonb; firsts jsonb; need jsonb; key text; okk boolean; outp jsonb := '[]'::jsonb;
+    BEGIN
+     FOR m IN SELECT regexp_matches(sila,'([0-9]+(?:[.][0-9]+)?)([A-ZÁ%]*)','g') LOOP tn := tn || m[1]::numeric; ts := ts || m[1]; tu := tu || m[2]; END LOOP;
+     nt := coalesce(array_length(tn,1),0);
+     sfx := regexp_match(sila,'/([0-9]+(?:[.][0-9]+)?)?(ML|L|G|KG|DÁV|H)$');
+     -- the composition: active substances (L), each with the equivalents listed after it (O); "made up to" rows (A); a supplied solvent (R)
+     FOR r IN SELECT * FROM jsonb_array_elements(coalesce(comp,'[]'::jsonb)) LOOP
+      IF r->>1='L' THEN
+       hasl := true;
+       IF coalesce(trim(r->>2),'')<>'' THEN n := n+1; lrow := lrow || r; orows := orows || '[]'::jsonb; cur := n; ELSE cur := 0; END IF;
+      ELSIF r->>1='O' AND hasl AND cur>0 THEN orows[cur] := orows[cur] || jsonb_build_array(r);
+      ELSIF r->>1='A' AND replace(trim(coalesce(r->>4,'')),',','.') ~ '^[0-9]*[.]?[0-9]+$' AND upper(trim(coalesce(r->>5,''))) IN ('ML','L','G','KG') THEN
+       na := na+1; d := replace(trim(r->>4),',','.')::numeric; adu := upper(trim(r->>5));
+      ELSIF r->>1='R' THEN
+       nr := nr+1; ra := replace(trim(coalesce(r->>4,'')),',','.'); ru := upper(trim(coalesce(r->>5,'')));
       END IF;
      END LOOP;
-     RETURN NULL;
+     IF n=0 THEN RETURN outp; END IF;
+     IF nt=0 THEN RETURN NULL; END IF;
+     -- a trailing "/<number><weight>" is one of the substances, not "per", when the text has exactly one figure per active substance
+     IF sfx IS NOT NULL AND sfx[1] IS NOT NULL AND sfx[2] IN ('G','KG') AND n>=2 AND nt=n THEN sfx := NULL; END IF;
+     IF sfx IS NOT NULL THEN
+      pa := coalesce(sfx[1]::numeric,1); pu := sfx[2]; skiplast := sfx[1] IS NOT NULL;
+      IF pa<=0 OR na>1 THEN RETURN NULL; END IF;
+     END IF;
+     IF na=1 AND d>0 THEN d := d * CASE WHEN adu IN ('L','KG') THEN 1000 ELSE 1 END; ELSE d := NULL; adu := CASE WHEN na>=1 THEN adu END; END IF;
+     IF na=0 AND nr=1 AND ra ~ '^[0-9]*[.]?[0-9]+$' AND ru IN ('ML','L') AND ra::numeric>0 THEN dr := ra::numeric * CASE WHEN ru='L' THEN 1000 ELSE 1 END; END IF;
+     pct := sfx IS NULL AND sila LIKE '%!%%' ESCAPE '!';
+     FOR i IN 1..nt LOOP
+      IF NOT (skiplast AND i=nt) THEN key := tn[i]::float8::text||'|'||tu[i]; avail := jsonb_set(avail,ARRAY[key],to_jsonb(coalesce((avail->>key)::int,0)+1)); END IF;
+     END LOOP;
+     -- what each substance could claim, best first: exact before rounded; an equivalent before the substance as supplied, but only when exactly one equivalent fits
+     FOR i IN 1..n LOOP
+      r := lrow[i];
+      lc := ${S}.cz_cands(replace(trim(coalesce(r->>4,'')),',','.'), upper(trim(coalesce(r->>5,''))), r->>3 IS NOT NULL, d, adu, dr, tn, ts, tu, skiplast, pa, pu, pct, vol);
+      oc := '[]'::jsonb;
+      FOR o IN SELECT * FROM jsonb_array_elements(orows[i]) LOOP
+       oc := oc || jsonb_build_array(jsonb_build_object('nm',trim(o->>2),'c',${S}.cz_cands(replace(trim(coalesce(o->>4,'')),',','.'), upper(trim(coalesce(o->>5,''))), o->>3 IS NOT NULL, d, adu, dr, tn, ts, tu, skiplast, pa, pu, pct, vol)));
+      END LOOP;
+      cs := '[]'::jsonb; seen := '{}';
+      FOR lvl IN 0..3 LOOP
+       SELECT count(*) INTO nm_o FROM jsonb_array_elements(oc) e WHERE EXISTS(SELECT 1 FROM jsonb_array_elements(e->'c') x WHERE (x->>'lvl')::int=lvl);
+       IF nm_o=1 THEN
+        FOR o IN SELECT * FROM jsonb_array_elements(oc) LOOP
+         FOR c IN SELECT * FROM jsonb_array_elements(o->'c') LOOP
+          IF (c->>'lvl')::int=lvl AND NOT (c->>'k' = ANY(seen)) THEN seen := seen || (c->>'k'); cs := cs || (c || jsonb_build_object('basis','base','onm',o->>'nm')); END IF;
+         END LOOP;
+        END LOOP;
+       END IF;
+       FOR c IN SELECT * FROM jsonb_array_elements(lc) LOOP
+        IF (c->>'lvl')::int=lvl AND NOT (c->>'k' = ANY(seen)) THEN seen := seen || (c->>'k'); cs := cs || (c || jsonb_build_object('basis','ingredient')); END IF;
+       END LOOP;
+      END LOOP;
+      IF jsonb_array_length(cs)=0 THEN RETURN NULL; END IF;
+      lines := lines || cs;
+     END LOOP;
+     -- each substance must claim its own figure of the strength text
+     res := array_fill(NULL::jsonb, ARRAY[n]); lft := ARRAY(SELECT generate_series(1,n));
+     WHILE coalesce(array_length(lft,1),0)>0 LOOP
+      prog := false;
+      FOREACH i IN ARRAY lft LOOP
+       SELECT coalesce(jsonb_agg(e ORDER BY ord),'[]'::jsonb) INTO opts FROM jsonb_array_elements(lines[i]) WITH ORDINALITY t(e,ord) WHERE coalesce((avail->>(e->>'k'))::int,0)>0;
+       IF jsonb_array_length(opts)=0 THEN RETURN NULL; END IF;
+       IF jsonb_array_length(opts)=1 THEN
+        res[i] := opts->0; key := opts->0->>'k'; avail := jsonb_set(avail,ARRAY[key],to_jsonb((avail->>key)::int-1)); lft := array_remove(lft,i); prog := true;
+       END IF;
+      END LOOP;
+      IF NOT prog THEN
+       need := '{}'::jsonb;
+       FOREACH i IN ARRAY lft LOOP
+        SELECT e INTO pick FROM jsonb_array_elements(lines[i]) WITH ORDINALITY t(e,ord) WHERE coalesce((avail->>(e->>'k'))::int,0)>0 ORDER BY ord LIMIT 1;
+        res[i] := pick; key := pick->>'k'; need := jsonb_set(need,ARRAY[key],to_jsonb(coalesce((need->>key)::int,0)+1));
+       END LOOP;
+       SELECT bool_and((avail->>t.key)::int>=t.value::int) INTO okk FROM jsonb_each_text(need) t;
+       IF NOT okk THEN RETURN NULL; END IF;
+       lft := '{}';
+      END IF;
+     END LOOP;
+     FOR i IN 1..n LOOP outp := outp || jsonb_build_array(res[i] || jsonb_build_object('sq',(lrow[i]->>0)::int)); END LOOP;
+     RETURN outp;
     END $f$`,
    `INSERT INTO ${I}(country,presentation_id,ordinal,substance_source,substance_code,basis_substance_source,amount,unit_source,per_amount,per_unit_source,amount_text,basis,basis_source,pairing)
-    WITH rep AS (SELECT presentation_id AS pk, replace(coalesce(status->>'sila',''),',','.') AS sila FROM ${P} WHERE country='CZ'),
-    r AS (SELECT c.product_key AS pk, (c.raw_fields->>'SQ')::int AS sq, c.component_type_raw AS f, c.substance_code AS code,
-        trim(coalesce(nullif(c.raw_fields->'names'->>'NAZEV_EN',''),c.substance_name)) AS nm,
+    WITH rep AS (SELECT presentation_id AS pk, status->>'sila' AS sila_raw, replace(coalesce(status->>'sila',''),',','.') AS sila FROM ${P} WHERE country='CZ'),
+    r AS (SELECT c.product_key AS pk, (c.raw_fields->>'SQ')::int AS sq, c.source_line AS sl, c.component_type_raw AS f, c.substance_code AS code,
+        trim(coalesce(nullif(c.raw_fields->'names'->>'NAZEV_EN',''),c.substance_name)) AS nm, c.strength_raw AS a_raw, c.strength_reference_raw AS u_raw,
+        CASE WHEN c.raw_fields ? 'AMNT_OD' THEN coalesce(c.raw_fields->>'AMNT_OD','') END AS od,
         replace(trim(coalesce(c.strength_raw,'')),',','.') AS a, upper(trim(coalesce(c.strength_reference_raw,''))) AS u, (c.raw_fields ? 'AMNT_OD') AS ranged
         FROM ${C}.composition c JOIN rep ON rep.pk=c.product_key WHERE c.snapshot_id=${SNZ} AND c.raw_fields->>'SQ' ~ '^[0-9]+$'),
+    k AS (SELECT pk, jsonb_agg(jsonb_build_array(sq::text,f,nm,od,a_raw,u_raw) ORDER BY sq, sl) AS comp FROM r GROUP BY 1),
+    vol AS (SELECT m.presentation_id AS pk, CASE WHEN bool_and(x.n=1) AND count(DISTINCT x.v)=1 THEN min(x.v) END AS v
+        FROM ${S}.cz_code_${b} m JOIN ${C}.pack pk2 ON pk2.snapshot_id=${SNZ} AND pk2.pack_key=m.code
+        CROSS JOIN LATERAL (SELECT count(*) AS n, min(replace(mm[1],',','.')::numeric) AS v FROM regexp_matches(coalesce(pk2.label,''),'X *([0-9]+(?:,[0-9]+)?) *ML(?![A-Za-z0-9_])','g') mm) x GROUP BY 1),
+    rd AS (SELECT rep.pk, ${S}.cz_read2(k.comp, rep.sila_raw, vol.v) AS j FROM rep JOIN k USING(pk) LEFT JOIN vol USING(pk)),
+    x AS (SELECT rd.pk, (e->>'sq')::int AS sq, e FROM rd CROSS JOIN LATERAL jsonb_array_elements(rd.j) e WHERE rd.j IS NOT NULL),
     w AS (SELECT r.*, max(sq) FILTER (WHERE f='L') OVER (PARTITION BY pk ORDER BY sq) AS lsq FROM r),
-    o AS (SELECT pk, lsq, count(*) AS n, min(nm) AS nm, min(a) AS a, min(u) AS u, bool_or(ranged) AS ranged FROM w WHERE f='O' AND lsq IS NOT NULL GROUP BY 1,2),
+    o AS (SELECT pk, lsq, count(*) AS n, string_agg(concat_ws(' ',nullif(a,''),nullif(u,''),nm),'; ' ORDER BY sq) AS txt FROM w WHERE f='O' AND lsq IS NOT NULL GROUP BY 1,2),
     ad AS (SELECT pk, count(*) AS n, min(a) AS a, min(u) AS u FROM r WHERE f='A' AND a ~ '^[0-9]*[.]?[0-9]+$' AND u IN ('ML','L','G','KG') GROUP BY 1),
-    s AS (SELECT rep.pk, rep.sila,
-        ARRAY(SELECT (m)[1]::numeric FROM regexp_matches(rep.sila,'([0-9]+(?:[.][0-9]+)?)([A-ZÁ%]*)','g') WITH ORDINALITY t(m,ord) ORDER BY ord) AS nums,
-        ARRAY(SELECT (m)[2] FROM regexp_matches(rep.sila,'([0-9]+(?:[.][0-9]+)?)([A-ZÁ%]*)','g') WITH ORDINALITY t(m,ord) ORDER BY ord) AS nunits,
-        regexp_match(rep.sila,'/([0-9]+(?:[.][0-9]+)?)?(ML|L|G|KG|DÁV|H)$') AS sfx FROM rep),
-    l AS (SELECT w.pk, w.sq, w.nm, w.code, w.a, w.u, w.ranged, o.n AS on_, o.nm AS onm, o.a AS oa, o.u AS ou, ad.n AS an, ad.a AS ada, ad.u AS adu, s.sila,
-        CASE WHEN o.n=1 THEN ${S}.cz_read(o.a,o.u,o.ranged,ad.n,ad.a,ad.u,s.sila,s.nums,s.nunits,s.sfx) END AS ro,
-        ${S}.cz_read(w.a,w.u,w.ranged,ad.n,ad.a,ad.u,s.sila,s.nums,s.nunits,s.sfx) AS rl
-        FROM w JOIN s USING(pk) LEFT JOIN o ON o.pk=w.pk AND o.lsq=w.sq LEFT JOIN ad ON ad.pk=w.pk WHERE w.f='L' AND w.nm<>'')
-    SELECT 'CZ', pk, row_number() OVER (PARTITION BY pk ORDER BY sq), nm, code, CASE WHEN ro IS NOT NULL THEN onm END,
-     (coalesce(ro,rl)->>'amount')::numeric, coalesce(ro,rl)->>'unit', (coalesce(ro,rl)->>'per_amount')::numeric, coalesce(ro,rl)->>'per_unit',
-     nullif(concat_ws(' ',nullif(a,''),nullif(u,''),CASE WHEN on_>=1 THEN '(= '||concat_ws(' ',nullif(oa,''),nullif(ou,''),onm)||')' END,CASE WHEN an>=1 THEN 'ad '||concat_ws(' ',nullif(ada,''),nullif(adu,'')) END,'| strength text: '||nullif(sila,'')),''),
-     CASE WHEN coalesce(ro,rl) IS NULL THEN 'not stated' WHEN ro IS NOT NULL THEN 'base' ELSE 'ingredient' END,
-     CASE WHEN coalesce(ro,rl) IS NULL THEN NULL WHEN ro IS NOT NULL THEN 'SÚKL lists '||onm||' as corresponding to this substance, and the strength text of the product states that amount' ELSE 'SÚKL: the strength text of the product states the amount of the substance as listed' END, 'stated'
+    l AS (SELECT w.pk, w.sq, w.nm, w.code, w.a, w.u, o.n AS on_, o.txt AS otxt, ad.n AS an, ad.a AS ada, ad.u AS adu, rep.sila, x.e
+        FROM w JOIN rep USING(pk) LEFT JOIN o ON o.pk=w.pk AND o.lsq=w.sq LEFT JOIN ad ON ad.pk=w.pk LEFT JOIN x ON x.pk=w.pk AND x.sq=w.sq WHERE w.f='L' AND w.nm<>'')
+    SELECT 'CZ', pk, row_number() OVER (PARTITION BY pk ORDER BY sq), nm, code, CASE WHEN e->>'basis'='base' THEN e->>'onm' END,
+     (e->>'amount')::numeric, e->>'unit', (e->>'pa')::numeric, e->>'pu',
+     nullif(concat_ws(' ',nullif(a,''),nullif(u,''),CASE WHEN on_>=1 THEN '(= '||otxt||')' END,CASE WHEN an>=1 THEN 'ad '||concat_ws(' ',nullif(ada,''),nullif(adu,'')) END,'| strength text: '||nullif(sila,'')),''),
+     CASE WHEN e IS NULL THEN 'not stated' ELSE e->>'basis' END,
+     CASE WHEN e IS NULL THEN NULL ELSE
+       CASE WHEN e->>'basis'='base' THEN 'SÚKL lists '||(e->>'onm')||' as corresponding to this substance, and the strength text of the product states that amount' ELSE 'SÚKL: the strength text of the product states the amount of the substance as listed' END
+       || CASE (e->>'lvl')::int WHEN 1 THEN ' (after converting the unit prefix, or with the solvent supplied in the pack)' WHEN 2 THEN ' (the strength text gives the listed amount rounded)' WHEN 3 THEN ' (the strength text gives the content of the whole container; the volume is taken from the pack description)' ELSE '' END END, 'stated'
     FROM l`,
    `UPDATE ${P} p SET readiness=CASE
       WHEN coalesce(q.status->>'reg','') NOT IN ('R','B') THEN 'status in the source: '||coalesce(q.status->>'status_raw','not stated')
@@ -877,9 +992,9 @@ function tests(b:string):string[]{
       WHERE c.name IS DISTINCT FROM r.name OR c.raw_fields->'row'->>'SILA' IS DISTINCT FROM r.raw_fields->'row'->>'SILA' OR c.raw_fields->'row'->>'FORMA' IS DISTINCT FROM r.raw_fields->'row'->>'FORMA'
         OR c.raw_fields->'row'->>'CESTA' IS DISTINCT FROM r.raw_fields->'row'->>'CESTA' OR c.holder IS DISTINCT FROM r.holder OR c.authorisation_state_raw IS DISTINCT FROM r.authorisation_state_raw)`,
    `SELECT '500 presentations compared with all their codes on 6 fields'`),
-  row('Z3','Czechia: every amount is a number written in the strength text of the product itself',
+  row('Z3','Czechia: every amount is a number written in the strength text of the product itself (thousand and million units written out)',
    `${NOCZ} OR NOT EXISTS(SELECT 1 FROM ${I} i JOIN ${P} p USING(country,presentation_id) WHERE i.country='CZ' AND i.amount IS NOT NULL
-      AND NOT EXISTS(SELECT 1 FROM regexp_matches(replace(coalesce(p.status->>'sila',''),',','.'),'[0-9]+(?:[.][0-9]+)?','g') g(m) WHERE g.m[1]::numeric=i.amount))`,
+      AND NOT EXISTS(SELECT 1 FROM regexp_matches(replace(coalesce(p.status->>'sila',''),',','.'),'[0-9]+(?:[.][0-9]+)?','g') g(m) WHERE g.m[1]::numeric=i.amount OR (i.unit_source IN ('IU','unit') AND g.m[1]::numeric*1000 IN (i.amount,i.amount/1000))))`,
    `SELECT count(*) FILTER (WHERE amount IS NOT NULL)||' of '||count(*)||' lines have an amount; '||count(*) FILTER (WHERE amount IS NOT NULL AND basis='base')||' use the corresponding amount the source lists' FROM ${I} WHERE country='CZ'`),
   row('Z4','Czechia: only registered products (states R and B) with every amount read, and no homeopathic product, are marked ready',
    `${NOCZ} OR NOT EXISTS(SELECT 1 FROM ${P} p WHERE p.country='CZ' AND p.readiness LIKE 'ready%' AND (coalesce(p.status->>'reg','') NOT IN ('R','B') OR p.category='homeopathic'
