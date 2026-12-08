@@ -12,8 +12,12 @@ export const resultCacheEnabled=()=>!!override||!!process.env.MEDICEA_RESULT_CAC
 const days=()=>{const n=Number(process.env.MEDICEA_RESULT_CACHE_DAYS);return Number.isFinite(n)&&n>0?n:180;};
 async function db():Promise<Db>{
  if(override)return override;
- const url=process.env.MEDICEA_RESULT_CACHE_DATABASE_URL;
- if(!url)throw new Error('cache not configured');
+ // The other database variables on this branch are stored without the scheme, and app/lib/atlas.ts adds it. This one
+ // did not, so a value pasted the same way was rejected by Prisma ("the URL must start with postgresql://") and every
+ // read and write failed silently: summaries were rewritten and charged on each open (found 8 December 2026).
+ const raw=String(process.env.MEDICEA_RESULT_CACHE_DATABASE_URL||'').trim().replace(/^['"]|['"]$/g,'');
+ if(!raw)throw new Error('cache not configured');
+ const url=/^postgres(ql)?:\/\//.test(raw)?raw:'postgresql://'+raw;
  if(client)return client;
  const {PrismaClient}=await import('@prisma/client');
  // PlanetScale's pooled port (6432) is PgBouncer in transaction mode: no named prepared statements.
