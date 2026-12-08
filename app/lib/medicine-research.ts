@@ -290,8 +290,12 @@ async function directOfficialDocument(sources:string[],id:LeafletIdentity):Promi
   const kind=directKind(url);if(!kind)continue;
   try{const r=await fetch(url,{signal:AbortSignal.timeout(15_000),headers:{'Accept':'application/pdf,text/html;q=0.8,*/*;q=0.5'},redirect:'follow'});
    const type=String(r.headers.get('content-type')||'');let text='';
-   if(r.ok&&/pdf/i.test(type)){const buf=Buffer.from(await r.arrayBuffer());if(buf.length<=12_000_000)text=await pdfToText(buf.toString('base64'));}
-   console.info('[Direct document]',{host:new URL(url).hostname,status:r.status,type:type.slice(0,40),chars:text.length,kind});
+   // AIFA sends its PDFs as application/octet-stream (seen 8 Dec 2026): a file is read as a PDF when the server says
+   // so or when the file itself starts with the PDF signature "%PDF".
+   let bytes=0,head='';
+   if(r.ok&&!/html/i.test(type)){const buf=Buffer.from(await r.arrayBuffer());bytes=buf.length;head=buf.subarray(0,5).toString('latin1');
+    if(buf.length<=12_000_000&&(/pdf/i.test(type)||head.startsWith('%PDF')))text=await pdfToText(buf.toString('base64'));}
+   console.info('[Direct document]',{host:new URL(url).hostname,status:r.status,type:type.slice(0,40),bytes,pdf:head.startsWith('%PDF'),chars:text.length,kind});
    if(text&&documentStatesVariant(text,id))found.push({url,text,kind});
   }catch(error:any){console.info('[Direct document]',{host:(()=>{try{return new URL(url).hostname}catch{return ''}})(),error:String(error?.name||'error')});}
  }
