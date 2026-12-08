@@ -464,6 +464,12 @@ export async function GET(req:Request){
    const n=await d.$executeRawUnsafe(`UPDATE ${V} SET std=jsonb_build_object('legal','pharmacy-only'), state='reviewed', reviewed_by='owner, 7 Dec 2026', updated_at=now() WHERE kind='legal' AND source_system='CA-DPD' AND source_term='ETHICAL'`);
    return json({step,rows_updated:n});
   }
+  if(step==='owner_legal_es'){
+   // Owner's decisions of 8 Dec 2026 for the Spanish prescription flag: sw_receta=1 is prescription-only; sw_receta=0 (no prescription needed; sold in pharmacies) is pharmacy-only.
+   const n1=await d.$executeRawUnsafe(`UPDATE ${V} SET std=jsonb_build_object('legal','prescription-only'), state='reviewed', reviewed_by='owner, 8 Dec 2026', updated_at=now() WHERE kind='legal' AND source_system='ES-NOM' AND source_term='sw_receta=1'`);
+   const n0=await d.$executeRawUnsafe(`UPDATE ${V} SET std=jsonb_build_object('legal','pharmacy-only'), state='reviewed', reviewed_by='owner, 8 Dec 2026', updated_at=now() WHERE kind='legal' AND source_system='ES-NOM' AND source_term='sw_receta=0'`);
+   return json({step,rows_updated:[n1,n0]});
+  }
   if(step==='fix_legal'){
    // Two French administration conditions were mapped as prescription conditions while their near-identical siblings were not; set by review (6 Dec 2026).
    const nrows=await d.$executeRawUnsafe(`UPDATE ${V} SET std=jsonb_build_object('legal','not stated'), state='reviewed', updated_at=now() WHERE kind='legal' AND source_system='FR-BDPM' AND source_term IN ('L''administration doit être effectuée dans un établissement de santé','deux premières administrations en milieu hospitalier')`);
