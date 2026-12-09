@@ -1088,6 +1088,8 @@ function steps(b:string):Record<string,string[]>{
   // The code is kept as given ("Udleveringsgruppe HA"); the legal status is our mapping of it through the vocabulary.
   // Conditions the rules attach to a code are carried as data (owner, 9 Dec 2026): sale outside pharmacies only to buyers of 15 or over
   // (HF, HX), 18 or over for HX18, and at most one pack per customer per day outside pharmacies for HX.
+  // Only a mapping set from the regulator's code list (state "reviewed", step code_list_legal_dk of the vocabulary route) is used:
+  // a bare code such as "A" is never left to the models' reading.
   dk_packs:[
    `CREATE TABLE IF NOT EXISTS ${S}.gpack_${b}(country text NOT NULL, presentation_id text NOT NULL, pack_id text NOT NULL, description text, status_source text, legal_std text NOT NULL, legal_source text NOT NULL, PRIMARY KEY(country,presentation_id,pack_id))`,
    `ALTER TABLE ${S}.gpack_${b} ADD COLUMN IF NOT EXISTS conditions jsonb`,
@@ -1116,14 +1118,14 @@ function steps(b:string):Record<string,string[]>{
           UNION
           SELECT k.presentation_id, m.vnr, m.pack_text, m.code FROM ${S}.dk_mp_${b} m JOIN ${S}.dk_pk_${b} k ON k.k_name=m.k_name AND k.k_strength=m.k_strength AND k.k_form=m.k_form
            WHERE k.sharing=1 AND m.otc_drugid IS NULL) x
-    LEFT JOIN ${S}.vocabulary v ON v.kind='legal' AND v.source_system='DK-DKMA' AND v.source_term='Udleveringsgruppe '||x.code AND (v.state LIKE 'confirmed%' OR v.state='reviewed')`,
+    LEFT JOIN ${S}.vocabulary v ON v.kind='legal' AND v.source_system='DK-DKMA' AND v.source_term='Udleveringsgruppe '||x.code AND v.state='reviewed'`,
    // several medicines share the name, strength and form: one entry per dispensing group, with the number of packs
    `INSERT INTO ${S}.gpack_${b}(country,presentation_id,pack_id,description,status_source,legal_std,legal_source)
     SELECT 'DK', x.presentation_id, 'group-'||x.code, x.n||' pack'||CASE WHEN x.n=1 THEN '' ELSE 's' END||' in the price list under this name, strength and form; several authorisation holders share them, so pack sizes are not listed here',
      'Er i Medicinpriser: Ja', coalesce(v.std->>'legal','not stated'), 'Udleveringsgruppe '||x.code
     FROM (SELECT k.presentation_id, m.code, count(*) AS n FROM ${S}.dk_mp_${b} m JOIN ${S}.dk_pk_${b} k ON k.k_name=m.k_name AND k.k_strength=m.k_strength AND k.k_form=m.k_form
            WHERE k.sharing>1 AND m.otc_drugid IS NULL GROUP BY 1,2) x
-    LEFT JOIN ${S}.vocabulary v ON v.kind='legal' AND v.source_system='DK-DKMA' AND v.source_term='Udleveringsgruppe '||x.code AND (v.state LIKE 'confirmed%' OR v.state='reviewed')
+    LEFT JOIN ${S}.vocabulary v ON v.kind='legal' AND v.source_system='DK-DKMA' AND v.source_term='Udleveringsgruppe '||x.code AND v.state='reviewed'
     ON CONFLICT DO NOTHING`,
    `UPDATE ${S}.gpack_${b} g SET conditions=c.j FROM (VALUES
       ('Udleveringsgruppe HF','{"code":"HF","sale_outside_pharmacy":true,"minimum_age_outside_pharmacy":15}'::jsonb),
