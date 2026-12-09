@@ -13,15 +13,19 @@ test('25 languages, every label present with the English placeholders',()=>{
  for(const l of LANGS)for(const [k,v] of Object.entries(labels.en)){assert.ok(labels[l][k],l+' '+k);assert.equal(holes(labels[l][k]),holes(v),l+' '+k);}
 });
 test('brand is never translated',()=>{for(const l of LANGS)for(const k of ['fromAtlas','loading','unavailable'])assert.match(labels[l][k],/medicéa® Atlas/,l+' '+k);});
-// Owner decision 9 December 2026, given in the database chat: the label must say a prescription is not
-// REQUIRED, because the user needs to know whether one is required. It replaces "no prescription needed".
-test('pharmacy-only label (owner decision 9 Dec 2026)',()=>assert.equal(atlasCopy('en').pharmacy,'Pharmacy-only, no prescription required'));
-// Every language must state that no prescription is required, never merely that the product is pharmacy-only.
-test('every language says a prescription is not required',()=>{
+// Owner decision, 9 December 2026: the label names the regulator's category and nothing more.
+// "No prescription needed" was removed from all 25 languages because it is medicea's inference laid on
+// top of the register's classification, not something the register states. Reporting the regulatory
+// category as it stands is the rule; do not add a supply claim to any of these labels.
+test('pharmacy-only label states the category only (owner decision 9 Dec 2026)',()=>assert.equal(atlasCopy('en').pharmacy,'Pharmacy only'));
+test('no language adds a prescription claim to the pharmacy-only label',()=>{
  const j=require('../app/i18n/atlas-labels.json');
- const langs=Object.keys(j);
- assert.equal(langs.length,25);
- for(const l of langs){const v=j[l].pharmacy;assert.ok(typeof v==='string'&&v.length>8,l+' has no pharmacy label');}
+ assert.equal(Object.keys(j).length,25);
+ for(const [l,v] of Object.entries(j)){
+  const label=v.pharmacy;
+  assert.ok(typeof label==='string'&&label.trim().length>3,l+' has no pharmacy label');
+  assert.ok(!/[,\u060C\u3001\uFF0C]/.test(label),l+' adds a clause to the pharmacy-only label: '+label);
+ }
 });
 test('fixed Atlas phrases are translated; country codes become names; register words are kept',()=>{
  assert.equal(atlasPhrase('route not stated by the GB source','it'),'via di somministrazione non indicata dalla fonte di Regno Unito');
