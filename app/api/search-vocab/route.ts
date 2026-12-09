@@ -142,6 +142,8 @@ export async function GET(req:Request){
     `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'substance','DK-DKMA',i.substance_source FROM ${I} i JOIN ${P} p USING(country,presentation_id) WHERE i.country='DK' AND p.readiness LIKE 'ready%' ON CONFLICT DO NOTHING`,
     `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'form','DK-DKMA',p.forms->0->>'text' FROM ${P} p WHERE p.country='DK' AND p.readiness LIKE 'ready%' AND coalesce(p.forms->0->>'text','')<>'' ON CONFLICT DO NOTHING`,
     `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'legal','DK-DKMA',t.x FROM ${P} p CROSS JOIN LATERAL jsonb_array_elements_text(coalesce(p.status->'legal_terms','[]'::jsonb)) t(x) WHERE p.country='DK' ON CONFLICT DO NOTHING`,
+    // Denmark: every dispensing group the newest verified price-site copy shows (the code as given, after the word the site uses for it).
+    `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'legal','DK-DKMA','Udleveringsgruppe '||(m.raw_fields->>'Udleveringsgruppe') FROM medicine_catalogue.product m WHERE m.snapshot_id=(SELECT snapshot_id FROM medicine_catalogue.source_snapshot WHERE market_code='DK' AND snapshot_id LIKE 'dk-medicinpriser-%' AND import_verified ORDER BY retrieved_at DESC LIMIT 1) AND coalesce(m.raw_fields->>'Udleveringsgruppe','') NOT IN ('','-') ON CONFLICT DO NOTHING`,
    ];
    const out:number[]=[];for(const sql of sqls)out.push(await d.$executeRawUnsafe(sql));
    return json({step,ms:Date.now()-started,rows_affected:out});

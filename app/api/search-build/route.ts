@@ -43,6 +43,7 @@ function steps(b:string):Record<string,string[]>{
  const SNZ=`(SELECT sources->'cz'->>'snapshot_id' FROM ${S}.build_log WHERE build_id='${b}')`;
  const SNA=`(SELECT sources->'at'->>'snapshot_id' FROM ${S}.build_log WHERE build_id='${b}')`;
  const SND=`(SELECT sources->'dk'->>'snapshot_id' FROM ${S}.build_log WHERE build_id='${b}')`;
+ const SNDM=`(SELECT sources->'dkmp'->>'snapshot_id' FROM ${S}.build_log WHERE build_id='${b}')`;
  const UW=(x:string)=>`(CASE ${x} WHEN 'ug' THEN 'mcg' WHEN '[iU]' THEN 'IU' WHEN 'mL' THEN 'ml' WHEN 'L' THEN 'l' WHEN 'uL' THEN 'microlitre' ELSE ${x} END)`;
  return {
   // France 1. Pin the newest verified pair of French snapshots (the public medicines database and the regulator's wider register).
@@ -934,6 +935,9 @@ function steps(b:string):Record<string,string[]>{
   dk_pin:[
    `UPDATE ${S}.build_log SET sources=sources||jsonb_build_object('dk',(SELECT to_jsonb(x) FROM (SELECT snapshot_id,dataset,retrieved_at,import_verified FROM ${C}.source_snapshot WHERE market_code='DK' AND snapshot_id LIKE 'dk-dkma-%' AND import_verified ORDER BY retrieved_at DESC LIMIT 1) x))
     WHERE build_id='${b}' AND sources->'dk' IS NULL AND EXISTS(SELECT 1 FROM ${C}.source_snapshot WHERE market_code='DK' AND snapshot_id LIKE 'dk-dkma-%' AND import_verified)`,
+   // The packs on sale and their dispensing group: the newest verified copy read from the Agency's public price site (medicinpriser.dk).
+   `UPDATE ${S}.build_log SET sources=sources||jsonb_build_object('dkmp',(SELECT to_jsonb(x) FROM (SELECT snapshot_id,dataset,retrieved_at,import_verified FROM ${C}.source_snapshot WHERE market_code='DK' AND snapshot_id LIKE 'dk-medicinpriser-%' AND import_verified ORDER BY retrieved_at DESC LIMIT 1) x))
+    WHERE build_id='${b}' AND sources->'dkmp' IS NULL AND EXISTS(SELECT 1 FROM ${C}.source_snapshot WHERE market_code='DK' AND snapshot_id LIKE 'dk-medicinpriser-%' AND import_verified)`,
   ],
   // Denmark 2. One presentation per Drugid. The list gives no route, no leaflet address and no dispensing group; the form is the list's own term.
   // Marketing: the list only says whether the medicine is in the current price list (Medicinpriser); it is passed on as listed.
@@ -1072,28 +1076,68 @@ function steps(b:string):Record<string,string[]>{
     FROM ${S}.dk_read_${b} r WHERE p.country='DK' AND p.presentation_id=r.presentation_id`,
    `DROP TABLE ${S}.dk_read_${b}`,
   ],
-  // Denmark 4. Packs. The list of authorised medicines has none. The Agency's list of over-the-counter medicines sold outside pharmacies
-  // gives packs with their dispensing group; those are shown as listed. Every other medicine gets one entry that says the list gives no
-  // pack sizes, and its legal status is "not stated": the open lists do not say whether a prescription is needed.
+  // Denmark 4. Packs and legal status (rewritten 9 Dec 2026 on the owner's instruction: "not stated" must mean the regulator does not
+  // publish it, not that it was missing from the first file opened).
+  // The Agency publishes the dispensing group (udleveringsgruppe) per pack in Medicinpriser; the catalogue holds a copy read from the
+  // public price site, one record per pack number, with the Health Data Authority's full name, strength and form for the pack.
+  // The price site gives no Drugid. A pack is tied to a medicine of the list of authorised medicines in two ways only:
+  //  (a) the Agency's own over-the-counter list names the Drugid of a pack number;
+  //  (b) the pack's full name, strength and form are exactly the medicine's, and the medicine is marked "in the price list".
+  // Where several medicines share that name, strength and form (the same medicine from several holders), the packs cannot be told apart:
+  // each of those medicines gets one entry per dispensing group with the number of packs, not the packs themselves.
+  // The code is kept as given ("Udleveringsgruppe HA"); the legal status is our mapping of it through the vocabulary.
+  // Conditions the rules attach to a code are carried as data (owner, 9 Dec 2026): sale outside pharmacies only to buyers of 15 or over
+  // (HF, HX), 18 or over for HX18, and at most one pack per customer per day outside pharmacies for HX.
   dk_packs:[
    `CREATE TABLE IF NOT EXISTS ${S}.gpack_${b}(country text NOT NULL, presentation_id text NOT NULL, pack_id text NOT NULL, description text, status_source text, legal_std text NOT NULL, legal_source text NOT NULL, PRIMARY KEY(country,presentation_id,pack_id))`,
+   `ALTER TABLE ${S}.gpack_${b} ADD COLUMN IF NOT EXISTS conditions jsonb`,
    `DELETE FROM ${S}.gpack_${b} WHERE country='DK'`,
+   `DROP TABLE IF EXISTS ${S}.dk_mp_${b}`,
+   `CREATE TABLE ${S}.dk_mp_${b} AS
+    SELECT m.product_key AS vnr, m.raw_fields->>'Udleveringsgruppe' AS code,
+     coalesce(nullif(trim(m.raw_fields->'sundhedsdatastyrelsen'->>'Pakning'),''), nullif(trim(m.raw_fields->>'Pakning'),''), 'pack size not stated') AS pack_text,
+     CASE WHEN m.raw_fields->'sundhedsdatastyrelsen'->>'Lægemiddel' IS NOT NULL THEN lower(regexp_replace(trim(m.raw_fields->'sundhedsdatastyrelsen'->>'Lægemiddel'),'\\s+',' ','g')) END AS k_name,
+     lower(regexp_replace(trim(coalesce(m.raw_fields->'sundhedsdatastyrelsen'->>'Styrke','')),'\\s+',' ','g')) AS k_strength,
+     lower(regexp_replace(trim(coalesce(m.raw_fields->'sundhedsdatastyrelsen'->>'Form','')),'\\s+',' ','g')) AS k_form,
+     (SELECT min(k.product_key) FROM ${C}.pack k WHERE k.snapshot_id=${SND} AND lpad(k.pack_key,6,'0')=m.product_key) AS otc_drugid
+    FROM ${C}.product m WHERE m.snapshot_id=${SNDM} AND m.raw_fields->>'søgt_udleveringsgruppe'<>'Udgaaet' AND coalesce(m.raw_fields->>'Udleveringsgruppe','') NOT IN ('','-')`,
+   `CREATE INDEX ON ${S}.dk_mp_${b}(k_name,k_strength,k_form)`,
+   `DROP TABLE IF EXISTS ${S}.dk_pk_${b}`,
+   `CREATE TABLE ${S}.dk_pk_${b} AS
+    SELECT p.presentation_id, lower(regexp_replace(trim(p.name),'\\s+',' ','g')) AS k_name, lower(regexp_replace(trim(coalesce(p.strength_text,'')),'\\s+',' ','g')) AS k_strength,
+     lower(regexp_replace(trim(coalesce(p.forms->0->>'text','')),'\\s+',' ','g')) AS k_form, p.status->>'marketing_state_raw' AS mk,
+     count(*) OVER (PARTITION BY lower(regexp_replace(trim(p.name),'\\s+',' ','g')), lower(regexp_replace(trim(coalesce(p.strength_text,'')),'\\s+',' ','g')), lower(regexp_replace(trim(coalesce(p.forms->0->>'text','')),'\\s+',' ','g'))) AS sharing
+    FROM ${P} p WHERE p.country='DK' AND p.status->>'marketing_state_raw'='Er i Medicinpriser: Ja'`,
+   `CREATE INDEX ON ${S}.dk_pk_${b}(k_name,k_strength,k_form)`,
+   // (a) packs the Agency's over-the-counter list ties to a Drugid, and (b) packs whose name, strength and form are one medicine's alone
    `INSERT INTO ${S}.gpack_${b}(country,presentation_id,pack_id,description,status_source,legal_std,legal_source)
-    SELECT 'DK', p.presentation_id, k.pack_key, coalesce(nullif(trim(k.label),''),'pack size not stated'), p.status->>'marketing_state_raw', coalesce(v.std->>'legal','not stated'), 'Udleveringsgruppe '||(k.raw_fields->>'Udleveringsgruppe')
-    FROM ${C}.pack k JOIN ${P} p ON p.country='DK' AND p.presentation_id=k.product_key
-    LEFT JOIN ${S}.vocabulary v ON v.kind='legal' AND v.source_system='DK-DKMA' AND v.source_term='Udleveringsgruppe '||(k.raw_fields->>'Udleveringsgruppe') AND (v.state LIKE 'confirmed%' OR v.state='reviewed')
-    WHERE k.snapshot_id=${SND}`,
-   // The over-the-counter list names only the packs that may be sold outside pharmacies. The same medicine can have other packs
-   // (larger ones are often pharmacy-only or on prescription) that no open list gives: one entry says so, with legal status "not stated".
+    SELECT 'DK', x.presentation_id, x.vnr, x.pack_text, 'Er i Medicinpriser: Ja', coalesce(v.std->>'legal','not stated'), 'Udleveringsgruppe '||x.code
+    FROM (SELECT p.presentation_id, m.vnr, m.pack_text, m.code FROM ${S}.dk_mp_${b} m JOIN ${P} p ON p.country='DK' AND p.presentation_id=m.otc_drugid
+          UNION
+          SELECT k.presentation_id, m.vnr, m.pack_text, m.code FROM ${S}.dk_mp_${b} m JOIN ${S}.dk_pk_${b} k ON k.k_name=m.k_name AND k.k_strength=m.k_strength AND k.k_form=m.k_form
+           WHERE k.sharing=1 AND m.otc_drugid IS NULL) x
+    LEFT JOIN ${S}.vocabulary v ON v.kind='legal' AND v.source_system='DK-DKMA' AND v.source_term='Udleveringsgruppe '||x.code AND (v.state LIKE 'confirmed%' OR v.state='reviewed')`,
+   // several medicines share the name, strength and form: one entry per dispensing group, with the number of packs
    `INSERT INTO ${S}.gpack_${b}(country,presentation_id,pack_id,description,status_source,legal_std,legal_source)
-    SELECT DISTINCT 'DK', g.presentation_id, g.presentation_id||'-other', 'other pack sizes of this medicine, if any: not given in the open lists', g.status_source, 'not stated', 'not stated'
-    FROM ${S}.gpack_${b} g WHERE g.country='DK'`,
+    SELECT 'DK', x.presentation_id, 'group-'||x.code, x.n||' pack'||CASE WHEN x.n=1 THEN '' ELSE 's' END||' in the price list under this name, strength and form; several authorisation holders share them, so pack sizes are not listed here',
+     'Er i Medicinpriser: Ja', coalesce(v.std->>'legal','not stated'), 'Udleveringsgruppe '||x.code
+    FROM (SELECT k.presentation_id, m.code, count(*) AS n FROM ${S}.dk_mp_${b} m JOIN ${S}.dk_pk_${b} k ON k.k_name=m.k_name AND k.k_strength=m.k_strength AND k.k_form=m.k_form
+           WHERE k.sharing>1 AND m.otc_drugid IS NULL GROUP BY 1,2) x
+    LEFT JOIN ${S}.vocabulary v ON v.kind='legal' AND v.source_system='DK-DKMA' AND v.source_term='Udleveringsgruppe '||x.code AND (v.state LIKE 'confirmed%' OR v.state='reviewed')
+    ON CONFLICT DO NOTHING`,
+   `UPDATE ${S}.gpack_${b} g SET conditions=c.j FROM (VALUES
+      ('Udleveringsgruppe HF','{"code":"HF","sale_outside_pharmacy":true,"minimum_age_outside_pharmacy":15}'::jsonb),
+      ('Udleveringsgruppe HX','{"code":"HX","sale_outside_pharmacy":true,"minimum_age_outside_pharmacy":15,"maximum_packs_per_purchase_outside_pharmacy":1}'::jsonb),
+      ('Udleveringsgruppe HX18','{"code":"HX18","sale_outside_pharmacy":true,"minimum_age_outside_pharmacy":18}'::jsonb)) c(term,j)
+    WHERE g.country='DK' AND g.legal_source=c.term`,
+   // every other medicine: nothing is published for it
    `INSERT INTO ${S}.gpack_${b}(country,presentation_id,pack_id,description,status_source,legal_std,legal_source)
-    SELECT 'DK', p.presentation_id, p.presentation_id, 'the list gives no pack sizes', p.status->>'marketing_state_raw',
-     CASE WHEN jsonb_array_length(p.status->'legal_terms')=1 THEN coalesce(v.std->>'legal','not stated') ELSE 'not stated' END,
-     CASE WHEN jsonb_array_length(p.status->'legal_terms')=1 THEN p.status->'legal_terms'->>0 ELSE 'not stated' END
-    FROM ${P} p LEFT JOIN ${S}.vocabulary v ON v.kind='legal' AND v.source_system='DK-DKMA' AND v.source_term=p.status->'legal_terms'->>0 AND (v.state LIKE 'confirmed%' OR v.state='reviewed')
-    WHERE p.country='DK' AND NOT EXISTS(SELECT 1 FROM ${S}.gpack_${b} g WHERE g.country='DK' AND g.presentation_id=p.presentation_id)`,
+    SELECT 'DK', p.presentation_id, p.presentation_id,
+     CASE WHEN p.status->>'marketing_state_raw'='Er i Medicinpriser: Ja' THEN 'no pack of the price list could be tied to this medicine' ELSE 'no pack in the Danish price list; the dispensing group is published only there' END,
+     p.status->>'marketing_state_raw', 'not stated', 'not stated'
+    FROM ${P} p WHERE p.country='DK' AND NOT EXISTS(SELECT 1 FROM ${S}.gpack_${b} g WHERE g.country='DK' AND g.presentation_id=p.presentation_id)`,
+   `DROP TABLE ${S}.dk_mp_${b}`,
+   `DROP TABLE ${S}.dk_pk_${b}`,
   ],
   // 1. Tables, and the sources this build is pinned to (the active NHS release and the newest verified Italian snapshot).
   init:[
@@ -1252,6 +1296,7 @@ function tests(b:string):string[]{
  const SNZ=`(SELECT sources->'cz'->>'snapshot_id' FROM ${S}.build_log WHERE build_id='${b}')`,NOCZ=`(${SNZ} IS NULL)`;
  const SNA=`(SELECT sources->'at'->>'snapshot_id' FROM ${S}.build_log WHERE build_id='${b}')`,NOAT=`(${SNA} IS NULL)`;
  const SND=`(SELECT sources->'dk'->>'snapshot_id' FROM ${S}.build_log WHERE build_id='${b}')`,NODK=`(${SND} IS NULL)`;
+ const SNDM=`(SELECT sources->'dkmp'->>'snapshot_id' FROM ${S}.build_log WHERE build_id='${b}')`;
  const REL=`(SELECT sources->'gb'->>'release_sha256' FROM ${S}.build_log WHERE build_id='${b}')`;
  const SNAP=`(SELECT sources->'it'->>'snapshot_id' FROM ${S}.build_log WHERE build_id='${b}')`;
  const SNF=`(SELECT jsonb_array_elements_text(sources->'fr'->'snapshot_ids') FROM ${S}.build_log WHERE build_id='${b}')`,FL=`${S}.fr_line_${b}`;
@@ -1436,6 +1481,13 @@ function tests(b:string):string[]{
       OR (p.readiness='ready' AND EXISTS(SELECT 1 FROM ${I} i WHERE i.country='DK' AND i.presentation_id=p.presentation_id AND (i.amount IS NULL OR i.unit_source IS NULL)))
       OR (p.readiness LIKE 'ready (pairing%' AND jsonb_array_length(coalesce(p.amount_set,'[]'::jsonb))<>(SELECT count(*) FROM ${I} i WHERE i.country='DK' AND i.presentation_id=p.presentation_id))))`,
    `SELECT count(*) FILTER (WHERE readiness='ready')||' ready, '||count(*) FILTER (WHERE readiness LIKE 'ready (pairing%')||' ready with pairing not stated, of '||count(*) FROM ${P} WHERE country='DK'`),
+  row('D5','Denmark: a dispensing group is shown only for a medicine marked as in the price list or named on the over-the-counter list, and every pack number shown carries the group the price-site copy gives it',
+   `${NODK} OR to_regclass('${S}.gpack_${b}') IS NULL OR (NOT EXISTS(SELECT 1 FROM ${S}.gpack_${b} g JOIN ${P} p ON p.country='DK' AND p.presentation_id=g.presentation_id
+        WHERE g.country='DK' AND g.legal_source<>'not stated' AND p.status->>'marketing_state_raw'<>'Er i Medicinpriser: Ja' AND jsonb_array_length(p.status->'legal_terms')=0)
+      AND NOT EXISTS(SELECT 1 FROM ${S}.gpack_${b} g WHERE g.country='DK' AND g.pack_id ~ '^[0-9]{6}$'
+        AND NOT EXISTS(SELECT 1 FROM ${C}.product m WHERE m.snapshot_id=${SNDM} AND m.product_key=g.pack_id AND 'Udleveringsgruppe '||(m.raw_fields->>'Udleveringsgruppe')=g.legal_source))
+      AND NOT EXISTS(SELECT 1 FROM ${P} p WHERE p.country='DK' AND NOT EXISTS(SELECT 1 FROM ${S}.gpack_${b} g WHERE g.country='DK' AND g.presentation_id=p.presentation_id)))`,
+   `SELECT count(DISTINCT presentation_id) FILTER (WHERE legal_source<>'not stated')||' medicines with a dispensing group, '||count(*) FILTER (WHERE pack_id ~ '^[0-9]{6}$')||' packs listed' FROM ${S}.gpack_${b} WHERE country='DK'`),
   row('9','No native identifier appears twice in a country',
    `(SELECT count(*) FROM ${P})=(SELECT count(DISTINCT (country,presentation_id)) FROM ${P})`,
    `SELECT count(*)||' rows' FROM ${P}`),
@@ -1517,6 +1569,7 @@ function variantSteps(b:string):Record<string,string[]>{
    `INSERT INTO ${S}.status_map VALUES ('CZ-SUKL','DODAVKY=1','marketed'),('CZ-SUKL','DODAVKY=0','not marketed') ON CONFLICT DO NOTHING`,
    `INSERT INTO ${S}.status_map VALUES ('AT-BASG','Einstellung des In-Verkehr-Bringens gemeldet: Ja','not marketed') ON CONFLICT DO NOTHING`,
    `CREATE TABLE IF NOT EXISTS ${S}.gpack_${b}(country text NOT NULL, presentation_id text NOT NULL, pack_id text NOT NULL, description text, status_source text, legal_std text NOT NULL, legal_source text NOT NULL, PRIMARY KEY(country,presentation_id,pack_id))`,
+   `ALTER TABLE ${S}.gpack_${b} ADD COLUMN IF NOT EXISTS conditions jsonb`,
    `CREATE OR REPLACE FUNCTION ${S}.norm(t text) RETURNS text LANGUAGE sql IMMUTABLE AS $f$ SELECT trim(regexp_replace(lower(translate(coalesce(t,''),'ÀÁÂÃÄÅàáâãäåÈÉÊËèéêëÌÍÎÏìíîïÒÓÔÕÖòóôõöÙÚÛÜùúûüÇçÑñ','AAAAAAaaaaaaEEEEeeeeIIIIiiiiOOOOOoooooUUUUuuuuCcNn')),'[^a-z0-9]+',' ','g')) $f$`,
    `CREATE OR REPLACE FUNCTION ${S}.unit_kind(u text) RETURNS text LANGUAGE sql IMMUTABLE AS $f$ SELECT CASE WHEN u IS NULL THEN NULL WHEN (CASE lower(trim(u)) ${MASS} END) IS NOT NULL THEN 'mg' WHEN (CASE lower(trim(u)) ${VOL} END) IS NOT NULL THEN 'ml' WHEN lower(trim(u)) IN ('units','unit','iu','ui','u.i.') THEN 'unit' ELSE lower(trim(u)) END $f$`,
    `CREATE OR REPLACE FUNCTION ${S}.unit_factor(u text) RETURNS numeric LANGUAGE sql IMMUTABLE AS $f$ SELECT coalesce((CASE lower(trim(u)) ${MASS} END),(CASE lower(trim(u)) ${VOL} END),1)::numeric $f$`,
@@ -1591,7 +1644,7 @@ function variantSteps(b:string):Record<string,string[]>{
         array_agg(DISTINCT coalesce(vl.std->>'legal','not stated')), string_agg(DISTINCT k.legal_source,' | ')
        FROM ${K} k LEFT JOIN ${VOC} vl ON vl.kind='legal' AND vl.source_system='GB-dmd' AND vl.source_term=k.legal_source GROUP BY 1
       UNION ALL
-      SELECT g.country||':'||g.presentation_id, jsonb_agg(jsonb_build_object('pack_id',g.pack_id,'description',coalesce(g.description,'not stated'),'legal_status',g.legal_std,'legal_status_source',g.legal_source,'pack_status_source',coalesce(g.status_source,'not stated')) ORDER BY g.pack_id),
+      SELECT g.country||':'||g.presentation_id, jsonb_agg(jsonb_build_object('pack_id',g.pack_id,'description',coalesce(g.description,'not stated'),'legal_status',g.legal_std,'legal_status_source',g.legal_source,'pack_status_source',coalesce(g.status_source,'not stated'))||CASE WHEN g.conditions IS NOT NULL THEN jsonb_build_object('conditions',g.conditions) ELSE '{}'::jsonb END ORDER BY g.pack_id),
         array_agg(DISTINCT g.legal_std), string_agg(DISTINCT g.legal_source,' | ')
        FROM ${S}.gpack_${b} g GROUP BY 1)
     SELECT rep.variant_id, rep.country, rep.name AS brand_name, ${S}.norm(rep.name) AS name_norm, coalesce(rep.company,'not stated') AS company, rep.company_role,
