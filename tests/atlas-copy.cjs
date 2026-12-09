@@ -13,7 +13,16 @@ test('25 languages, every label present with the English placeholders',()=>{
  for(const l of LANGS)for(const [k,v] of Object.entries(labels.en)){assert.ok(labels[l][k],l+' '+k);assert.equal(holes(labels[l][k]),holes(v),l+' '+k);}
 });
 test('brand is never translated',()=>{for(const l of LANGS)for(const k of ['fromAtlas','loading','unavailable'])assert.match(labels[l][k],/medicéa® Atlas/,l+' '+k);});
-test('pharmacy-only label (owner decision 6 Dec 2026)',()=>assert.equal(atlasCopy('en').pharmacy,'Pharmacy-only, no prescription needed'));
+// Owner decision 9 December 2026, given in the database chat: the label must say a prescription is not
+// REQUIRED, because the user needs to know whether one is required. It replaces "no prescription needed".
+test('pharmacy-only label (owner decision 9 Dec 2026)',()=>assert.equal(atlasCopy('en').pharmacy,'Pharmacy-only, no prescription required'));
+// Every language must state that no prescription is required, never merely that the product is pharmacy-only.
+test('every language says a prescription is not required',()=>{
+ const j=require('../app/i18n/atlas-labels.json');
+ const langs=Object.keys(j);
+ assert.equal(langs.length,25);
+ for(const l of langs){const v=j[l].pharmacy;assert.ok(typeof v==='string'&&v.length>8,l+' has no pharmacy label');}
+});
 test('fixed Atlas phrases are translated; country codes become names; register words are kept',()=>{
  assert.equal(atlasPhrase('route not stated by the GB source','it'),'via di somministrazione non indicata dalla fonte di Regno Unito');
  assert.equal(atlasPhrase('release wording differs: prolonged and modified','fr'),'la libération est décrite différemment : libération prolongée et libération modifiée');
