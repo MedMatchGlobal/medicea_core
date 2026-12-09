@@ -1086,8 +1086,7 @@ function steps(b:string):Record<string,string[]>{
   // Where several medicines share that name, strength and form (the same medicine from several holders), the packs cannot be told apart:
   // each of those medicines gets one entry per dispensing group with the number of packs, not the packs themselves.
   // The code is kept as given ("Udleveringsgruppe HA"); the legal status is our mapping of it through the vocabulary.
-  // Conditions the rules attach to a code are carried as data (owner, 9 Dec 2026): sale outside pharmacies only to buyers of 15 or over
-  // (HF, HX), 18 or over for HX18, and at most one pack per customer per day outside pharmacies for HX.
+  // Conditions the rules attach to a code are carried as data, not prose (owner, 9 Dec 2026); see the statement that sets them below.
   // Only a mapping set from the regulator's code list (state "reviewed", step code_list_legal_dk of the vocabulary route) is used:
   // a bare code such as "A" is never left to the models' reading.
   dk_packs:[
@@ -1127,10 +1126,15 @@ function steps(b:string):Record<string,string[]>{
            WHERE k.sharing>1 AND m.otc_drugid IS NULL GROUP BY 1,2) x
     LEFT JOIN ${S}.vocabulary v ON v.kind='legal' AND v.source_system='DK-DKMA' AND v.source_term='Udleveringsgruppe '||x.code AND v.state='reviewed'
     ON CONFLICT DO NOTHING`,
+   // Conditions, each read in the full text of the order that sets it (9 Dec 2026), never from a summary:
+   //  - order no. 815 of 24 June 2024 on dispensing rules for over-the-counter medicines, section 2(3), (8) and (9): HA18, HX, HX18;
+   //  - order no. 1274 of 27 November 2017 on sale of over-the-counter medicines outside pharmacies, section 12(1): a dealer outside a
+   //    pharmacy must not sell to children under 15 (HF, HX; for HX18 the higher limit of 18 applies everywhere).
    `UPDATE ${S}.gpack_${b} g SET conditions=c.j FROM (VALUES
-      ('Udleveringsgruppe HF','{"code":"HF","sale_outside_pharmacy":true,"minimum_age_outside_pharmacy":15}'::jsonb),
-      ('Udleveringsgruppe HX','{"code":"HX","sale_outside_pharmacy":true,"minimum_age_outside_pharmacy":15,"maximum_packs_per_purchase_outside_pharmacy":1}'::jsonb),
-      ('Udleveringsgruppe HX18','{"code":"HX18","sale_outside_pharmacy":true,"minimum_age_outside_pharmacy":18}'::jsonb)) c(term,j)
+      ('Udleveringsgruppe HF','{"code":"HF","sale_outside_pharmacy":true,"minimum_age_outside_pharmacy":15,"source":"BEK nr. 1274 af 27/11/2017, § 12, stk. 1"}'::jsonb),
+      ('Udleveringsgruppe HX','{"code":"HX","sale_outside_pharmacy":true,"minimum_age_outside_pharmacy":15,"maximum_packs_per_customer_per_day_outside_pharmacy":1,"outside_pharmacy_limit_counts":"medicines with the same active substance","source":"BEK nr. 815 af 24/06/2024, § 2, stk. 8; BEK nr. 1274 af 27/11/2017, § 12, stk. 1"}'::jsonb),
+      ('Udleveringsgruppe HX18','{"code":"HX18","sale_outside_pharmacy":true,"minimum_age":18,"minimum_age_waived_by_prescription":true,"maximum_packs_per_customer_per_day_outside_pharmacy":1,"outside_pharmacy_limit_counts":"medicines with the same active substance","maximum_packs_per_customer_per_day_in_pharmacy":2,"pharmacy_limit_counts":"the same active substance in the same formulation and strength","pharmacy_limit_waived_by_prescription":true,"source":"BEK nr. 815 af 24/06/2024, § 2, stk. 9"}'::jsonb),
+      ('Udleveringsgruppe HA18','{"code":"HA18","sale_outside_pharmacy":false,"minimum_age":18,"minimum_age_waived_by_prescription":true,"maximum_packs_per_customer_per_day_in_pharmacy":2,"pharmacy_limit_counts":"the same active substance in the same formulation and strength","pharmacy_limit_waived_by_prescription":true,"source":"BEK nr. 815 af 24/06/2024, § 2, stk. 3"}'::jsonb)) c(term,j)
     WHERE g.country='DK' AND g.legal_source=c.term`,
    // every other medicine: nothing is published for it
    `INSERT INTO ${S}.gpack_${b}(country,presentation_id,pack_id,description,status_source,legal_std,legal_source)
