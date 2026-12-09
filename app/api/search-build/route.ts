@@ -1083,6 +1083,11 @@ function steps(b:string):Record<string,string[]>{
     FROM ${C}.pack k JOIN ${P} p ON p.country='DK' AND p.presentation_id=k.product_key
     LEFT JOIN ${S}.vocabulary v ON v.kind='legal' AND v.source_system='DK-DKMA' AND v.source_term='Udleveringsgruppe '||(k.raw_fields->>'Udleveringsgruppe') AND (v.state LIKE 'confirmed%' OR v.state='reviewed')
     WHERE k.snapshot_id=${SND}`,
+   // The over-the-counter list names only the packs that may be sold outside pharmacies. The same medicine can have other packs
+   // (larger ones are often pharmacy-only or on prescription) that no open list gives: one entry says so, with legal status "not stated".
+   `INSERT INTO ${S}.gpack_${b}(country,presentation_id,pack_id,description,status_source,legal_std,legal_source)
+    SELECT DISTINCT 'DK', g.presentation_id, g.presentation_id||'-other', 'other pack sizes of this medicine, if any: not given in the open lists', g.status_source, 'not stated', 'not stated'
+    FROM ${S}.gpack_${b} g WHERE g.country='DK'`,
    `INSERT INTO ${S}.gpack_${b}(country,presentation_id,pack_id,description,status_source,legal_std,legal_source)
     SELECT 'DK', p.presentation_id, p.presentation_id, 'the list gives no pack sizes', p.status->>'marketing_state_raw',
      CASE WHEN jsonb_array_length(p.status->'legal_terms')=1 THEN coalesce(v.std->>'legal','not stated') ELSE 'not stated' END,
