@@ -748,6 +748,8 @@ function steps(b:string):Record<string,string[]>{
   //    another product, or when the strength gives exactly one amount per name. Otherwise the list is left whole and the product is not read.
   //  - An amount is used only when the product's own name states the same figure with the same unit (the unit column has errors: a
   //    3,5 mg product listed with "mEq/ml"). A figure such as "10.000" (ten thousand, or ten) is left unread.
+  //  - Where the strength field is empty and the product has one substance and its name states exactly one amount, that amount is read
+  //    from the name (owner, 9 Dec 2026).
   //  - Where a product has several substances the register does not say which amount belongs to which, so the amounts are kept as a set
   //    and the pairing is "not stated", as for Italy.
   at_ingredients:[
@@ -871,7 +873,14 @@ function steps(b:string):Record<string,string[]>{
      ELSE n := 1; sep := false; END IF;
      IF homeo THEN RETURN jsonb_build_object('r','homeopathic: the register gives no amount','sep',sep); END IF;
      IF np=0 THEN RETURN jsonb_build_object('r','no substance in the register','sep',sep); END IF;
-     IF nstr THEN RETURN jsonb_build_object('r','no strength in the register','sep',sep); END IF;
+     IF nstr THEN
+      -- owner, 9 Dec 2026: one substance and exactly one amount in the product's own name: that amount is the substance's
+      nt := ${S}.at_toks(name);
+      IF sep AND n=1 AND jsonb_array_length(nt)=1 AND (nt->0->>4)::numeric=0 THEN
+       RETURN jsonb_build_object('r','ready','sep',sep,'src','name','a',jsonb_build_array(jsonb_build_object('amount',(nt->0->>0)::numeric,'unit',nt->0->>1,'per_amount',(nt->0->>2)::numeric,'per_unit',nt->0->>3)));
+      END IF;
+      RETURN jsonb_build_object('r','no strength in the register','sep',sep);
+     END IF;
      IF NOT sep THEN RETURN jsonb_build_object('r','substances could not be separated: the register joins them with commas','sep',sep); END IF;
      IF jsonb_array_length(cands)=0 THEN RETURN jsonb_build_object('r','strength not readable','sep',sep); END IF;
      SELECT coalesce(jsonb_agg(e ORDER BY ord),'[]'::jsonb) INTO fit FROM jsonb_array_elements(cands) WITH ORDINALITY t(e,ord) WHERE jsonb_array_length(e)=n;
@@ -901,7 +910,8 @@ function steps(b:string):Record<string,string[]>{
     SELECT 'AT', r.presentation_id, s.ord, s.nm,
      CASE WHEN r.j->>'r'='ready' THEN (r.j->'a'->0->>'amount')::numeric END, CASE WHEN r.j->>'r'='ready' THEN r.j->'a'->0->>'unit' END,
      CASE WHEN r.j->>'r'='ready' THEN (r.j->'a'->0->>'per_amount')::numeric END, CASE WHEN r.j->>'r'='ready' THEN r.j->'a'->0->>'per_unit' END,
-     p.strength_text, 'not stated', NULL, CASE WHEN s.n=1 THEN 'stated' ELSE 'not stated' END
+     coalesce(p.strength_text, CASE WHEN r.j->>'src'='name' THEN 'from the product name: '||p.name END), 'not stated',
+     CASE WHEN r.j->>'src'='name' THEN 'BASG register: the strength field is empty; the amount is the one figure with a unit that the product''s authorised name states' END, CASE WHEN s.n=1 THEN 'stated' ELSE 'not stated' END
     FROM ${S}.at_read_${b} r JOIN ${P} p ON p.country='AT' AND p.presentation_id=r.presentation_id
     CROSS JOIN LATERAL (SELECT t.nm, t.ord, count(*) OVER () AS n FROM unnest(CASE WHEN (r.j->>'sep')::boolean THEN r.pc ELSE ARRAY[p.substance_text] END) WITH ORDINALITY t(nm,ord)) s
     WHERE p.substance_text IS NOT NULL`,
@@ -1228,14 +1238,15 @@ function tests(b:string):string[]{
    `${NOAT} OR NOT EXISTS(SELECT 1 FROM ${P} p WHERE p.country='AT' AND p.substance_text IS NOT NULL
       AND (SELECT string_agg(i.substance_source,', ' ORDER BY i.ordinal) FROM ${I} i WHERE i.country='AT' AND i.presentation_id=p.presentation_id) IS DISTINCT FROM p.substance_text)`,
    `SELECT count(*) FILTER (WHERE n>1)||' products with several substances; '||count(*)||' with ingredient lines' FROM (SELECT presentation_id, count(*) n FROM ${I} WHERE country='AT' GROUP BY 1) t`),
-  row('A3',"Austria: every amount is a figure of the register's strength field, and the product's own name states the same figure with a unit",
+  row('A3',"Austria: every amount is a figure of the register's strength field (or, where that field is empty, the one amount in the name), and the product's own name states the same figure with a unit",
    `${NOAT} OR NOT EXISTS(SELECT 1 FROM ${P} p CROSS JOIN LATERAL (SELECT (i.amount)::numeric AS amount FROM ${I} i WHERE i.country='AT' AND i.presentation_id=p.presentation_id AND i.amount IS NOT NULL
          UNION ALL SELECT (a->>'amount')::numeric FROM jsonb_array_elements(coalesce(p.amount_set,'[]'::jsonb)) a) x
-      WHERE p.country='AT' AND (NOT EXISTS(SELECT 1 FROM regexp_matches(replace(p.status->>'staerke',chr(160),' '),'[0-9]+(?:[. ][0-9]{3})*(?:,[0-9]+)?|[0-9]+[.][0-9]+','g') g WHERE (${S}.at_num(g[1]))[1] IN (x.amount,x.amount/1000,x.amount/1000000))
+      WHERE p.country='AT' AND ((coalesce(trim(p.status->>'staerke'),'') NOT IN ('','-') AND NOT EXISTS(SELECT 1 FROM regexp_matches(replace(p.status->>'staerke',chr(160),' '),'[0-9]+(?:[. ][0-9]{3})*(?:,[0-9]+)?|[0-9]+[.][0-9]+','g') g WHERE (${S}.at_num(g[1]))[1] IN (x.amount,x.amount/1000,x.amount/1000000)))
+        OR (coalesce(trim(p.status->>'staerke'),'') IN ('','-') AND jsonb_array_length(${S}.at_toks(p.name))<>1)
         OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(${S}.at_toks(p.name)) y WHERE (y->>0)::numeric IN (x.amount,x.amount*1000,x.amount/1000))))`,
    `SELECT count(*) FILTER (WHERE amount IS NOT NULL)||' of '||count(*)||' lines have their own amount' FROM ${I} WHERE country='AT'`),
-  row('A4','Austria: no homeopathic product, no product without substance or strength and no product whose substance list could not be separated is marked ready',
-   `${NOAT} OR NOT EXISTS(SELECT 1 FROM ${P} p WHERE p.country='AT' AND p.readiness LIKE 'ready%' AND (p.category='homeopathic' OR p.substance_text IS NULL OR p.strength_text IS NULL
+  row('A4','Austria: no homeopathic product, no product without substance and no product whose substance list could not be separated is marked ready',
+   `${NOAT} OR NOT EXISTS(SELECT 1 FROM ${P} p WHERE p.country='AT' AND p.readiness LIKE 'ready%' AND (p.category='homeopathic' OR p.substance_text IS NULL
       OR (p.readiness='ready' AND EXISTS(SELECT 1 FROM ${I} i WHERE i.country='AT' AND i.presentation_id=p.presentation_id AND (i.amount IS NULL OR i.unit_source IS NULL)))
       OR (p.readiness LIKE 'ready (pairing%' AND jsonb_array_length(coalesce(p.amount_set,'[]'::jsonb))<>(SELECT count(*) FROM ${I} i WHERE i.country='AT' AND i.presentation_id=p.presentation_id))))`,
    `SELECT count(*) FILTER (WHERE readiness='ready')||' ready, '||count(*) FILTER (WHERE readiness LIKE 'ready (pairing%')||' ready with pairing not stated, of '||count(*) FROM ${P} WHERE country='AT'`),
