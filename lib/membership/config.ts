@@ -1,14 +1,35 @@
-export function membershipPageEnabled() {
+// Where the membership system may run, and on which switch.
+//
+// Until 9 December 2026 these two functions tested the name of the environment, so accounts, the
+// search limit, bundles and checkout were structurally impossible in Production: no setting could
+// turn them on. Launching needs them on in Production, so the owner approved replacing that test
+// with a deliberate switch.
+//
+// Production is still OFF unless MEDICEA_MEMBERSHIP_LIVE is exactly 'true'. Nothing about Preview or
+// local development changes. Setting the switch is the owner's act, and it belongs near the end of
+// the launch, after the live billing database, live Stripe prices and the production credentials are
+// in place; see claude/medicea-production-switchover-2026-12-09.md.
+//
+// Live-mode payments are a separate layer and are NOT opened by this switch: the Stripe guards in
+// lib/membership/stripe.ts and lib/membership/confirmations.ts still require livemode === false and
+// will refuse a live charge. That decision has not been taken.
+const LIVE_SWITCH = 'MEDICEA_MEMBERSHIP_LIVE';
+function membershipLiveEnabled() {
+  return process.env.VERCEL_ENV === 'production' && process.env[LIVE_SWITCH] === 'true';
+}
+function membershipTestEnvironment() {
   return process.env.VERCEL_ENV === 'preview' || (
     !process.env.VERCEL_ENV && process.env.NODE_ENV === 'development'
   );
 }
 
+export function membershipPageEnabled() {
+  return membershipTestEnvironment() || membershipLiveEnabled();
+}
+
 export function membershipPreviewEnabled() {
-  return process.env.MEDICEA_MEMBERSHIP_PREVIEW === 'true' && (
-    process.env.VERCEL_ENV === 'preview' ||
-    (!process.env.VERCEL_ENV && process.env.NODE_ENV === 'development')
-  );
+  if (membershipLiveEnabled()) return true;
+  return process.env.MEDICEA_MEMBERSHIP_PREVIEW === 'true' && membershipTestEnvironment();
 }
 // Enable only after the sandbox's tax category, registration and inclusive prices are verified.
 export function stripeTaxPreviewEnabled() {
