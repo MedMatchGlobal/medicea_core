@@ -500,6 +500,23 @@ export async function GET(req:Request){
    const nv=await d.$executeRawUnsafe(`UPDATE ${V} SET std=jsonb_build_object('legal','over-the-counter'), state='reviewed', reviewed_by='owner, 8 Dec 2026', updated_at=now() WHERE kind='legal' AND source_system='CZ-SUKL' AND source_term LIKE 'V: %'`);
    return json({step,rows_updated:[nf,nv]});
   }
+  if(step==='code_list_legal_dk'){
+   // Denmark: a dispensing-group code is a bare letter code ("A", "B", "HA"); two models read "A" and "B" as non-prescription (9 Dec 2026),
+   // so the codes are never left to models. The mapping follows the regulator's own definitions of the groups:
+   //  - A, B, AP4, AP4BG, AP4NB, BEGR, NBS: supplied on prescription (A once per prescription; B repeatedly; AP4 under section 4 of the
+   //    prescription order; BEGR and AP4BG to hospitals only; NBS and AP4NB to hospitals or on the prescription of named specialists)
+   //    (Danish Medicines Agency glossary of dispensing groups; the order on prescriptions) -> prescription-only;
+   //  - HA, HA18: "Håndkøb. Apoteksforbeholdt lægemiddel" (order on dispensing rules for over-the-counter medicines, section 1) -> pharmacy-only;
+   //  - HF, HX, HX18: "Håndkøb. Ikke apoteksforbeholdt lægemiddel til mennesker"; GH: "Håndkøb. Ikke apoteksforbeholdt gas til medicinsk brug"
+   //    (same order) -> over-the-counter.
+   // Owner's rule of 9 Dec 2026: HA is pharmacy-only; HF, HX, HX18 are over-the-counter; the prescription groups are prescription-only.
+   const set=async(legal:string,codes:string[])=>d.$executeRawUnsafe(`UPDATE ${V} SET std=jsonb_build_object('legal','${legal}'), state='reviewed', reviewed_by='regulator''s code list and owner''s rule, 9 Dec 2026', updated_at=now() WHERE kind='legal' AND source_system='DK-DKMA' AND source_term IN (${codes.map(c=>`'Udleveringsgruppe ${c}'`).join(',')})`);
+   const np=await set('prescription-only',['A','B','AP4','AP4BG','AP4NB','BEGR','NBS']);
+   const nh=await set('pharmacy-only',['HA','HA18']);
+   const no=await set('over-the-counter',['HF','HX','HX18','GH']);
+   const left=await d.$queryRawUnsafe(`SELECT source_term, state FROM ${V} WHERE kind='legal' AND source_system='DK-DKMA' AND state<>'reviewed'`);
+   return json({step,rows_updated:[np,nh,no],not_covered:left});
+  }
   if(step==='fix_legal'){
    // Two French administration conditions were mapped as prescription conditions while their near-identical siblings were not; set by review (6 Dec 2026).
    const nrows=await d.$executeRawUnsafe(`UPDATE ${V} SET std=jsonb_build_object('legal','not stated'), state='reviewed', updated_at=now() WHERE kind='legal' AND source_system='FR-BDPM' AND source_term IN ('L''administration doit être effectuée dans un établissement de santé','deux premières administrations en milieu hospitalier')`);
