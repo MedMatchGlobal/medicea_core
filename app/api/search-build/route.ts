@@ -1176,7 +1176,7 @@ function steps(b:string):Record<string,string[]>{
   // taken once, in the order listed) and no amount at all. Rule (owner, 9 Dec 2026, the Austrian rule): where a medicine has one active
   // substance and its authorised name states exactly one amount with a unit, that amount is the substance's. The basis (salt or base) is
   // "not stated". Left unread: several substances; no amount or more than one in the name; a figure such as "8.000" (eight thousand, or
-  // eight); an amount that refers to something not understood ("350 mg I/ml", "50 mg/flacon", "5 mg=0,133 ml"); a bare volume.
+  // eight; the same amount stated twice counts as one, owner 9 Dec 2026); an amount that refers to something not understood ("350 mg I/ml", "50 mg/flacon", "5 mg=0,133 ml"); a bare volume.
   nl_ingredients:[
    `DELETE FROM ${I} WHERE country='NL'`,
    `CREATE OR REPLACE FUNCTION ${S}.nl_unit(u_in text) RETURNS text[] LANGUAGE sql IMMUTABLE AS $f$
@@ -1222,6 +1222,7 @@ function steps(b:string):Record<string,string[]>{
       IF np=0 THEN RETURN jsonb_build_object('r','no substance in the data file'); END IF;
       IF np>1 THEN RETURN jsonb_build_object('r','several substances: the data file gives no amount per substance'); END IF;
       nt := ${S}.nl_toks(name);
+      SELECT coalesce(jsonb_agg(e ORDER BY o),'[]'::jsonb) INTO nt FROM (SELECT e, min(ord) AS o FROM jsonb_array_elements(nt) WITH ORDINALITY t(e,ord) GROUP BY e) d;
       IF jsonb_array_length(nt)=0 THEN RETURN jsonb_build_object('r','no strength in the data file, and the product name states no amount'); END IF;
       IF jsonb_array_length(nt)>1 THEN RETURN jsonb_build_object('r','no strength in the data file, and the product name states more than one amount'); END IF;
       IF (nt->0->>4)::numeric<>0 THEN RETURN jsonb_build_object('r','a figure in the product name can be read two ways (thousands or decimal)'); END IF;
