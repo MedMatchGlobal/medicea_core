@@ -44,6 +44,7 @@ function steps(b:string):Record<string,string[]>{
  const SNA=`(SELECT sources->'at'->>'snapshot_id' FROM ${S}.build_log WHERE build_id='${b}')`;
  const SND=`(SELECT sources->'dk'->>'snapshot_id' FROM ${S}.build_log WHERE build_id='${b}')`;
  const SNDM=`(SELECT sources->'dkmp'->>'snapshot_id' FROM ${S}.build_log WHERE build_id='${b}')`;
+ const SNN=`(SELECT sources->'nl'->>'snapshot_id' FROM ${S}.build_log WHERE build_id='${b}')`;
  const UW=(x:string)=>`(CASE ${x} WHEN 'ug' THEN 'mcg' WHEN '[iU]' THEN 'IU' WHEN 'mL' THEN 'ml' WHEN 'L' THEN 'l' WHEN 'uL' THEN 'microlitre' ELSE ${x} END)`;
  return {
   // France 1. Pin the newest verified pair of French snapshots (the public medicines database and the regulator's wider register).
@@ -1145,6 +1146,143 @@ function steps(b:string):Record<string,string[]>{
    `DROP TABLE ${S}.dk_mp_${b}`,
    `DROP TABLE ${S}.dk_pk_${b}`,
   ],
+  // The Netherlands 1. Pin the newest verified copy of the CBG data file (Geneesmiddeleninformatiebank).
+  nl_pin:[
+   `UPDATE ${S}.build_log SET sources=sources||jsonb_build_object('nl',(SELECT to_jsonb(x) FROM (SELECT snapshot_id,dataset,retrieved_at,import_verified FROM ${C}.source_snapshot WHERE market_code='NL' AND snapshot_id LIKE 'nl-cbg-%' AND import_verified ORDER BY retrieved_at DESC LIMIT 1) x))
+    WHERE build_id='${b}' AND sources->'nl' IS NULL AND EXISTS(SELECT 1 FROM ${C}.source_snapshot WHERE market_code='NL' AND snapshot_id LIKE 'nl-cbg-%' AND import_verified)`,
+  ],
+  // The Netherlands 2. One presentation per line of the data file (its own page address is the key). The file gives the form, the route,
+  // the supply status and the addresses of the leaflet and the product summary; it gives no strength, no packs and no marketing status.
+  // In the supply status the file writes "$SEMICOLON$" where the database shows ";": that is put back, nothing else is changed.
+  nl_presentations:[
+   `DELETE FROM ${P} WHERE country='NL'`,
+   `INSERT INTO ${P}(country,presentation_id,group_id,name,company,company_role,forms,routes,category,status,documents,substance_text,strength_text,source_snapshot,source_date,source_retrieved,source_hash,catalogue_ref)
+    SELECT 'NL', p.product_key, NULL, coalesce(nullif(trim(p.raw_fields->>'PRODUCTNAAM'),''),nullif(trim(p.name),''),'not stated'), nullif(trim(p.raw_fields->>'HANDELSVERGUNNINGHOUDER'),''), 'authorisation holder',
+     CASE WHEN coalesce(trim(p.raw_fields->>'FARMACEUTISCHEVORM'),'')<>'' THEN jsonb_build_array(jsonb_build_object('code',trim(p.raw_fields->>'FARMACEUTISCHEVORM'),'text',trim(p.raw_fields->>'FARMACEUTISCHEVORM'))) ELSE '[]'::jsonb END,
+     coalesce((SELECT jsonb_agg(jsonb_build_object('code',trim(r),'text',trim(r)) ORDER BY ord) FROM unnest(string_to_array(p.raw_fields->>'TOEDIENINGSWEG','#')) WITH ORDINALITY t(r,ord) WHERE trim(r)<>''),'[]'::jsonb),
+     CASE WHEN trim(p.raw_fields->>'SOORT')='RVH' THEN 'homeopathic' ELSE 'medicine' END,
+     jsonb_build_object('status_raw','listed in the data file','marketing_state_raw','not stated','kind_raw',nullif(trim(p.raw_fields->>'SOORT'),''),
+       'legal',nullif(replace(trim(p.raw_fields->>'AFLEVERSTATUS'),'$SEMICOLON$',';'),''),
+       'atc',p.raw_fields->>'ATC','registration_number',p.raw_fields->>'REGISTRATIENUMMER','procedure',nullif(p.raw_fields->>'PROCEDURENUMMER',''),'registered',p.raw_fields->>'INSCHRIJVINGSDATUM',
+       'additional_monitoring',p.raw_fields->>'AANVULLENDEMONITORING','page',p.raw_fields->>'PRODUCTDETAIL_LINK'),
+     coalesce((SELECT jsonb_agg(jsonb_build_object('type',d.t,'url',d.u,'language','nl','state','unverified pointer') ORDER BY d.n)
+        FROM (VALUES (1,'leaflet',trim(p.raw_fields->>'BIJSLUITER_FILENAAM')),(2,'SmPC',trim(p.raw_fields->>'SMPC_FILENAAM'))) d(n,t,u) WHERE d.u ~ '^https://(www[.]geneesmiddeleninformatiebank[.]nl|www[.]ema[.]europa[.]eu)/[^ ]+$'),'[]'::jsonb),
+     nullif(trim(p.raw_fields->>'WERKZAMESTOFFEN'),''), NULL,
+     p.snapshot_id, s.source_effective_date, s.retrieved_at::date, coalesce(p.provenance->>'source_file_sha256','missing'),
+     jsonb_build_object('table','${C}.product','snapshot_id',p.snapshot_id,'product_key',p.product_key,'source_line',p.provenance->'source_line')
+    FROM ${C}.product p JOIN ${C}.source_snapshot s USING(snapshot_id) WHERE p.snapshot_id=${SNN}`,
+  ],
+  // The Netherlands 3. Ingredient lines. The file gives the active substances as names joined by "#" (a name can be repeated; each name is
+  // taken once, in the order listed) and no amount at all. Rule (owner, 9 Dec 2026, the Austrian rule): where a medicine has one active
+  // substance and its authorised name states exactly one amount with a unit, that amount is the substance's. The basis (salt or base) is
+  // "not stated". Left unread: several substances; no amount or more than one in the name; a figure such as "8.000" (eight thousand, or
+  // eight); an amount that refers to something not understood ("350 mg I/ml", "50 mg/flacon", "5 mg=0,133 ml"); a bare volume.
+  nl_ingredients:[
+   `DELETE FROM ${I} WHERE country='NL'`,
+   `CREATE OR REPLACE FUNCTION ${S}.nl_unit(u_in text) RETURNS text[] LANGUAGE sql IMMUTABLE AS $f$
+     SELECT CASE regexp_replace(lower(trim(u_in)),'\\s+',' ','g')
+      WHEN 'mg' THEN ARRAY['mg','1'] WHEN 'milligram' THEN ARRAY['mg','1'] WHEN 'g' THEN ARRAY['g','1'] WHEN 'gram' THEN ARRAY['g','1']
+      WHEN 'µg' THEN ARRAY['mcg','1'] WHEN 'mcg' THEN ARRAY['mcg','1'] WHEN 'microgram' THEN ARRAY['mcg','1'] WHEN 'ng' THEN ARRAY['ng','1'] WHEN 'nanogram' THEN ARRAY['ng','1']
+      WHEN 'ie' THEN ARRAY['IU','1'] WHEN 'i.e.' THEN ARRAY['IU','1'] WHEN 'iu' THEN ARRAY['IU','1'] WHEN 'i.u.' THEN ARRAY['IU','1']
+      WHEN 'e' THEN ARRAY['unit','1'] WHEN 'e.' THEN ARRAY['unit','1'] WHEN 'eenheden' THEN ARRAY['unit','1']
+      WHEN 'miljoen ie' THEN ARRAY['IU','1000000'] WHEN 'mie' THEN ARRAY['IU','1000000']
+      WHEN '%' THEN ARRAY['%','1'] WHEN 'mmol' THEN ARRAY['mmol','1'] WHEN 'ml' THEN ARRAY['ml','1'] WHEN 'mbq' THEN ARRAY['MBq','1'] WHEN 'gbq' THEN ARRAY['GBq','1'] END $f$`,
+   `CREATE OR REPLACE FUNCTION ${S}.nl_den(u_in text) RETURNS text LANGUAGE sql IMMUTABLE AS $f$
+     SELECT CASE lower(trim(u_in)) WHEN 'ml' THEN 'ml' WHEN 'l' THEN 'l' WHEN 'g' THEN 'g' WHEN 'kg' THEN 'kg' WHEN 'uur' THEN 'h' WHEN 'u' THEN 'h'
+      WHEN 'dosis' THEN 'dose' WHEN 'dose' THEN 'dose' WHEN 'verstuiving' THEN 'dose' WHEN 'inhalatie' THEN 'dose' WHEN 'actuatie' THEN 'dose' WHEN 'spray' THEN 'dose' END $f$;`,
+   `CREATE OR REPLACE FUNCTION ${S}.nl_toks(t_in text) RETURNS jsonb LANGUAGE plpgsql IMMUTABLE AS $f$
+     DECLARE t text := replace(coalesce(t_in,''),chr(160),' '); m text[]; u text[]; pa numeric; pu text; part text; v numeric[]; out jsonb := '[]'::jsonb;
+      nr constant text := '(?:[0-9]{1,3}(?:[. ][0-9]{3})+(?:,[0-9]+)?|[0-9]+(?:[.,][0-9]+)?)';
+      uw constant text := '(?:miljoen IE|MIE|I[.]E[.]|I[.]U[.]|IE|IU|microgram|milligram|nanogram|gram|µg|mcg|mg|ng|g|ml|mmol|MBq|GBq|eenheden|E[.]|E|%)';
+      dw constant text := '(?:ml|l|g|kg|uur|u|dosis|dose|verstuiving|inhalatie|actuatie|spray)';
+      wc constant text := '[0-9A-Za-zÀ-ÿµ]';
+     BEGIN
+      FOR m IN SELECT regexp_matches(t, '(?<![0-9A-Za-zÀ-ÿµ,./+-])('||nr||'(?:\\s*[/+]\\s*'||nr||')*)\\s*('||uw||')(?!'||wc||'|-)(?:\\s*(?:/|per)\\s*('||nr||')?\\s*('||dw||')(?!'||wc||'))?', 'gi') LOOP
+       u := ${S}.nl_unit(m[2]);
+       IF u IS NULL THEN CONTINUE; END IF;
+       pa := NULL; pu := NULL;
+       IF m[4] IS NOT NULL THEN
+        pu := ${S}.nl_den(m[4]);
+        IF m[3] IS NOT NULL THEN v := ${S}.at_num(m[3]); IF v IS NULL THEN CONTINUE; END IF; pa := v[1]; ELSE pa := 1; END IF;
+       END IF;
+       FOREACH part IN ARRAY regexp_split_to_array(m[1],'\\s*[/+]\\s*') LOOP
+        v := ${S}.at_num(part);
+        IF v IS NULL THEN out := out || jsonb_build_array(jsonb_build_array(NULL, u[1], pa, pu, 1)); CONTINUE; END IF;
+        out := out || jsonb_build_array(jsonb_build_array(v[1]*u[2]::numeric, u[1], pa, pu, v[2]));
+       END LOOP;
+      END LOOP;
+      RETURN out;
+     END $f$;`,
+   `CREATE OR REPLACE FUNCTION ${S}.nl_other(t_in text) RETURNS boolean LANGUAGE sql IMMUTABLE AS $f$
+     SELECT replace(coalesce(t_in,''),chr(160),' ') ~* '[0-9]\\s*(?:mg|g|microgram|mcg|µg|ie|i[.]e[.]|e|eenheden|mmol|%)\\s*(?:(?:/|per(?![a-zà-ÿ]))\\s*(?![0-9.,]*\\s*(?:ml|l|g|kg|uur|u|dosis|dose|verstuiving|inhalatie|actuatie|spray)(?![a-zà-ÿ]))[a-zà-ÿ0-9]|\\s+[a-zà-ÿ]{1,3}\\s*/|\\s*[=(])' $f$`,
+   `CREATE OR REPLACE FUNCTION ${S}.nl_read(name text, np int, homeo boolean) RETURNS jsonb LANGUAGE plpgsql IMMUTABLE AS $f$
+     DECLARE nt jsonb;
+     BEGIN
+      IF homeo THEN RETURN jsonb_build_object('r','homeopathic: the data file gives no amount'); END IF;
+      IF np=0 THEN RETURN jsonb_build_object('r','no substance in the data file'); END IF;
+      IF np>1 THEN RETURN jsonb_build_object('r','several substances: the data file gives no amount per substance'); END IF;
+      nt := ${S}.nl_toks(name);
+      IF jsonb_array_length(nt)=0 THEN RETURN jsonb_build_object('r','no strength in the data file, and the product name states no amount'); END IF;
+      IF jsonb_array_length(nt)>1 THEN RETURN jsonb_build_object('r','no strength in the data file, and the product name states more than one amount'); END IF;
+      IF (nt->0->>4)::numeric<>0 THEN RETURN jsonb_build_object('r','a figure in the product name can be read two ways (thousands or decimal)'); END IF;
+      IF nt->0->>1='ml' THEN RETURN jsonb_build_object('r','no strength in the data file, and the product name states a volume, not an amount of the substance'); END IF;
+      IF ${S}.nl_other(name) THEN RETURN jsonb_build_object('r','no strength in the data file, and the amount in the product name refers to a quantity that is not understood'); END IF;
+      RETURN jsonb_build_object('r','ready','src','name','a',jsonb_build_array(jsonb_build_object('amount',(nt->0->>0)::numeric,'unit',nt->0->>1,'per_amount',(nt->0->>2)::numeric,'per_unit',nt->0->>3)));
+     END $f$`,
+   `DROP TABLE IF EXISTS ${S}.nl_read_${b}`,
+   `CREATE TABLE ${S}.nl_read_${b} AS
+    SELECT p.presentation_id, x.pc, ${S}.nl_read(p.name, coalesce(cardinality(x.pc),0), p.category='homeopathic') AS j
+    FROM ${P} p CROSS JOIN LATERAL (SELECT array_agg(nm ORDER BY ord) AS pc FROM (SELECT trim(t.nm) AS nm, min(t.ord) AS ord FROM unnest(string_to_array(coalesce(p.substance_text,''),'#')) WITH ORDINALITY t(nm,ord) WHERE trim(t.nm)<>'' GROUP BY 1) d) x
+    WHERE p.country='NL'`,
+   `CREATE UNIQUE INDEX ON ${S}.nl_read_${b}(presentation_id)`,
+   `INSERT INTO ${I}(country,presentation_id,ordinal,substance_source,amount,unit_source,per_amount,per_unit_source,amount_text,basis,basis_source,pairing)
+    SELECT 'NL', r.presentation_id, s.ord, s.nm,
+     CASE WHEN r.j->>'r'='ready' THEN (r.j->'a'->0->>'amount')::numeric END, CASE WHEN r.j->>'r'='ready' THEN r.j->'a'->0->>'unit' END,
+     CASE WHEN r.j->>'r'='ready' THEN (r.j->'a'->0->>'per_amount')::numeric END, CASE WHEN r.j->>'r'='ready' THEN r.j->'a'->0->>'per_unit' END,
+     CASE WHEN r.j->>'r'='ready' THEN 'from the product name: '||p.name END, 'not stated',
+     CASE WHEN r.j->>'r'='ready' THEN 'CBG data file: it has no strength field; the amount is the one figure with a unit that the medicine''s authorised name states' END,
+     CASE WHEN cardinality(r.pc)=1 THEN 'stated' ELSE 'not stated' END
+    FROM ${S}.nl_read_${b} r JOIN ${P} p ON p.country='NL' AND p.presentation_id=r.presentation_id
+    CROSS JOIN LATERAL unnest(r.pc) WITH ORDINALITY s(nm,ord)
+    WHERE r.pc IS NOT NULL`,
+   `UPDATE ${P} p SET readiness=r.j->>'r' FROM ${S}.nl_read_${b} r WHERE p.country='NL' AND p.presentation_id=r.presentation_id`,
+   `DROP TABLE ${S}.nl_read_${b}`,
+  ],
+  // The Netherlands 4. The file has no packs. The supply status is the regulator's own text. Most medicines have one category; some have
+  // several, with the pack sizes each applies to ("Uitsluitend apotheek; Uitsluitend apotheek of drogist - UA meer dan 24 eenheden - UAD
+  // maximaal 24 eenheden"). One entry per category: the category as listed is the term that is mapped; what follows it in the text
+  // (the list it was set under, or the pack-size condition) is kept as listed and, where it is a pack-size limit, also as data.
+  // Only a mapping set from the regulator's four categories (state "reviewed", step code_list_legal_nl of the vocabulary route) is used.
+  nl_packs:[
+   `CREATE TABLE IF NOT EXISTS ${S}.gpack_${b}(country text NOT NULL, presentation_id text NOT NULL, pack_id text NOT NULL, description text, status_source text, legal_std text NOT NULL, legal_source text NOT NULL, PRIMARY KEY(country,presentation_id,pack_id))`,
+   `ALTER TABLE ${S}.gpack_${b} ADD COLUMN IF NOT EXISTS conditions jsonb`,
+   `DELETE FROM ${S}.gpack_${b} WHERE country='NL'`,
+   `INSERT INTO ${S}.gpack_${b}(country,presentation_id,pack_id,description,status_source,legal_std,legal_source,conditions)
+    SELECT 'NL', p.presentation_id, CASE WHEN c.n=1 THEN p.presentation_id ELSE p.presentation_id||'#'||c.ord END,
+     'the data file lists no pack sizes'||CASE WHEN c.cond IS NOT NULL THEN '; this category applies to: '||c.cond WHEN c.rest<>'' THEN '; as listed: '||c.cat||' '||c.rest ELSE '' END,
+     'not stated', coalesce(v.std->>'legal','not stated'), c.cat,
+     CASE WHEN c.cond IS NOT NULL THEN jsonb_strip_nulls(jsonb_build_object('code',c.code,'condition_as_listed',c.cond,
+        'pack_size_more_than',CASE WHEN c.m[1]='meer dan' THEN c.m[2]::numeric END,'pack_size_at_most',CASE WHEN c.m[1]='maximaal' THEN c.m[2]::numeric END,'pack_size_unit_as_listed',c.m[3],
+        'source','CBG data file, supply status as listed: '||(p.status->>'legal'))) END
+    FROM ${P} p
+    CROSS JOIN LATERAL (
+      SELECT q.cat, q.ord, q.n, q.rest, q.code, k.cond, regexp_match(k.cond,'^(meer dan|maximaal) ([0-9]+) (eenheden|ml)$') AS m
+      FROM (SELECT t.ord, count(*) OVER () AS n,
+              (regexp_match(trim(t.seg),'^(Uitsluitend recept|Uitsluitend apotheek of drogist|Uitsluitend apotheek|Algemene verkoop)'))[1] AS cat,
+              trim(regexp_replace(trim(t.seg),'^(Uitsluitend recept|Uitsluitend apotheek of drogist|Uitsluitend apotheek|Algemene verkoop)','')) AS rest,
+              CASE (regexp_match(trim(t.seg),'^(Uitsluitend recept|Uitsluitend apotheek of drogist|Uitsluitend apotheek|Algemene verkoop)'))[1]
+                WHEN 'Uitsluitend recept' THEN 'UR' WHEN 'Uitsluitend apotheek of drogist' THEN 'UAD' WHEN 'Uitsluitend apotheek' THEN 'UA' WHEN 'Algemene verkoop' THEN 'AV' END AS code
+            FROM unnest(string_to_array(p.status->>'legal',';')) WITH ORDINALITY t(seg,ord)) q
+      LEFT JOIN LATERAL (SELECT trim(substr(trim(x.c), length(q.code)+1)) AS cond FROM unnest(regexp_split_to_array(p.status->>'legal',' - ')) WITH ORDINALITY x(c,i)
+                         WHERE x.i>1 AND trim(x.c) ~ ('^'||q.code||' ') LIMIT 1) k ON true
+      WHERE q.cat IS NOT NULL) c
+    LEFT JOIN ${S}.vocabulary v ON v.kind='legal' AND v.source_system='NL-CBG' AND v.source_term=c.cat AND v.state='reviewed'
+    WHERE p.country='NL' AND p.status->>'legal' IS NOT NULL`,
+   // a medicine whose supply status is empty or is not one of the four categories: shown as listed, never guessed
+   `INSERT INTO ${S}.gpack_${b}(country,presentation_id,pack_id,description,status_source,legal_std,legal_source)
+    SELECT 'NL', p.presentation_id, p.presentation_id, 'the data file lists no pack sizes', 'not stated', 'not stated', coalesce(p.status->>'legal','not stated')
+    FROM ${P} p WHERE p.country='NL' AND NOT EXISTS(SELECT 1 FROM ${S}.gpack_${b} g WHERE g.country='NL' AND g.presentation_id=p.presentation_id)`,
+  ],
   // 1. Tables, and the sources this build is pinned to (the active NHS release and the newest verified Italian snapshot).
   init:[
    `CREATE TABLE IF NOT EXISTS ${S}.build_log(build_id text PRIMARY KEY, started_at timestamptz NOT NULL DEFAULT now(), finished_at timestamptz, status text NOT NULL DEFAULT 'building', sources jsonb NOT NULL, counts jsonb NOT NULL DEFAULT '{}', tests jsonb NOT NULL DEFAULT '[]')`,
@@ -1303,6 +1441,7 @@ function tests(b:string):string[]{
  const SNA=`(SELECT sources->'at'->>'snapshot_id' FROM ${S}.build_log WHERE build_id='${b}')`,NOAT=`(${SNA} IS NULL)`;
  const SND=`(SELECT sources->'dk'->>'snapshot_id' FROM ${S}.build_log WHERE build_id='${b}')`,NODK=`(${SND} IS NULL)`;
  const SNDM=`(SELECT sources->'dkmp'->>'snapshot_id' FROM ${S}.build_log WHERE build_id='${b}')`;
+ const SNN=`(SELECT sources->'nl'->>'snapshot_id' FROM ${S}.build_log WHERE build_id='${b}')`,NONL=`(${SNN} IS NULL)`;
  const REL=`(SELECT sources->'gb'->>'release_sha256' FROM ${S}.build_log WHERE build_id='${b}')`;
  const SNAP=`(SELECT sources->'it'->>'snapshot_id' FROM ${S}.build_log WHERE build_id='${b}')`;
  const SNF=`(SELECT jsonb_array_elements_text(sources->'fr'->'snapshot_ids') FROM ${S}.build_log WHERE build_id='${b}')`,FL=`${S}.fr_line_${b}`;
@@ -1494,6 +1633,27 @@ function tests(b:string):string[]{
         AND NOT EXISTS(SELECT 1 FROM ${C}.product m WHERE m.snapshot_id=${SNDM} AND m.product_key=g.pack_id AND 'Udleveringsgruppe '||(m.raw_fields->>'Udleveringsgruppe')=g.legal_source))
       AND NOT EXISTS(SELECT 1 FROM ${P} p WHERE p.country='DK' AND NOT EXISTS(SELECT 1 FROM ${S}.gpack_${b} g WHERE g.country='DK' AND g.presentation_id=p.presentation_id)))`,
    `SELECT count(DISTINCT presentation_id) FILTER (WHERE legal_source<>'not stated')||' medicines with a dispensing group, '||count(*) FILTER (WHERE pack_id ~ '^[0-9]{6}$')||' packs listed' FROM ${S}.gpack_${b} WHERE country='DK'`),
+  // Dutch tests apply only to a build that is pinned to a Dutch copy.
+  row('N1','Netherlands: one presentation per line of the pinned copy, and every medicine with a substance text has at least one ingredient line',
+   `${NONL} OR ((SELECT count(*) FROM ${P} WHERE country='NL')=(SELECT count(*) FROM ${C}.product WHERE snapshot_id=${SNN})
+      AND NOT EXISTS(SELECT 1 FROM ${P} p WHERE p.country='NL' AND p.substance_text IS NOT NULL AND NOT EXISTS(SELECT 1 FROM ${I} i WHERE i.country='NL' AND i.presentation_id=p.presentation_id)))`,
+   `SELECT (SELECT count(*) FROM ${P} WHERE country='NL')||' presentations, '||(SELECT count(*) FROM ${I} WHERE country='NL')||' ingredient lines'`),
+  row('N2','Netherlands: every ingredient name is one of the names the file lists for that medicine, and no name is missing',
+   `${NONL} OR NOT EXISTS(SELECT 1 FROM ${P} p WHERE p.country='NL' AND p.substance_text IS NOT NULL
+      AND (SELECT array_agg(DISTINCT i.substance_source ORDER BY i.substance_source) FROM ${I} i WHERE i.country='NL' AND i.presentation_id=p.presentation_id)
+          IS DISTINCT FROM (SELECT array_agg(DISTINCT trim(x) ORDER BY trim(x)) FROM unnest(string_to_array(p.substance_text,'#')) x WHERE trim(x)<>''))`,
+   `SELECT count(*) FILTER (WHERE n>1)||' medicines with several substances; '||count(*)||' with ingredient lines' FROM (SELECT presentation_id, count(*) n FROM ${I} WHERE country='NL' GROUP BY 1) t`),
+  row('N3','Netherlands: an amount is shown only for a medicine with one substance, and its figure stands in the name of the medicine',
+   `${NONL} OR NOT EXISTS(SELECT 1 FROM ${I} i JOIN ${P} p ON p.country='NL' AND p.presentation_id=i.presentation_id WHERE i.country='NL' AND i.amount IS NOT NULL
+      AND ((SELECT count(*) FROM ${I} j WHERE j.country='NL' AND j.presentation_id=i.presentation_id)<>1 OR p.readiness<>'ready' OR i.basis<>'not stated'
+        OR NOT EXISTS(SELECT 1 FROM regexp_matches(replace(p.name,chr(160),' '),'[0-9]+(?:[. ][0-9]{3})*(?:,[0-9]+)?|[0-9]+[.][0-9]+','g') g WHERE (${S}.at_num(g[1]))[1] IN (i.amount,i.amount/1000000))))`,
+   `SELECT count(*) FILTER (WHERE readiness='ready')||' ready of '||count(*) FROM ${P} WHERE country='NL'`),
+  row('N4','Netherlands: every medicine has its supply status as the file lists it, and a category is mapped only from the four categories of the regulator',
+   `${NONL} OR to_regclass('${S}.gpack_${b}') IS NULL OR (NOT EXISTS(SELECT 1 FROM ${P} p WHERE p.country='NL' AND NOT EXISTS(SELECT 1 FROM ${S}.gpack_${b} g WHERE g.country='NL' AND g.presentation_id=p.presentation_id))
+      AND NOT EXISTS(SELECT 1 FROM ${S}.gpack_${b} g JOIN ${P} p ON p.country='NL' AND p.presentation_id=g.presentation_id WHERE g.country='NL'
+          AND ((g.legal_std<>'not stated' AND g.legal_source NOT IN ('Uitsluitend recept','Uitsluitend apotheek of drogist','Uitsluitend apotheek','Algemene verkoop'))
+            OR (g.legal_source<>'not stated' AND position(g.legal_source IN coalesce(p.status->>'legal',''))=0))))`,
+   `SELECT string_agg(legal_std||' '||n, '; ' ORDER BY n DESC) FROM (SELECT legal_std, count(*) n FROM ${S}.gpack_${b} WHERE country='NL' GROUP BY 1) t`),
   row('9','No native identifier appears twice in a country',
    `(SELECT count(*) FROM ${P})=(SELECT count(DISTINCT (country,presentation_id)) FROM ${P})`,
    `SELECT count(*)||' rows' FROM ${P}`),
@@ -1563,7 +1723,8 @@ function variantSteps(b:string):Record<string,string[]>{
      ('BE','BE-SAM','SAM (Source Authentique des Médicaments / Authentieke Bron Geneesmiddelen), eHealth platform, with data of the FAMHP, the NIHDI and the BCFI','SAM is made available as open data through the eHealth platform (statement of the FAMHP on its page "Authentic Source of Medicines (SAM)"); the export is public, without access control; no further written terms of reuse were found on the FAMHP page or the SAM portal (seen by the owner, 8 Dec 2026)','Source: SAM, the authentic source of medicines in Belgium (FAMHP, NIHDI, BCFI; eHealth platform).','human medicine',true,true,ARRAY['nl','fr','de'],'general reference (official languages of the country); not taken from the medicines source','in preparation'),
      ('CZ','CZ-SUKL','Databáze léčivých přípravků (DLP), Státní ústav pro kontrolu léčiv (SÚKL), open data','SÚKL open-data terms of use: sharing and use allowed, commercial use included; SÚKL must be named as the source without suggesting its support; the data may only be used in a way that does not change its meaning','Zdroj dat: SÚKL (Státní ústav pro kontrolu léčiv), otevřená data.','human medicine',true,true,ARRAY['cs'],'general reference (official language of the country); not taken from the medicines source','in preparation'),
      ('AT','AT-BASG','Medikamente Info Austria (Arzneispezialitätenregister), Bundesamt für Sicherheit im Gesundheitswesen (BASG) / AGES Medizinmarktaufsicht','BASG / AGES terms of use (Nutzungshinweise, last changed 14 Sep 2026): data that is downloaded and reused must not be changed in its content, and reuse is at the user''s own risk; parts of the data come from catalogues of the Apothekerverlag, the EMA (SPOR) and the EDQM, whose own terms apply; written confirmation for display on a public website is to be requested from BASG','Quelle: Medikamente Info Austria, Bundesamt für Sicherheit im Gesundheitswesen (BASG) / AGES Medizinmarktaufsicht.','human medicine',true,true,ARRAY['de'],'general reference (official language of the country); not taken from the medicines source','in preparation'),
-     ('DK','DK-DKMA','Godkendte lægemidler (list of authorised medicines) and the list of over-the-counter medicines sold outside pharmacies, Lægemiddelstyrelsen (Danish Medicines Agency)','Danish Medicines Agency copyright notice (dated 12 February 2016): the contents of the website and the Agency''s publications may be used and quoted when the Danish Medicines Agency is expressly acknowledged as the source; the Agency''s logo may not be used; the notice does not speak about data files specifically','Kilde: Lægemiddelstyrelsen (Danish Medicines Agency), laegemiddelstyrelsen.dk.','human medicine',false,true,ARRAY['da'],'general reference (official language of the country); not taken from the medicines source','in preparation')
+     ('DK','DK-DKMA','Godkendte lægemidler (list of authorised medicines) and the list of over-the-counter medicines sold outside pharmacies, Lægemiddelstyrelsen (Danish Medicines Agency)','Danish Medicines Agency copyright notice (dated 12 February 2016): the contents of the website and the Agency''s publications may be used and quoted when the Danish Medicines Agency is expressly acknowledged as the source; the Agency''s logo may not be used; the notice does not speak about data files specifically','Kilde: Lægemiddelstyrelsen (Danish Medicines Agency), laegemiddelstyrelsen.dk.','human medicine',false,true,ARRAY['da'],'general reference (official language of the country); not taken from the medicines source','in preparation'),
+     ('NL','NL-CBG','Geneesmiddeleninformatiebank, data file (metadata.csv), College ter Beoordeling van Geneesmiddelen (CBG, Medicines Evaluation Board)','CBG copyright page (https://www.cbg-meb.nl/service/copyright, seen 9 Dec 2026): the website is under the Creative Commons zero declaration (CC0 1.0), except where a text states that copyright applies; the medicines database has its own address and offers the data file on its front page without a separate licence statement','Bron: College ter Beoordeling van Geneesmiddelen (CBG), Geneesmiddeleninformatiebank.','human medicine',true,true,ARRAY['nl'],'general reference (official language of the country); not taken from the medicines source','in preparation')
     ON CONFLICT (country) DO UPDATE SET source_system=EXCLUDED.source_system, source_name=EXCLUDED.source_name, source_licence=EXCLUDED.source_licence, attribution_text=EXCLUDED.attribution_text, default_category=EXCLUDED.default_category, marks_homeopathic=EXCLUDED.marks_homeopathic, variant_is_presentation=EXCLUDED.variant_is_presentation, pharmacist_languages=EXCLUDED.pharmacist_languages, pharmacist_languages_source=EXCLUDED.pharmacist_languages_source`,
    `CREATE TABLE IF NOT EXISTS ${S}.inn_alias(inn text PRIMARY KEY, answer_a text, answer_b text, canonical text, applied boolean NOT NULL DEFAULT false, updated_at timestamptz NOT NULL DEFAULT now())`,
    `CREATE TABLE IF NOT EXISTS ${S}.form_route(source_system text NOT NULL, form_term text NOT NULL, route_text text NOT NULL, answer_a text, answer_b text, form text, updated_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(source_system,form_term,route_text))`,

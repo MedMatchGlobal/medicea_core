@@ -139,6 +139,11 @@ export async function GET(req:Request){
     `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'substance','AT-BASG',i.substance_source FROM ${I} i JOIN ${P} p USING(country,presentation_id) WHERE i.country='AT' AND p.readiness LIKE 'ready%' ON CONFLICT DO NOTHING`,
     `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'form','AT-BASG',p.forms->0->>'text' FROM ${P} p WHERE p.country='AT' AND p.readiness LIKE 'ready%' AND coalesce(p.forms->0->>'text','')<>'' ON CONFLICT DO NOTHING`,
     `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'legal','AT-BASG',p.status->>'legal' FROM ${P} p WHERE p.country='AT' AND p.status->>'legal' IS NOT NULL ON CONFLICT DO NOTHING`,
+    // The Netherlands: terms of medicines that can be compared (the file's Dutch substance names, form terms and routes); the legal term is one of the regulator's four supply categories, as listed.
+    `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'substance','NL-CBG',i.substance_source FROM ${I} i JOIN ${P} p USING(country,presentation_id) WHERE i.country='NL' AND p.readiness LIKE 'ready%' ON CONFLICT DO NOTHING`,
+    `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'form','NL-CBG',p.forms->0->>'text' FROM ${P} p WHERE p.country='NL' AND p.readiness LIKE 'ready%' AND coalesce(p.forms->0->>'text','')<>'' ON CONFLICT DO NOTHING`,
+    `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'route','NL-CBG',r->>'text' FROM ${P} p, jsonb_array_elements(p.routes) r WHERE p.country='NL' AND p.readiness LIKE 'ready%' AND r->>'text' IS NOT NULL ON CONFLICT DO NOTHING`,
+    `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'legal','NL-CBG',(regexp_match(trim(t.seg),'^(Uitsluitend recept|Uitsluitend apotheek of drogist|Uitsluitend apotheek|Algemene verkoop)'))[1] FROM ${P} p CROSS JOIN LATERAL unnest(string_to_array(p.status->>'legal',';')) t(seg) WHERE p.country='NL' AND trim(t.seg) ~ '^(Uitsluitend recept|Uitsluitend apotheek|Algemene verkoop)' ON CONFLICT DO NOTHING`,
     `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'substance','DK-DKMA',i.substance_source FROM ${I} i JOIN ${P} p USING(country,presentation_id) WHERE i.country='DK' AND p.readiness LIKE 'ready%' ON CONFLICT DO NOTHING`,
     `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'form','DK-DKMA',p.forms->0->>'text' FROM ${P} p WHERE p.country='DK' AND p.readiness LIKE 'ready%' AND coalesce(p.forms->0->>'text','')<>'' ON CONFLICT DO NOTHING`,
     `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'legal','DK-DKMA',t.x FROM ${P} p CROSS JOIN LATERAL jsonb_array_elements_text(coalesce(p.status->'legal_terms','[]'::jsonb)) t(x) WHERE p.country='DK' ON CONFLICT DO NOTHING`,
@@ -515,6 +520,21 @@ export async function GET(req:Request){
    const nh=await set('pharmacy-only',['HA','HA18']);
    const no=await set('over-the-counter',['HF','HX','HX18','GH']);
    const left=await d.$queryRawUnsafe(`SELECT source_term, state FROM ${V} WHERE kind='legal' AND source_system='DK-DKMA' AND state<>'reviewed'`);
+   return json({step,rows_updated:[np,nh,no],not_covered:left});
+  }
+  if(step==='code_list_legal_nl'){
+   // The Netherlands: the supply status is one of four categories of the Dutch Medicines Act (Geneesmiddelenwet), as the regulator's file names them:
+   //  - "Uitsluitend recept" (UR): supplied on prescription only -> prescription-only;
+   //  - "Uitsluitend apotheek" (UA): without prescription, in a pharmacy only -> pharmacy-only;
+   //  - "Uitsluitend apotheek of drogist" (UAD): without prescription, in a pharmacy or a drugstore -> over-the-counter
+   //    (the owner's rule for Austria, 9 Dec 2026: sale outside pharmacies, drugstores included, is over-the-counter; TO BE CONFIRMED by the owner for the Netherlands);
+   //  - "Algemene verkoop" (AV): general sale -> over-the-counter.
+   // Set from the regulator's own category names, never by models.
+   const set=async(legal:string,terms:string[])=>d.$executeRawUnsafe(`UPDATE ${V} SET std=jsonb_build_object('legal','${legal}'), state='reviewed', reviewed_by='regulator''s categories; owner''s rules of 9 Dec 2026 (UAD to be confirmed)', updated_at=now() WHERE kind='legal' AND source_system='NL-CBG' AND source_term IN (${terms.map(c=>`'${c}'`).join(',')})`);
+   const np=await set('prescription-only',['Uitsluitend recept']);
+   const nh=await set('pharmacy-only',['Uitsluitend apotheek']);
+   const no=await set('over-the-counter',['Uitsluitend apotheek of drogist','Algemene verkoop']);
+   const left=await d.$queryRawUnsafe(`SELECT source_term, state FROM ${V} WHERE kind='legal' AND source_system='NL-CBG' AND state<>'reviewed'`);
    return json({step,rows_updated:[np,nh,no],not_covered:left});
   }
   if(step==='fix_legal'){
