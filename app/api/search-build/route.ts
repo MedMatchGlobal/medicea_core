@@ -1146,6 +1146,12 @@ function steps(b:string):Record<string,string[]>{
    `DROP TABLE ${S}.dk_mp_${b}`,
    `DROP TABLE ${S}.dk_pk_${b}`,
   ],
+  // One-off, on the owner's instruction of 9 Dec 2026 ("I don't want any max, I want all countries"): the catalogue's table of sources
+  // accepted only eleven country codes. The rule is replaced by one that accepts any two-letter code. No data is read or changed.
+  allow_markets:[
+   `ALTER TABLE ${C}.source_snapshot DROP CONSTRAINT IF EXISTS source_snapshot_market_code_check`,
+   `ALTER TABLE ${C}.source_snapshot ADD CONSTRAINT source_snapshot_market_code_check CHECK (market_code ~ '^[A-Z]{2}$')`,
+  ],
   // The Netherlands 1. Pin the newest verified copy of the CBG data file (Geneesmiddeleninformatiebank).
   nl_pin:[
    `UPDATE ${S}.build_log SET sources=sources||jsonb_build_object('nl',(SELECT to_jsonb(x) FROM (SELECT snapshot_id,dataset,retrieved_at,import_verified FROM ${C}.source_snapshot WHERE market_code='NL' AND snapshot_id LIKE 'nl-cbg-%' AND import_verified ORDER BY retrieved_at DESC LIMIT 1) x))
