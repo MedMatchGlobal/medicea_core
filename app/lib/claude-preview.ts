@@ -99,19 +99,42 @@ export function readClaudeResearch(payload:any,dropUnsupported=false){
  // This is not a claim of regulator approval or exhaustive market coverage.
  return reply;
 }
+// Anthropic keys, in the order they are tried (owner approved, 9 December 2026). One key is enough;
+// the numbered ones exist so that a key which is revoked, mistyped or rate-limited does not take the
+// site down with it. Only an authentication or rate-limit refusal moves to the next key: every other
+// failure is reported as before, because retrying those would repeat a call that has already been
+// charged. Keys are never logged. MEDICEA_SIGNING_SECRET should be set before more than one key is
+// configured, or rotating a key changes the origin-selection signature; see sonnet-research-support.ts.
+export function anthropicKeys():string[]{
+ const seen=new Set<string>();
+ return [process.env.ANTHROPIC_API_KEY_1,process.env.ANTHROPIC_API_KEY,process.env.ANTHROPIC_API_KEY_2,
+  process.env.ANTHROPIC_API_KEY_3,process.env.ANTHROPIC_API_KEY_4]
+  .map(v=>typeof v==='string'?v.trim():'')
+  .filter(v=>v.length>0&&!seen.has(v)&&seen.add(v));
+}
+const KEY_REFUSED=new Set([401,403,429]);
+
 // Per-document read cap (tokens). Default unchanged; MEDICEA_DOC_MAX_TOKENS lowers it to keep prompts small.
 function docTokenCap(){const n=Number(process.env.MEDICEA_DOC_MAX_TOKENS);return Number.isFinite(n)&&n>=4000&&n<=24000?Math.floor(n):24000;}
 export async function claudeMessage(system:string,messages:any[],research:boolean,deadline:number,maxTokens=8000,parentSignal?:AbortSignal|null,fullDocuments=false,documentBudget?:{maxFetches?:number;maxContentTokens?:number;maxSearches?:number},effort:'low'|'medium'|'high'='medium',continuation=0,step?:AiStep,modelOverride?:string):Promise<any>{
  if(!claudePreviewEnabled()||typeof window!=='undefined')throw Error('CLAUDE_PREVIEW_DISABLED');
- const key=process.env.ANTHROPIC_API_KEY?.trim();if(!key)throw Error('CLAUDE_KEY_MISSING');
+ const keys=anthropicKeys();if(!keys.length)throw Error('CLAUDE_KEY_MISSING');
  const remaining=Math.min(85_000,deadline-Date.now());if(remaining<=0)throw Error('CLAUDE_TIMEOUT');
  const controller=new AbortController(),cancel=()=>controller.abort(),timer=setTimeout(cancel,remaining);
  parentSignal?.addEventListener('abort',cancel,{once:true});if(parentSignal?.aborted)cancel();
  const started=Date.now();try{
   noteSpend('model');
-  const response=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key,'anthropic-version':'2023-06-01'},cache:'no-store',signal:controller.signal,body:JSON.stringify({model:modelOverride||claudeModel(step),max_tokens:Math.max(2048,maxTokens),output_config:{effort},
-   ...(system?{system:[{type:'text',text:system,cache_control:{type:'ephemeral'}}]}:{}),messages,...(research?{tools:[{type:'web_search_20250305',name:'web_search',...(documentBudget?.maxSearches?{max_uses:documentBudget.maxSearches}:{})},...(fullDocuments?[{type:'web_fetch_20250910',name:'web_fetch',max_uses:documentBudget?.maxFetches??4,max_content_tokens:documentBudget?.maxContentTokens??docTokenCap()}]:[])]}:{})})}).catch(()=>{throw Error(controller.signal.aborted?'CLAUDE_TIMEOUT':'CLAUDE_NETWORK_ERROR');});
-  const payload=await response.json().catch(()=>{throw Error(controller.signal.aborted?'CLAUDE_TIMEOUT':'CLAUDE_PROVIDER_JSON_INVALID');});
+  const body=JSON.stringify({model:modelOverride||claudeModel(step),max_tokens:Math.max(2048,maxTokens),output_config:{effort},
+   ...(system?{system:[{type:'text',text:system,cache_control:{type:'ephemeral'}}]}:{}),messages,...(research?{tools:[{type:'web_search_20250305',name:'web_search',...(documentBudget?.maxSearches?{max_uses:documentBudget.maxSearches}:{})},...(fullDocuments?[{type:'web_fetch_20250910',name:'web_fetch',max_uses:documentBudget?.maxFetches??4,max_content_tokens:documentBudget?.maxContentTokens??docTokenCap()}]:[])]}:{})});
+  let response:any,payload:any;
+  for(let attempt=0;attempt<keys.length;attempt++){
+   response=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+keys[attempt],'anthropic-version':'2023-06-01'},cache:'no-store',signal:controller.signal,body}).catch(()=>{throw Error(controller.signal.aborted?'CLAUDE_TIMEOUT':'CLAUDE_NETWORK_ERROR');});
+   payload=await response.json().catch(()=>{throw Error(controller.signal.aborted?'CLAUDE_TIMEOUT':'CLAUDE_PROVIDER_JSON_INVALID');});
+   // A refused key is the one case worth trying again: the next key is a different credential, so the
+   // request has not been charged and nothing is duplicated. The key itself is never logged.
+   if(response.ok||!KEY_REFUSED.has(response.status)||attempt===keys.length-1)break;
+   console.warn('[Claude key]',{status:response.status,keyIndex:attempt+1,of:keys.length,movingToNextKey:true});
+  }
   if(!response.ok){
    // Enumerated diagnostics only; upstream messages may echo private input.
    const message=typeof payload?.error?.message==='string'?payload.error.message:'';
