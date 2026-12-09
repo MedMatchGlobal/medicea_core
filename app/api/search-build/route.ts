@@ -1214,7 +1214,7 @@ function steps(b:string):Record<string,string[]>{
       RETURN out;
      END $f$;`,
    `CREATE OR REPLACE FUNCTION ${S}.nl_other(t_in text) RETURNS boolean LANGUAGE sql IMMUTABLE AS $f$
-     SELECT replace(coalesce(t_in,''),chr(160),' ') ~* '[0-9]\\s*(?:mg|g|microgram|mcg|µg|ie|i[.]e[.]|e|eenheden|mmol|%)\\s*(?:(?:/|per(?![a-zà-ÿ]))\\s*(?![0-9.,]*\\s*(?:ml|l|g|kg|uur|u|dosis|dose|verstuiving|inhalatie|actuatie|spray)(?![a-zà-ÿ]))[a-zà-ÿ0-9]|\\s+[a-zà-ÿ]{1,3}\\s*/|\\s*[=(])' $f$`,
+     SELECT replace(coalesce(t_in,''),chr(160),' ') ~* '[0-9]\\s*(?:mg|g|microgram|mcg|µg|ie|i[.]e[.]|e|eenheden|mmol|%)\\s*(?:(?:/|per(?![a-zà-ÿ]))\\s*(?![0-9.,]*\\s*(?:ml|l|g|kg|uur|u|dosis|dose|verstuiving|inhalatie|actuatie|spray)(?![a-zà-ÿ]))[a-zà-ÿ0-9]|\\s+[a-zà-ÿ]{1,3}\\s*/|\\s*[=()+])' $f$`,
    `CREATE OR REPLACE FUNCTION ${S}.nl_read(name text, np int, homeo boolean) RETURNS jsonb LANGUAGE plpgsql IMMUTABLE AS $f$
      DECLARE nt jsonb;
      BEGIN
