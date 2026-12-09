@@ -139,6 +139,9 @@ export async function GET(req:Request){
     `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'substance','AT-BASG',i.substance_source FROM ${I} i JOIN ${P} p USING(country,presentation_id) WHERE i.country='AT' AND p.readiness LIKE 'ready%' ON CONFLICT DO NOTHING`,
     `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'form','AT-BASG',p.forms->0->>'text' FROM ${P} p WHERE p.country='AT' AND p.readiness LIKE 'ready%' AND coalesce(p.forms->0->>'text','')<>'' ON CONFLICT DO NOTHING`,
     `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'legal','AT-BASG',p.status->>'legal' FROM ${P} p WHERE p.country='AT' AND p.status->>'legal' IS NOT NULL ON CONFLICT DO NOTHING`,
+    `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'substance','DK-DKMA',i.substance_source FROM ${I} i JOIN ${P} p USING(country,presentation_id) WHERE i.country='DK' AND p.readiness LIKE 'ready%' ON CONFLICT DO NOTHING`,
+    `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'form','DK-DKMA',p.forms->0->>'text' FROM ${P} p WHERE p.country='DK' AND p.readiness LIKE 'ready%' AND coalesce(p.forms->0->>'text','')<>'' ON CONFLICT DO NOTHING`,
+    `INSERT INTO ${V}(kind,source_system,source_term) SELECT DISTINCT 'legal','DK-DKMA',t.x FROM ${P} p CROSS JOIN LATERAL jsonb_array_elements_text(coalesce(p.status->'legal_terms','[]'::jsonb)) t(x) WHERE p.country='DK' ON CONFLICT DO NOTHING`,
    ];
    const out:number[]=[];for(const sql of sqls)out.push(await d.$executeRawUnsafe(sql));
    return json({step,ms:Date.now()-started,rows_affected:out});
