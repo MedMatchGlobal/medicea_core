@@ -1178,11 +1178,16 @@ function steps(b:string):Record<string,string[]>{
      jsonb_build_object('table','${C}.product','snapshot_id',p.snapshot_id,'product_key',p.product_key,'source_line',p.provenance->'source_line')
     FROM ${C}.product p JOIN ${C}.source_snapshot s USING(snapshot_id) WHERE p.snapshot_id=${SNN}`,
   ],
-  // The Netherlands 3. Ingredient lines. The file gives the active substances as names joined by "#" (a name can be repeated; each name is
-  // taken once, in the order listed) and no amount at all. Rule (owner, 9 Dec 2026, the Austrian rule): where a medicine has one active
-  // substance and its authorised name states exactly one amount with a unit, that amount is the substance's. The basis (salt or base) is
-  // "not stated". Left unread: several substances; no amount or more than one in the name; a figure such as "8.000" (eight thousand, or
-  // eight; the same amount stated twice counts as one, owner 9 Dec 2026); an amount that refers to something not understood ("350 mg I/ml", "50 mg/flacon", "5 mg=0,133 ml"); a bare volume.
+  // The Netherlands 3. Ingredient lines, from the regulator's own page for each medicine (owner, 10 Dec 2026: amounts from the page,
+  // not from the name). The update job stores what the page lists under "Werkzame stof", as written: "<substance> <amount> <unit>/<per>"
+  // and, where it applies, "SAMENSTELLING overeenkomend met <substance 2> <amount> <unit>/<per>" (the amount it corresponds to: salt ->
+  // base, hydrate -> anhydrous form). One line per substance; "per stuk / st / flacon" is the amount in one unit of the medicine.
+  // Where the page gives both amounts, the one the medicine's authorised name states is the labelled strength and is the one compared
+  // (the other is kept in the line's text); where the name states neither or both, the corresponding amount. Both are the page's figures:
+  // the name only chooses between them. A medicine is left unread, with the reason, when an amount is not written exactly in that way
+  // (a range, ">=", an unknown unit), when a substance is listed twice (several parts), when a corresponding amount cannot be tied to
+  // one substance, when the page's substances are not the file's, or when its page has not been read yet. The file's own substance
+  // names are then shown without amounts.
   nl_ingredients:[
    `DELETE FROM ${I} WHERE country='NL'`,
    `CREATE OR REPLACE FUNCTION ${S}.nl_unit(u_in text) RETURNS text[] LANGUAGE sql IMMUTABLE AS $f$
@@ -1236,22 +1241,96 @@ function steps(b:string):Record<string,string[]>{
       IF ${S}.nl_other(name) THEN RETURN jsonb_build_object('r','no strength in the data file, and the amount in the product name refers to a quantity that is not understood'); END IF;
       RETURN jsonb_build_object('r','ready','src','name','a',jsonb_build_array(jsonb_build_object('amount',(nt->0->>0)::numeric,'unit',nt->0->>1,'per_amount',(nt->0->>2)::numeric,'per_unit',nt->0->>3)));
      END $f$`,
+   `DROP FUNCTION IF EXISTS ${S}.nl_page(jsonb,text[],text,boolean)`,
+   `CREATE OR REPLACE FUNCTION ${S}.nl_punit(u_in text) RETURNS text[] LANGUAGE sql IMMUTABLE AS $f$
+     SELECT CASE lower(trim(u_in))
+      WHEN 'mg' THEN ARRAY['mg','1'] WHEN 'g' THEN ARRAY['g','1'] WHEN 'µg' THEN ARRAY['mcg','1'] WHEN 'ng' THEN ARRAY['ng','1']
+      WHEN 'ie' THEN ARRAY['IU','1'] WHEN 'kie' THEN ARRAY['IU','1000'] WHEN 'mie' THEN ARRAY['IU','1000000'] WHEN 'e' THEN ARRAY['unit','1']
+      WHEN 'mmol' THEN ARRAY['mmol','1'] WHEN 'mbq' THEN ARRAY['MBq','1'] WHEN 'gbq' THEN ARRAY['GBq','1'] WHEN 'ml' THEN ARRAY['ml','1'] END $f$`,
+   `CREATE OR REPLACE FUNCTION ${S}.nl_pden(u_in text) RETURNS text LANGUAGE sql IMMUTABLE AS $f$
+     SELECT CASE lower(trim(u_in)) WHEN 'stuk' THEN '' WHEN 'st' THEN '' WHEN 'flacon' THEN '' WHEN 'ml' THEN 'ml' WHEN 'l' THEN 'l' WHEN 'g' THEN 'g' WHEN 'kg' THEN 'kg' WHEN 'dosis' THEN 'dose' END $f$;`,
+   `CREATE OR REPLACE FUNCTION ${S}.nl_phalf(t_in text) RETURNS jsonb LANGUAGE plpgsql IMMUTABLE AS $f$
+     DECLARE m text[]; v numeric[]; u text[]; d text;
+     BEGIN
+      m := regexp_match(trim(t_in), '^(.*\\S)\\s+([0-9][0-9.,]*)\\s+([A-Za-zµ]+)/([A-Za-z]+)$');
+      IF m IS NULL THEN RETURN NULL; END IF;
+      IF m[1] ~ '(>|<|=|-|\\+|/)$' THEN RETURN NULL; END IF;
+      v := ${S}.at_num(m[2]); u := ${S}.nl_punit(m[3]); d := ${S}.nl_pden(m[4]);
+      IF v IS NULL OR v[2]<>0 OR u IS NULL OR d IS NULL THEN RETURN NULL; END IF;
+      RETURN jsonb_build_array(m[1], v[1]*u[2]::numeric, u[1], CASE WHEN d='' THEN NULL ELSE 1 END, nullif(d,''));
+     END $f$;`,
+   `CREATE OR REPLACE FUNCTION ${S}.nl_cmp(amount numeric, unit text, per_amount numeric) RETURNS text LANGUAGE sql IMMUTABLE AS $f$
+     SELECT CASE WHEN amount IS NULL OR unit IS NULL THEN NULL ELSE
+       (CASE WHEN unit IN ('mg','g','mcg','ng') THEN 'mass' ELSE unit END)||':'||trim_scale(round(amount * (CASE unit WHEN 'g' THEN 1000 WHEN 'mcg' THEN 0.001 WHEN 'ng' THEN 0.000001 ELSE 1 END) / coalesce(nullif(per_amount,0),1), 9))::text END $f$`,
+   `CREATE OR REPLACE FUNCTION ${S}.nl_page(items jsonb, file_names text[], state text, homeo boolean, name text) RETURNS jsonb LANGUAGE plpgsql IMMUTABLE AS $f$
+     DECLARE it text; a jsonb; b jsonb; parts text[]; out jsonb := '[]'::jsonb; n int; last jsonb; names text[] := '{}'; bnames text[] := '{}'; seen_alone int := 0; fn text[]; nk text[];
+      sep constant text := ' SAMENSTELLING overeenkomend met ';
+     BEGIN
+      IF homeo THEN RETURN jsonb_build_object('r','homeopathic: no amount is read'); END IF;
+      IF state IS DISTINCT FROM 'read' OR items IS NULL OR jsonb_typeof(items)<>'array' OR jsonb_array_length(items)=0 THEN
+       RETURN jsonb_build_object('r', CASE coalesce(state,'not yet read') WHEN 'not yet read' THEN 'the page of this medicine has not been read yet' WHEN 'read' THEN 'the page of this medicine lists no active substance' ELSE 'the page of this medicine: '||state END);
+      END IF;
+      FOR it IN SELECT jsonb_array_elements_text(items) LOOP
+       IF seen_alone>0 THEN RETURN jsonb_build_object('r','the page gives a corresponding amount that cannot be tied to one substance'); END IF;
+       IF it LIKE 'SAMENSTELLING overeenkomend met %' THEN
+        n := jsonb_array_length(out); seen_alone := seen_alone + 1;
+        IF n<>1 OR seen_alone>1 OR (out->(n-1)->>'bnm') IS NOT NULL THEN RETURN jsonb_build_object('r','the page gives a corresponding amount that cannot be tied to one substance'); END IF;
+        b := ${S}.nl_phalf(substr(it, length('SAMENSTELLING overeenkomend met ')+1));
+        IF b IS NULL THEN RETURN jsonb_build_object('r','an amount on the page is not written as amount, unit and quantity it refers to'); END IF;
+        last := out->(n-1);
+        out := (out - (n-1)) || jsonb_build_array(last || jsonb_build_object('bnm',b->>0,'b',b,'text',(last->>'text')||' '||it));
+        bnames := bnames || (b->>0);
+        CONTINUE;
+       END IF;
+       parts := regexp_split_to_array(it, sep);
+       IF cardinality(parts)>2 THEN RETURN jsonb_build_object('r','an amount on the page is not written as amount, unit and quantity it refers to'); END IF;
+       a := ${S}.nl_phalf(parts[1]);
+       b := NULL;
+       IF cardinality(parts)=2 THEN
+        b := ${S}.nl_phalf(parts[2]);
+        IF b IS NULL THEN RETURN jsonb_build_object('r','an amount on the page is not written as amount, unit and quantity it refers to'); END IF;
+        IF a IS NULL AND trim(parts[1])<>'' AND trim(parts[1]) !~ '[0-9]\\s*(mg|g|µg|IE|E|ml|mmol)(/|\\s|$)' THEN a := jsonb_build_array(trim(parts[1]), NULL, NULL, NULL, NULL); END IF;
+        bnames := bnames || (b->>0);
+       END IF;
+       IF a IS NULL THEN RETURN jsonb_build_object('r','an amount on the page is not written as amount, unit and quantity it refers to'); END IF;
+       IF (a->>0) = ANY(names) THEN RETURN jsonb_build_object('r','the page lists the same substance more than once'); END IF;
+       names := names || (a->>0);
+       out := out || jsonb_build_array(jsonb_build_object('nm',a->>0,'a',a,'bnm',b->>0,'b',b,'text',it));
+      END LOOP;
+      fn := ARRAY(SELECT regexp_replace(trim(x),'\\s+',' ','g') FROM unnest(coalesce(file_names,'{}')) x);
+      IF EXISTS(SELECT 1 FROM unnest(names) x WHERE NOT (x = ANY(fn))) OR EXISTS(SELECT 1 FROM unnest(fn) x WHERE NOT (x = ANY(names || bnames))) THEN
+       RETURN jsonb_build_object('r','the substances on the page are not the substances the data file lists');
+      END IF;
+      nk := ARRAY(SELECT ${S}.nl_cmp((e->>0)::numeric, e->>1, (e->>2)::numeric) FROM jsonb_array_elements(${S}.nl_toks(name)) e WHERE (e->>4)::numeric=0 AND e->>0 IS NOT NULL);
+      IF EXISTS(SELECT 1 FROM jsonb_array_elements(out) e WHERE e->'a'->1='null'::jsonb AND (e->'b' IS NULL OR e->'b'='null'::jsonb OR (e->>'bnm')=(e->>'nm'))) THEN
+       RETURN jsonb_build_object('r','an amount on the page is not written as amount, unit and quantity it refers to'); END IF;
+      RETURN jsonb_build_object('r','ready','src','page','a',(SELECT jsonb_agg(
+         CASE WHEN e->'b' IS NOT NULL AND e->'b'<>'null'::jsonb AND (e->>'bnm')<>(e->>'nm')
+           AND (e->'a'->1='null'::jsonb OR ((e->'a'->>4) IS NOT DISTINCT FROM (e->'b'->>4) AND ((e->'a'->>2)=(e->'b'->>2) OR ((e->'a'->>2) IN ('mg','g','mcg','ng') AND (e->'b'->>2) IN ('mg','g','mcg','ng')))))
+           AND NOT (e->'a'->1<>'null'::jsonb AND ${S}.nl_cmp((e->'a'->>1)::numeric, e->'a'->>2, 1) = ANY(nk) AND NOT (${S}.nl_cmp((e->'b'->>1)::numeric, e->'b'->>2, 1) = ANY(nk)))
+          THEN jsonb_build_object('nm',e->>'nm','bnm',e->>'bnm','amount',e->'b'->1,'unit',e->'b'->>2,'per_amount',e->'b'->3,'per_unit',e->'b'->>4,'basis','base','text',e->>'text')
+          ELSE jsonb_build_object('nm',e->>'nm','bnm',e->>'bnm','amount',e->'a'->1,'unit',e->'a'->>2,'per_amount',e->'a'->3,'per_unit',e->'a'->>4,'basis','ingredient','text',e->>'text') END ORDER BY o)
+         FROM jsonb_array_elements(out) WITH ORDINALITY t(e,o)));
+     END $f$`,
    `DROP TABLE IF EXISTS ${S}.nl_read_${b}`,
    `CREATE TABLE ${S}.nl_read_${b} AS
-    SELECT p.presentation_id, x.pc, ${S}.nl_read(p.name, coalesce(cardinality(x.pc),0), p.category='homeopathic') AS j
-    FROM ${P} p CROSS JOIN LATERAL (SELECT array_agg(nm ORDER BY ord) AS pc FROM (SELECT trim(t.nm) AS nm, min(t.ord) AS ord FROM unnest(string_to_array(coalesce(p.substance_text,''),'#')) WITH ORDINALITY t(nm,ord) WHERE trim(t.nm)<>'' GROUP BY 1) d) x
+    SELECT p.presentation_id, x.pc, ${S}.nl_page(c.raw_fields->'page_substances', x.pc, c.raw_fields->>'page_state', p.category='homeopathic', p.name) AS j
+    FROM ${P} p JOIN ${C}.product c ON c.snapshot_id=p.source_snapshot AND c.product_key=p.presentation_id
+    CROSS JOIN LATERAL (SELECT array_agg(nm ORDER BY ord) AS pc FROM (SELECT regexp_replace(trim(t.nm),'\\s+',' ','g') AS nm, min(t.ord) AS ord FROM unnest(string_to_array(coalesce(p.substance_text,''),'#')) WITH ORDINALITY t(nm,ord) WHERE trim(t.nm)<>'' GROUP BY 1) d) x
     WHERE p.country='NL'`,
    `CREATE UNIQUE INDEX ON ${S}.nl_read_${b}(presentation_id)`,
-   `INSERT INTO ${I}(country,presentation_id,ordinal,substance_source,amount,unit_source,per_amount,per_unit_source,amount_text,basis,basis_source,pairing)
-    SELECT 'NL', r.presentation_id, s.ord, s.nm,
-     CASE WHEN r.j->>'r'='ready' THEN (r.j->'a'->0->>'amount')::numeric END, CASE WHEN r.j->>'r'='ready' THEN r.j->'a'->0->>'unit' END,
-     CASE WHEN r.j->>'r'='ready' THEN (r.j->'a'->0->>'per_amount')::numeric END, CASE WHEN r.j->>'r'='ready' THEN r.j->'a'->0->>'per_unit' END,
-     CASE WHEN r.j->>'r'='ready' THEN 'from the product name: '||p.name END, 'not stated',
-     CASE WHEN r.j->>'r'='ready' THEN 'CBG data file: it has no strength field; the amount is the one figure with a unit that the medicine''s authorised name states' END,
-     CASE WHEN cardinality(r.pc)=1 THEN 'stated' ELSE 'not stated' END
-    FROM ${S}.nl_read_${b} r JOIN ${P} p ON p.country='NL' AND p.presentation_id=r.presentation_id
-    CROSS JOIN LATERAL unnest(r.pc) WITH ORDINALITY s(nm,ord)
-    WHERE r.pc IS NOT NULL`,
+   `INSERT INTO ${I}(country,presentation_id,ordinal,substance_source,basis_substance_source,amount,unit_source,per_amount,per_unit_source,amount_text,basis,basis_source,pairing)
+    SELECT 'NL', r.presentation_id, e.ord, e.a->>'nm', e.a->>'bnm', (e.a->>'amount')::numeric, e.a->>'unit', (e.a->>'per_amount')::numeric, e.a->>'per_unit',
+     'page: '||(e.a->>'text'), e.a->>'basis',
+     CASE e.a->>'basis' WHEN 'base' THEN 'CBG, page of the medicine: lists '||(e.a->>'bnm')||' as what this substance corresponds to, with that amount'
+       ELSE 'CBG, page of the medicine: the amount of the substance as listed' END,
+     'stated'
+    FROM ${S}.nl_read_${b} r CROSS JOIN LATERAL jsonb_array_elements(r.j->'a') WITH ORDINALITY e(a,ord)
+    WHERE r.j->>'r'='ready'`,
+   `INSERT INTO ${I}(country,presentation_id,ordinal,substance_source,amount_text,basis,pairing)
+    SELECT 'NL', r.presentation_id, s.ord, s.nm, NULL, 'not stated', CASE WHEN cardinality(r.pc)=1 THEN 'stated' ELSE 'not stated' END
+    FROM ${S}.nl_read_${b} r CROSS JOIN LATERAL unnest(r.pc) WITH ORDINALITY s(nm,ord)
+    WHERE r.j->>'r'<>'ready' AND r.pc IS NOT NULL`,
    `UPDATE ${P} p SET readiness=r.j->>'r' FROM ${S}.nl_read_${b} r WHERE p.country='NL' AND p.presentation_id=r.presentation_id`,
    `DROP TABLE ${S}.nl_read_${b}`,
   ],
@@ -1645,16 +1724,16 @@ function tests(b:string):string[]{
    `${NONL} OR ((SELECT count(*) FROM ${P} WHERE country='NL')=(SELECT count(*) FROM ${C}.product WHERE snapshot_id=${SNN})
       AND NOT EXISTS(SELECT 1 FROM ${P} p WHERE p.country='NL' AND p.substance_text IS NOT NULL AND NOT EXISTS(SELECT 1 FROM ${I} i WHERE i.country='NL' AND i.presentation_id=p.presentation_id)))`,
    `SELECT (SELECT count(*) FROM ${P} WHERE country='NL')||' presentations, '||(SELECT count(*) FROM ${I} WHERE country='NL')||' ingredient lines'`),
-  row('N2','Netherlands: every ingredient name is one of the names the file lists for that medicine, and no name is missing',
-   `${NONL} OR NOT EXISTS(SELECT 1 FROM ${P} p WHERE p.country='NL' AND p.substance_text IS NOT NULL
-      AND (SELECT array_agg(DISTINCT i.substance_source ORDER BY i.substance_source) FROM ${I} i WHERE i.country='NL' AND i.presentation_id=p.presentation_id)
-          IS DISTINCT FROM (SELECT array_agg(DISTINCT trim(x) ORDER BY trim(x)) FROM unnest(string_to_array(p.substance_text,'#')) x WHERE trim(x)<>''))`,
+  row('N2','Netherlands: every ingredient name is one of the names the file lists for that medicine, and no name of the file is missing (as the substance or as what it corresponds to)',
+   `${NONL} OR NOT EXISTS(SELECT 1 FROM ${P} p WHERE p.country='NL' AND p.substance_text IS NOT NULL AND (
+      EXISTS(SELECT 1 FROM ${I} i WHERE i.country='NL' AND i.presentation_id=p.presentation_id AND NOT EXISTS(SELECT 1 FROM unnest(string_to_array(p.substance_text,'#')) x WHERE regexp_replace(trim(x),'\\s+',' ','g')=i.substance_source))
+      OR EXISTS(SELECT 1 FROM unnest(string_to_array(p.substance_text,'#')) x WHERE trim(x)<>'' AND NOT EXISTS(SELECT 1 FROM ${I} i WHERE i.country='NL' AND i.presentation_id=p.presentation_id AND regexp_replace(trim(x),'\\s+',' ','g') IN (i.substance_source,i.basis_substance_source)))))`,
    `SELECT count(*) FILTER (WHERE n>1)||' medicines with several substances; '||count(*)||' with ingredient lines' FROM (SELECT presentation_id, count(*) n FROM ${I} WHERE country='NL' GROUP BY 1) t`),
-  row('N3','Netherlands: an amount is shown only for a medicine with one substance, and its figure stands in the name of the medicine',
+  row('N3','Netherlands: an amount is shown only for a medicine read from its page, and the figure stands in the page text of that line',
    `${NONL} OR NOT EXISTS(SELECT 1 FROM ${I} i JOIN ${P} p ON p.country='NL' AND p.presentation_id=i.presentation_id WHERE i.country='NL' AND i.amount IS NOT NULL
-      AND ((SELECT count(*) FROM ${I} j WHERE j.country='NL' AND j.presentation_id=i.presentation_id)<>1 OR p.readiness<>'ready' OR i.basis<>'not stated'
-        OR NOT EXISTS(SELECT 1 FROM regexp_matches(replace(p.name,chr(160),' '),'[0-9]+(?:[. ][0-9]{3})*(?:,[0-9]+)?|[0-9]+[.][0-9]+','g') g WHERE (${S}.at_num(g[1]))[1] IN (i.amount,i.amount/1000000))))`,
-   `SELECT count(*) FILTER (WHERE readiness='ready')||' ready of '||count(*) FROM ${P} WHERE country='NL'`),
+      AND (p.readiness<>'ready' OR i.basis NOT IN ('base','ingredient') OR i.amount_text NOT LIKE 'page: %' OR (i.basis='base' AND i.basis_substance_source IS NULL)
+        OR NOT EXISTS(SELECT 1 FROM regexp_matches(i.amount_text,'[0-9]+(?:[.][0-9]{3})*(?:,[0-9]+)?','g') g WHERE (${S}.at_num(g[1]))[1] IN (i.amount,i.amount/1000,i.amount/1000000))))`,
+   `SELECT count(*) FILTER (WHERE readiness='ready')||' ready of '||count(*)||'; '||(SELECT count(*) FILTER (WHERE basis='base')||' lines on the corresponding amount, '||count(*) FILTER (WHERE basis='ingredient')||' on the amount as listed' FROM ${I} WHERE country='NL' AND amount IS NOT NULL) FROM ${P} WHERE country='NL'`),
   row('N4','Netherlands: every medicine has its supply status as the file lists it, and a category is mapped only from the four categories of the regulator',
    `${NONL} OR to_regclass('${S}.gpack_${b}') IS NULL OR (NOT EXISTS(SELECT 1 FROM ${P} p WHERE p.country='NL' AND NOT EXISTS(SELECT 1 FROM ${S}.gpack_${b} g WHERE g.country='NL' AND g.presentation_id=p.presentation_id))
       AND NOT EXISTS(SELECT 1 FROM ${S}.gpack_${b} g JOIN ${P} p ON p.country='NL' AND p.presentation_id=g.presentation_id WHERE g.country='NL'
