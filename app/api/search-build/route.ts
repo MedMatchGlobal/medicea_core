@@ -1301,7 +1301,10 @@ function steps(b:string):Record<string,string[]>{
       IF EXISTS(SELECT 1 FROM unnest(names) x WHERE NOT (x = ANY(fn))) OR EXISTS(SELECT 1 FROM unnest(fn) x WHERE NOT (x = ANY(names || bnames))) THEN
        RETURN jsonb_build_object('r','the substances on the page are not the substances the data file lists');
       END IF;
-      nk := ARRAY(SELECT ${S}.nl_cmp((e->>0)::numeric, e->>1, (e->>2)::numeric) FROM jsonb_array_elements(${S}.nl_toks(name)) e WHERE (e->>4)::numeric=0 AND e->>0 IS NOT NULL);
+      nk := ARRAY(SELECT ${S}.nl_cmp((e->>0)::numeric, e->>1, (e->>2)::numeric)
+         FROM (SELECT jsonb_array_elements(${S}.nl_toks(name)) AS e UNION ALL
+               SELECT jsonb_array_elements(${S}.nl_toks(regexp_replace(name, '(mg|g|microgram|µg|mcg|IE|E)\\s*/\\s*([0-9][0-9.,]*\\s*(?:mg|g|microgram|µg|mcg|IE|E)(?![A-Za-z]))', '\\1 en \\2', 'g')))) z
+         WHERE (e->>4)::numeric=0 AND e->>0 IS NOT NULL);
       IF EXISTS(SELECT 1 FROM jsonb_array_elements(out) e WHERE e->'a'->1='null'::jsonb AND (e->'b' IS NULL OR e->'b'='null'::jsonb OR (e->>'bnm')=(e->>'nm'))) THEN
        RETURN jsonb_build_object('r','an amount on the page is not written as amount, unit and quantity it refers to'); END IF;
       RETURN jsonb_build_object('r','ready','src','page','a',(SELECT jsonb_agg(
